@@ -358,13 +358,20 @@ What comes back confirms a message was **said**, never that it was heard.
 
 **On NVDA**, `ask_user` plays two low beeps — deliberately different from the
 announce cue, so the person can tell a question from a hint before the words
-start — then speaks the question and the key that answers it:
-**NVDA+control+shift+a**.
+start — then speaks the question and how to answer it.
 
-And whatever else is happening, **NVDA+control+shift+b** stops the bridge dead:
-the session is torn down, speech comes back, and NVDA says so. It does not
-depend on the agent, the server, or the connection being healthy. That is the
-entire point of it.
+The add-on binds one gesture, **NVDA+control+shift+a**, which enters the
+*agent layer*; the next key decides what happens. **A** acknowledges a question
+at once. **M** opens a message dialog, with a question's quick replies when one
+is outstanding, so the person can answer in words or speak first without being
+asked; while they type, the agent's commands that would touch the machine are
+refused. **C** opens the bridge dialog, **S** starts or stops the bridge, **H**
+says the keys and **Escape** leaves.
+
+And whatever else is happening, **P** in that layer is panic: it stops the
+bridge dead, the session is torn down, speech comes back, and NVDA says so. It
+does not depend on the agent, the server, or the connection being healthy. That
+is the entire point of it.
 
 ## What the agent can read
 
@@ -411,7 +418,7 @@ user. Four properties exist to prevent it:
   talking to an empty room on an unattended one.
 
 On top of that, speech is restored on **every** teardown path: `bye`,
-disconnect, error, timeout, NVDA shutdown, add-on unload, and the panic gesture.
+disconnect, error, timeout, NVDA shutdown, add-on unload, and the panic key.
 Because NVDA holds speech filters by weak reference, even an add-on that dies
 outright lifts its own suppression.
 

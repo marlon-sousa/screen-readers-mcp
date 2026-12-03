@@ -4207,15 +4207,31 @@ rather than before it.
       and the `pair` and `unpair` commands. Carries the live checklist.
     Spec: [0057-a-reader-on-another-machine.md](specs/0057-a-reader-on-another-machine.md)
     (agreed 2026-12-03).
-11.39. **Not started** — **The person can speak first** (both lanes). The
-    acknowledgement gesture always opens a message dialog with quick replies and a
-    message field, so the person can interrupt the agent at any moment without
-    ending the session or losing speech; until the agent calls `listen_to_user`,
-    every other command is refused with the reason. Two PRs, one spec: **11.39a**
-    (lane 1, after 11.38a) — the dialog, the floor and the wire additions; **11.39b**
-    (lane 2, after 11.38b) — `listen_to_user`, its server-side wait, and the
-    background-listen guidance. Carries the live checklist. Both 11.38 and 11.39
-    ship in **0.1.0**, the first release of the server and the NVDA bridge.
+11.39. **In progress** — **The person can speak first** (both lanes). One
+    gesture, NVDA+control+shift+a, enters the agent layer, and its **M** opens a
+    message dialog with quick replies and a message field, so the person can
+    interrupt the agent at any moment without ending the session or losing
+    speech; while they type, and until the agent calls `listen_to_user`, every
+    command that would touch the machine is refused with the reason. Both 11.38
+    and 11.39 ship in **0.1.0**, the first release of the server and the NVDA
+    bridge. Two PRs, one spec:
+    - **11.39a** (lane 1, **Done**) — the NVDA bridge and the wire additions. The
+      contract gains `listenToUser`, the `converse` capability, `ping`'s
+      conversation state and an error `code` (`userIsTyping`, `listenFirst`), in
+      all three bindings. NVDA+control+shift+a replaces the acknowledge and panic
+      gestures with a layer of single keys: A acknowledges, M opens the message
+      dialog, C the bridge dialog, S starts or stops the bridge with the
+      dialog's own checks, P is panic, H says the keys and Escape leaves; any
+      other key leaves with a beep. The floor is a `Conversation` entity the
+      dispatcher consults before every command not marked
+      `allowed_while_floor_held`, and the session watchdog stands still while
+      the person types. The dialog hands speech back in a silent session, sets
+      speech mode to talk if it was off, keeps the person's draft out of the
+      speech buffer, and reports where focus went if it did not come back.
+      `waitForUserReply` returns the person's words. Quick replies are edited
+      from the bridge dialog and stored in the bridge's settings.
+    - **11.39b** (lane 2, **Not started**) — `listen_to_user`, its server-side
+      wait, and the background-listen guidance. Carries the live checklist.
     Spec: [0058-the-person-can-speak-first.md](specs/0058-the-person-can-speak-first.md)
     (agreed 2026-12-03).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because

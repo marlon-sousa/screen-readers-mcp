@@ -9,13 +9,13 @@ The first use case is **functional testing of NVDA add-ons** — replacing the m
 * keyboard gesture injection, in NVDA's own gesture notation
 * typing literal text, independent of the keyboard layout
 * reading the whole browse-mode document in one go
-* announcements through NVDA's own speech, and questions you can answer with a key
+* announcements through NVDA's own speech, questions you can answer, and messages you can send the agent whenever you choose
 * focus and configuration introspection, and putting NVDA into browse or focus mode on purpose
 * NVDA's own account of which of its commands an agent of a given kind should use
 * a bounded limit on how long an agent may keep you unable to hear
 * per-session NVDA log capture at a requested verbosity
 * a named pipe for an agent on this computer, or TLS with a password for one on another computer, chosen from a dialog in NVDA's Tools menu
-* a panic gesture that stops everything and gives you your speech back
+* one command, the agent layer, from which you acknowledge, write to the agent, open the settings, start or stop the bridge, or stop everything and get your speech back
 
 - Minimum NVDA version: ${addon_minimumNVDAVersion}
 - Last tested NVDA version: ${addon_lastTestedNVDAVersion}
@@ -63,13 +63,13 @@ Three properties matter more than any feature here, because the failure they pre
 * **Your real synthesizer is never swapped.** Silent mode does not replace your synth with a spy driver — the synth you configured stays loaded and valid the whole time (see [Speech capture](#speech-capture)). Ending a session restores speech instantly, with no synth reload that could itself fail.
 * **A silence has a ceiling you set.** On a machine you have not marked unattended, the bridge warns you when nothing has been said to you for a while, and gives your speech back if the silence goes on — whatever the agent is doing, and whether or not it is still healthy. See [The silence cap](#the-silence-cap).
 
-On top of that, speech is restored on **every** teardown path — end of session, disconnect, error, timeout, NVDA shutdown, add-on unload — and by the panic gesture. And because NVDA holds speech filters by weak reference, even an add-on that dies outright lifts its own suppression.
+On top of that, speech is restored on **every** teardown path — end of session, disconnect, error, timeout, NVDA shutdown, add-on unload — and by the panic key in the agent layer. And because NVDA holds speech filters by weak reference, even an add-on that dies outright lifts its own suppression.
 
 ## Features
 
 ### Starting and stopping the bridge
 
-The bridge is controlled from **NVDA menu → Tools → NVDA MCP Bridge…**.
+The bridge is controlled from **NVDA menu → Tools → NVDA MCP Bridge…**, or from the agent layer: **NVDA+control+shift+a**, then **C** opens the same dialog, and **S** starts or stops the bridge without it. See [The agent layer](#the-agent-layer).
 
 The dialog shows what the bridge is doing right now, and it stays live: if a client connects while the dialog is open, the status updates and is announced without you touching anything.
 
@@ -83,6 +83,7 @@ The dialog holds these controls, in this order:
 * **This machine is unattended (no speech time limit)** — a checkbox, off by default. Ticking it turns off the silence cap, and tells a connecting agent that nobody is here to be kept from hearing. See [The silence cap](#the-silence-cap).
 * **Warn after (seconds)** — how long a silence runs before you are warned. 45 by default.
 * **Restore speech after (seconds)** — how long a silence runs before suppression ends by itself. 90 by default.
+* **Quick replies…** — a button opening a field with one ready-made reply per line, offered whenever you write to the agent. See [Talking to the agent](#talking-to-the-agent).
 * **Start** and **Stop** buttons. Exactly one of the two is enabled at a time, depending on whether the bridge is running.
 * A status bar, which NVDA reads with NVDA+End. It shows `Stopped`, `Listening on <endpoint>`, or `Client connected from <who>`, where who is "this machine" or the other computer's address.
 
@@ -228,9 +229,24 @@ This matters most in a silent session: while it is running you cannot hear your 
 
 You hear two low beeps — deliberately lower than the announcement cue, so you can tell a question from a hint before the words begin — then the question and the key that answers it, spoken as one utterance so nothing can be interleaved.
 
-Answer by pressing **NVDA+control+shift+a** when you are done. Speech is handed back to you for as long as the question is open, so you can actually do what was asked. Only one question can be outstanding at a time, and a question that is never answered eventually expires instead of hanging the agent.
+The question ends with how to answer it: press **NVDA+control+shift+a**, then **A** to acknowledge — "I did it", with no words — or **M** to answer in words. **M** opens the message dialog with the question in it and focus on the quick replies, so **Yes** is one Enter away. Speech is handed back to you for as long as the question is open, so you can actually do what was asked. Only one question can be outstanding at a time, and a question that is never answered eventually expires instead of hanging the agent.
 
-The acknowledgement gesture can be reassigned in NVDA's Input Gestures dialog, under the **NVDA MCP Bridge** category.
+### Talking to the agent
+
+You do not have to wait to be asked. **NVDA+control+shift+a**, then **M**, opens a dialog in which you write to the agent at any moment — to stop it, to point something out, to tell it you need a minute — without ending the session and without losing your speech.
+
+#### How it works?
+
+The dialog holds, in this order:
+
+* **Question** — the agent's question, read-only, present only while one is outstanding.
+* **Quick replies** — a list; Enter sends the selected reply. The defaults are *Yes*, *No*, *Done*, *Wait, I'm checking something* and *Stop what you're doing*, and the **Quick replies…** button in the bridge dialog edits them. They reach the agent as plain text, with no special meaning.
+* **Message** — a single-line field; Enter sends what you typed, and an empty field sends nothing.
+* **Cancel**.
+
+From the moment you press **M**, the floor is yours. Every command the agent sends is refused with "the user is typing", so nothing it does can land in your dialog, and anything it is running in sequence stops before its next step. While the dialog is open you hear everything, even in a silent session and even if the agent had turned NVDA's speech off, and nothing you hear while typing is recorded as the application's speech. When you close the dialog, exactly what was changed for it is put back, and a silent session goes quiet again with its usual notice.
+
+Once you send, the agent cannot do anything on your computer until it has read what you sent. If you cancel, it is told you opened the dialog and changed your mind. If focus did not come back to where it was before the dialog, the agent is told that too, because leaving can close a menu or commit an edit.
 
 ### Focus, mode and configuration
 
@@ -275,19 +291,29 @@ A requested verbosity raises NVDA's real logging level, not just what is written
 
 At `debug` and `io` levels NVDA is genuinely slower, and the capture fills faster. That is a real cost, not a bookkeeping detail.
 
-### The panic gesture
+### The agent layer
 
-**NVDA+control+shift+b** stops the bridge immediately: any active session is torn down, speech is restored, and NVDA confirms with "NVDA MCP bridge stopped".
+**NVDA+control+shift+a** is the only gesture this add-on binds. It enters the agent layer, NVDA says "Agent mode", and the next key decides what happens:
+
+* **A**: Acknowledges the agent's question at once, with no dialog. With nothing asked, NVDA says "Nothing to acknowledge".
+* **M**: Opens the message dialog. With a question outstanding, focus starts on the quick replies; otherwise in the message field. If the dialog is already open, it comes back to the front.
+* **C**: Opens the bridge dialog, as from NVDA's Tools menu.
+* **S**: Stops a running bridge. A stopped bridge starts with the settings it has, checked exactly as the dialog's Start checks them: NVDA says where it is listening, or names every problem and how to fix it.
+* **P**: Panic: stops the bridge, ends any session and restores your speech, then NVDA confirms with "NVDA MCP bridge stopped".
+* **H**: Says the keys. The layer stays on, so you can press the key you just heard.
+* **Escape**: Leaves the layer silently.
+
+Any other key leaves the layer with a low beep, so a mistyped key is never silent. With no agent connected, **A** and **M** say "No agent is connected"; **C**, **S** and **P** work as ever.
 
 #### How it works?
 
-Press it. It works whether or not the dialog is open, and it does not depend on the agent, the server, or the connection being healthy — that is the entire point of it.
+**S** and **P** both stop a running bridge, and that is deliberate: **S** is the everyday switch and also starts; **P** only ever stops, so reaching for it under pressure can never start a bridge by mistake. Panic does not depend on the agent, the server, or the connection being healthy — that is the entire point of it. The layer has no timeout.
 
 The gesture can be reassigned in NVDA's Input Gestures dialog, under the **NVDA MCP Bridge** category.
 
 ## Settings storage
 
-Every preference — connection mode, auto-start, unattended, the two silence-cap second counts, and TLS mode's address (`tlsAddress`), port (`tlsPort`) and password hash (`passwordHash`) — lives in `nvdaMcpBridge\config\config.ini` inside your NVDA user configuration directory, under a `[nvdaMcpBridge]` section. The hash is an Argon2id string; the password itself is stored nowhere. TLS mode's key and certificate are the two files in `nvdaMcpBridge\tls\`.
+Every preference — connection mode, auto-start, unattended, the two silence-cap second counts, TLS mode's address (`tlsAddress`), port (`tlsPort`) and password hash (`passwordHash`), and the quick replies (`quickReplies`, a JSON list) — lives in `nvdaMcpBridge\config\config.ini` inside your NVDA user configuration directory, under a `[nvdaMcpBridge]` section. The hash is an Argon2id string; the password itself is stored nowhere. TLS mode's key and certificate are the two files in `nvdaMcpBridge\tls\`.
 
 A bridge set to start automatically in TLS mode, with any of the three TLS settings missing or invalid, writes the reason to NVDA's log and stays stopped.
 
