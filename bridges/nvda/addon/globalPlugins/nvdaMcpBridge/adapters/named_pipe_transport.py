@@ -14,7 +14,7 @@ import ctypes.wintypes as wintypes
 import time
 from typing import Final
 
-from .ports.transport import Transport
+from .ports.transport import LOCAL_PEER, Transport
 
 DEFAULT_POLL_TIMEOUT: Final = 0.05
 
@@ -194,6 +194,10 @@ class NamedPipeTransport(Transport):
 		self._handle = handle
 		self._poll_timeout = poll_timeout
 		self._closed = False
+
+	@property
+	def peer(self) -> str:
+		return LOCAL_PEER
 
 	def recv(self) -> bytes:
 		"""``b""`` at EOF; TimeoutError when idle.

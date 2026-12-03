@@ -239,6 +239,7 @@ ignore = [
 
 [dependency-groups]
 dev = [
+    "cryptography==46.0.5",
     "pyright>=1.1.411",
     "pytest>=9.1.1",
     # Configured in [tool.ruff] above and named in every spec's definition of

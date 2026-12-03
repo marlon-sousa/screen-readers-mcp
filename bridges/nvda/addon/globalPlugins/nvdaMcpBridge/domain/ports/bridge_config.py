@@ -58,3 +58,27 @@ class BridgeConfig(ABC):
 	@abstractmethod
 	def set_silence_lift_seconds(self, value: float) -> None:
 		"""Persist the lift threshold."""
+
+	@abstractmethod
+	def get_tls_address(self) -> str | None:
+		"""None when absent: where the bridge listens on a network has no default."""
+
+	@abstractmethod
+	def set_tls_address(self, value: str) -> None:
+		"""Only a value TlsSettings accepts is ever stored."""
+
+	@abstractmethod
+	def get_tls_port(self) -> int | None:
+		"""None when absent or not a whole number."""
+
+	@abstractmethod
+	def set_tls_port(self, value: int) -> None:
+		"""Only a value TlsSettings accepts is ever stored."""
+
+	@abstractmethod
+	def get_password_hash(self) -> str | None:
+		"""The PHC string; None when no password has been set."""
+
+	@abstractmethod
+	def set_password_hash(self, value: str) -> None:
+		"""Never the password itself."""

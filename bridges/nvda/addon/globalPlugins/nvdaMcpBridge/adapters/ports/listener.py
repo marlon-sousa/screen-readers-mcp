@@ -2,7 +2,8 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: adapter seam for the accepting edge.
 # USED BY: adapters/bridge_server.py.
-# IMPLEMENTED BY: adapters/tcp_listener.py, adapters/named_pipe_listener.py and tests/fakes/listener.py.
+# IMPLEMENTED BY: adapters/tls_listener.py, adapters/authenticating_listener.py,
+#                 adapters/named_pipe_listener.py and tests/fakes/listener.py.
 
 from __future__ import annotations
 
@@ -29,7 +30,10 @@ class Listener(ABC):
 
 	@abstractmethod
 	def accept(self) -> Transport:
-		"""TimeoutError after a poll window so the loop can check for a stop; ListenerClosed after close()."""
+		"""TimeoutError after a poll window, or when a connection was refused rather than handed over.
+
+		ListenerClosed after close().
+		"""
 
 	@abstractmethod
 	def close(self) -> None:

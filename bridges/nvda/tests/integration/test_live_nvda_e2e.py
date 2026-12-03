@@ -67,7 +67,7 @@ def _dial() -> Agent:
 		pytest.skip(
 			f"no bridge on {HOST}:{p.DEFAULT_PORT} -- start NVDA with the nvdaMcpBridge addon installed"
 		)
-	return Agent(JsonLinesChannel(SocketTransport(sock)))
+	return Agent(JsonLinesChannel(SocketTransport(sock, peer=HOST)))
 
 
 def _hello(agent: Agent, mode: str) -> dict[str, Any]:

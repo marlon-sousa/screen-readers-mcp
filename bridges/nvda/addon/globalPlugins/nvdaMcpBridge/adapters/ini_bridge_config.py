@@ -23,6 +23,9 @@ _KEY_AUTO_START = "autoStart"
 _KEY_UNATTENDED = "unattended"
 _KEY_WARN_SECONDS = "silenceWarnSeconds"
 _KEY_LIFT_SECONDS = "silenceLiftSeconds"
+_KEY_TLS_ADDRESS = "tlsAddress"
+_KEY_TLS_PORT = "tlsPort"
+_KEY_PASSWORD_HASH = "passwordHash"
 
 
 class IniBridgeConfig(BridgeConfig):
@@ -83,6 +86,36 @@ class IniBridgeConfig(BridgeConfig):
 	def set_silence_lift_seconds(self, value: float) -> None:
 		self._put(_KEY_LIFT_SECONDS, f"{value:g}")
 
+	def get_tls_address(self) -> str | None:
+		return self._optional(_KEY_TLS_ADDRESS)
+
+	def set_tls_address(self, value: str) -> None:
+		self._put(_KEY_TLS_ADDRESS, value)
+
+	def get_tls_port(self) -> int | None:
+		raw = self._optional(_KEY_TLS_PORT)
+		if raw is None:
+			return None
+		if not (raw.isascii() and raw.isdigit()):
+			self._log.warning(f"nvdaMcpBridge: unusable {_KEY_TLS_PORT}={raw!r} in config.ini; ignoring it")
+			return None
+		return int(raw)
+
+	def set_tls_port(self, value: int) -> None:
+		self._put(_KEY_TLS_PORT, str(value))
+
+	def get_password_hash(self) -> str | None:
+		return self._optional(_KEY_PASSWORD_HASH)
+
+	def set_password_hash(self, value: str) -> None:
+		self._put(_KEY_PASSWORD_HASH, value)
+
+	def _optional(self, key: str) -> str | None:
+		raw = self._read().get(_SECTION, key, fallback=None)
+		if raw is None or not raw.strip():
+			return None
+		return raw.strip()
+
 	def _positive_float(self, key: str, default: float) -> float:
 		"""The ordering of the pair is checked by SilenceCapPolicy.from_settings, not here."""
 		parser = self._read()
@@ -99,7 +132,7 @@ class IniBridgeConfig(BridgeConfig):
 		return value
 
 	def _read(self) -> configparser.ConfigParser:
-		parser = configparser.ConfigParser()
+		parser = configparser.ConfigParser(interpolation=None)
 		raw = self._file.read()
 		if raw is not None:
 			try:

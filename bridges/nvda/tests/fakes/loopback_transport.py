@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import queue
 
-from nvdaMcpBridge.adapters.ports.transport import Transport
+from nvdaMcpBridge.adapters.ports.transport import LOCAL_PEER, Transport
 
 
 class _Eof:
@@ -27,6 +27,10 @@ class LoopbackTransport(Transport):
 		self._outgoing = outgoing
 		self._poll_timeout = poll_timeout
 		self._eof = False
+
+	@property
+	def peer(self) -> str:
+		return LOCAL_PEER
 
 	def recv(self) -> bytes:
 		if self._eof:
