@@ -40,16 +40,23 @@ key but **H** ends the layer:
 |---|---|
 | **A** — acknowledge | The agent's outstanding question is answered at once, with no dialog, exactly as the gesture did until now. With nothing asked, NVDA says "Nothing to acknowledge". |
 | **M** — message | The message dialog of 2.2 opens. With a question outstanding, focus starts on the quick replies, which answer it; otherwise in the message field. |
+| **C** — configure | The bridge dialog opens, as from NVDA's Tools menu. |
+| **S** — start or stop | A running bridge stops, and NVDA says "Bridge stopped". A stopped bridge starts with the settings it has, checked exactly as the dialog's Start checks them: NVDA says "Bridge listening on …", or names every problem and adds "Press NVDA control shift A, then C, to fix it". |
 | **P** — panic | The bridge stops, as the panic gesture did: any session is torn down, speech is restored, and NVDA confirms. |
-| **H** — help | NVDA says the keys: "A acknowledge, M message, P panic, Escape leave". The layer **stays armed**, so the person can press the key they just heard. |
+| **H** — help | NVDA says the keys: "A acknowledge, M message, C configure, S start or stop, P panic, Escape leave". The layer **stays armed**, so the person can press the key they just heard. |
 | **Escape** | The layer ends, silently. |
 | Any other key | The layer ends with NVDA's error beep, so a mistyped key is never silent. |
 
-With no session, **A** and **M** say "No agent is connected"; **P** still stops
-the bridge, because stopping a listening bridge is what it is for.
+With no session, **A** and **M** say "No agent is connected"; **C**, **S** and
+**P** work as ever, because none of them needs an agent.
+
+**S and P both stop a running bridge, and that is deliberate.** S is the
+everyday switch and also starts; P is the emergency, which only ever stops, so
+a person reaching for it under pressure cannot start a bridge by mistake.
 
 The input help of the gesture is "Agent mode: then A to acknowledge, M to send a
-message, P to stop the bridge, H for help". The spoken hint after `askUser` becomes
+message, C to configure, S to start or stop the bridge, P for panic, H for
+help". The spoken hint after `askUser` becomes
 "Press NVDA control shift A, then A to acknowledge or M to answer". With the
 dialog already open, **M** returns focus to it.
 
@@ -249,7 +256,7 @@ server paths to `server/`.
 | `views/message_dialog.py` | view: the dialog of 2.2. | Built by the adapter above. |
 | `views/quick_replies_dialog.py` | view: edits the quick replies. | Built by `BridgeDialog`; uses `BridgeConfig`. |
 | `domain/controllers/commands/listen_to_user.py` | handler for `listenToUser`. | `Conversation`. |
-| `domain/entities/agent_layer.py` | entity: which act a key chooses inside the layer of 2.1 — acknowledge, message, panic, help (which keeps the layer armed), leave, or leave with an error — as `LayerAct`, an `enum.Enum` in the same file. Pure. | Asked by `plugin.py`. |
+| `domain/entities/agent_layer.py` | entity: which act a key chooses inside the layer of 2.1 — acknowledge, message, configure, start or stop, panic, help (which keeps the layer armed), leave, or leave with an error — as `LayerAct`, an `enum.Enum` in the same file. Pure. | Asked by `plugin.py`. |
 
 **Amended**
 
@@ -265,7 +272,7 @@ server paths to `server/`.
 | `domain/ports/speech_source.py` and its adapters and fake | `pause_recording()` and `resume_recording()`, idempotent. |
 | `domain/ports/bridge_config.py`, `adapters/ini_bridge_config.py` | `get/set_quick_replies`, defaulting to the list of 2.2. |
 | `adapters/nvda_user_prompter.py` | The spoken hint of 2.1; `ACK_GESTURE` becomes `AGENT_LAYER_GESTURE`, same keys. |
-| `plugin.py` | `script_acknowledge` and `script_panic` are replaced by `script_agent_layer`, the one bound gesture: it says "Agent mode" and routes each next key through `AgentLayer`, by NVDA's `getScript`, to acknowledge, to `TalkToAgent` for the current session, or to panic. |
+| `plugin.py` | `script_acknowledge` and `script_panic` are replaced by `script_agent_layer`, the one bound gesture: it says "Agent mode" and routes each next key through `AgentLayer`, by NVDA's `getScript`, to acknowledge, to `TalkToAgent` for the current session, to the bridge dialog, to starting or stopping the bridge through the same path as the dialog's Start and Stop, or to panic. |
 | `views/bridge_dialog.py` | The Quick replies… button. |
 | Capabilities announced in `hello` | Add `converse`. |
 | `README.tpl.md`, `README.md` | The layer, the dialog and quick replies replace the acknowledgement and panic sections. |
@@ -346,6 +353,10 @@ already-connected MCP client must be reconnected (AGENTS.md, the redeploy rule).
       Enter answers it: `wait_for_user_reply` returns "Yes".
 - [ ] The gesture then P, during a silent session, stops the bridge and
       restores speech.
+- [ ] The gesture then C opens the bridge dialog.
+- [ ] The gesture then S stops a running bridge, and starts it again; in TLS
+      mode with the password removed, S names the problem and says how to open
+      the settings, and the bridge stays stopped.
 - [ ] NVDA+Control+Shift+B no longer does anything.
 - [ ] In a silent session the dialog is heard, and suppression returns
       afterwards with its sound.
