@@ -49,11 +49,16 @@ jobs:
         id: tag
         run: |
           TAG="$GITHUB_REF_NAME"
-          if ! printf '%s' "$TAG" | grep -Eq '^nvda-bridge-v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Tag '$TAG' is not of the form nvda-bridge-vMAJOR.MINOR.PATCH"
+          if [[ ! "$TAG" =~ ^nvda-bridge-v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not of the form nvda-bridge-vMAJOR.MINOR.PATCH or nvda-bridge-vMAJOR.MINOR.PATCH-(alpha|beta|rc).N"
             exit 1
           fi
           echo "version=${TAG#nvda-bridge-v}" >> "$GITHUB_OUTPUT"
+          # A suffixed version is published as a pre-release, which never becomes the repository's "Latest".
+          case "${TAG#nvda-bridge-v}" in
+            *-*) echo "prerelease=--prerelease" >> "$GITHUB_OUTPUT" ;;
+            *) echo "prerelease=" >> "$GITHUB_OUTPUT" ;;
+          esac
 
       # Stops a tag pushed from a feature branch publishing unmerged code.
       - name: Tag must be on main
@@ -141,6 +146,7 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "$ASSET" \
             --draft \
+            ${{ steps.tag.outputs.prerelease }} \
             --verify-tag \
             --title "NVDA MCP Bridge $VERSION" \
             --notes-file "${{ steps.notes.outputs.path }}"

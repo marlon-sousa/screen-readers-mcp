@@ -107,6 +107,20 @@ Three things:
 - **Never link `/releases/latest/download/...`.** GitHub's latest-release
   pointer is singular and repo-wide, so a server release would take the badge
   from the add-on. `README.tpl.md` builds an explicit versioned URL.
+- **A version may carry a pre-release suffix — amended in conversation,
+  2026-12-03.** The shape is `MAJOR.MINOR.PATCH`, optionally followed by
+  `-alpha.N`, `-beta.N` or `-rc.N`, where N is a number: `server-v0.1.0-alpha.1`,
+  `nvda-bridge-v0.1.0-rc.2`. The first release is preceded by
+  `0.1.0-alpha.1`, whose job is to generate the project site before `0.1.0`
+  ships. The suffix is part of the version, so `version.go` and
+  `buildVars.addon_version` carry it too and the equality checks are unchanged.
+  A suffixed tag creates its draft with `--prerelease`, so it never takes the
+  repository's "Latest" badge. NVDA installs an add-on with such a version: its
+  manifest's `version` is a plain string, and the add-on store, when it cannot
+  parse a side-loaded version as numbers, declines to compare it rather than
+  failing (`addonStore/models/status.py`). The store itself takes numeric
+  versions only, so **a pre-release is never submitted to the store**. The tag
+  check uses bash's `[[ =~ ]]`, so it needs no tool beyond the shell.
 
 ## Deliverables
 
@@ -116,8 +130,9 @@ Triggers on `push` to tags matching the glob `nvda-bridge-v*`. Runs on
 `ubuntu-latest`. Steps, in order, each failing the release on its own:
 
 1. Checkout with `fetch-depth: 0` (ancestry for step 3).
-2. Validate the tag against `^nvda-bridge-v[0-9]+\.[0-9]+\.[0-9]+$`; export the
-   version as a step output.
+2. Validate the tag against
+   `^nvda-bridge-v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$`; export the
+   version as a step output, and `--prerelease` when it has a suffix.
 3. Fail unless the tagged commit is an ancestor of `origin/main`.
 4. Install `gettext`, Python 3.13, and `scons markdown pytest`.
 5. Fail unless `buildVars.addon_version` equals the tag's version.
@@ -169,8 +184,9 @@ command, and a pointer here. `ROADMAP.md` entry 12 splits into 12a and 12b.
    release whose single asset is `nvdaMcpBridge-<version>.nvda-addon` and whose
    body is the changelog plus the protocol-version sentence.
 2. A tag whose version disagrees with `buildVars` fails, and publishes nothing.
-3. A malformed tag (`nvda-bridge-v1.2`, `nvda-bridge-v1.2.3-rc1`) fails at the
-   regex step.
+3. A malformed tag (`nvda-bridge-v1.2`, `nvda-bridge-v1.2.3-rc1`,
+   `nvda-bridge-v1.2.3-gamma.1`) fails at the regex step, and
+   `nvda-bridge-v1.2.3-rc.1` produces a draft marked as a pre-release.
 4. A tag on a commit not merged to `main` fails.
 5. A PR touching only `mcpServer/` runs no add-on build and produces no comment,
    and is not blocked waiting for one.
