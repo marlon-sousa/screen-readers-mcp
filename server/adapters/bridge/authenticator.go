@@ -46,7 +46,9 @@ func (e *RefusedError) Error() string {
 	case ReasonWrongPassword:
 		return "the bridge refused the password"
 	case ReasonLockedOut:
-		return "the bridge is refusing this machine after repeated wrong passwords: " + e.Message
+		return "the bridge has blocked this machine after repeated wrong passwords, and a person at it must " +
+			"unblock the address in the bridge's Unblock addresses dialog; fix the stored password with " +
+			"`screenreader-mcp pair` first"
 	default:
 		return fmt.Sprintf("the bridge refused the connection (%s): %s", e.Reason, e.Message)
 	}

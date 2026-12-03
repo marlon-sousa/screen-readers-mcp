@@ -290,7 +290,7 @@ and the remedy:
 |---|---|
 | The key does not match the pin | The bridge's key changed (its `tls` folder was deleted) or this is not the bridge you paired. Run `pair` again only if you expected the change. |
 | Wrong password | Correct the environment variable if it is set; otherwise run `pair` again. |
-| Locked out | The bridge refuses this machine after repeated wrong passwords, until the time the message gives. |
+| Locked out | The bridge has blocked this machine after repeated wrong passwords, and the block does not expire. A person at the bridge must unblock the address in its Unblock addresses dialog; fix the stored password with `pair` first. |
 | The bridge closed the connection at once | The bridge is most likely in use by another session, which it serves alone. It closes every other connection before TLS, so no password was sent. Try again when that session ends; the server does not try the reader's next endpoint. |
 | No password | Neither the environment variable nor `credentials.json` holds the credential. Set the variable the message names, or run `pair`. |
 | `credentials.json` readable by others | Run the `chmod 600` the message gives. |
