@@ -83,8 +83,7 @@ The dialog holds these controls, in this order:
 * **This machine is unattended (no speech time limit)** — a checkbox, off by default. Ticking it turns off the silence cap, and tells a connecting agent that nobody is here to be kept from hearing. See [The silence cap](#the-silence-cap).
 * **Warn after (seconds)** — how long a silence runs before you are warned. 45 by default.
 * **Restore speech after (seconds)** — how long a silence runs before suppression ends by itself. 90 by default.
-* **Readiness** — with `TLS` selected only: a read-only field saying what TLS mode still needs, or "Ready to start".
-* **Start** and **Stop** buttons. Exactly one of the two is enabled at a time, depending on whether the bridge is running. In TLS mode, Start also stays disabled until the readiness field says "Ready to start".
+* **Start** and **Stop** buttons. Exactly one of the two is enabled at a time, depending on whether the bridge is running.
 * A status bar, which NVDA reads with NVDA+End. It shows `Stopped`, `Listening on <endpoint>`, or `Client connected from <who>`, where who is "this machine" or the other computer's address.
 
 The two second counts are disabled while the machine is marked unattended, because there is then no cap for them to configure.
@@ -114,9 +113,9 @@ TLS needs three things from you, and none of them has a default, because where y
 2. **Port** — a number from 1024 to 65535.
 3. **A password** — press **Set password…**, type it twice, and press OK. Only a one-way hash of it is stored; the password itself is never written anywhere. You are not asked for the old one when changing it: anyone at this keyboard could delete the stored hash anyway. A new password applies to the next connection; a session already running carries on.
 
-The **Readiness** field, just before the buttons, says what is still missing, and Start stays disabled until it says "Ready to start". A disabled button is skipped by Tab, so if you cannot find Start, read the readiness field. Nothing is saved to the configuration until it is valid. If this copy of NVDA cannot check passwords at all, the field says "This NVDA cannot verify passwords" and TLS cannot be used.
+Press **Start** when you are done. If anything is still missing or wrong, a message lists all of it, and when you close it, focus is on the control that fixes the first item — the address, the port or the Set password button — so you can correct it and press Start again. Nothing is saved to the configuration until it is valid. If this copy of NVDA cannot check passwords at all, Start and Set password both say "This NVDA cannot verify passwords", and TLS cannot be used.
 
-The first time you choose TLS, the add-on creates its own key and certificate. The **Key fingerprint** field shows the key's fingerprint, which you can read character by character. **Copy pairing string** puts one line on the clipboard, such as `screenreader-pair:tls:192.168.1.20:8765#sha256=…`, holding this computer's address, the port and the fingerprint. Nothing in it is secret, so you may send it by chat or email to whoever runs the server; they run `screenreader-mcp pair` with it and type the password there. When you listen on `0.0.0.0`, an extra choice, **Address in the pairing string**, picks which of this computer's addresses, or its name, goes into that line.
+The first time you choose TLS, the add-on creates its own key and certificate. The **Key fingerprint** field shows the key's fingerprint; Tab reaches it, and you can read it character by character or copy it with Control+A and Control+C. **Copy pairing string** puts one line on the clipboard, such as `screenreader-pair:tls:192.168.1.20:8765#sha256=…`, holding this computer's address, the port and the fingerprint. Nothing in it is secret, so you may send it by chat or email to whoever runs the server; they run `screenreader-mcp pair` with it and type the password there. When you listen on `0.0.0.0`, an extra choice, **Address in the pairing string**, picks which of this computer's addresses, or its name, goes into that line.
 
 What to know before turning TLS on:
 

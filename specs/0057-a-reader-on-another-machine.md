@@ -241,7 +241,7 @@ looks for `Argon2id` in two places, in order: the public module, then
 `cryptography.hazmat.bindings._rust.openssl.kdf`. Both names are the same
 class, a wrapper over OpenSSL's own `ARGON2ID`, so no cryptography is written
 here. If **neither** resolves, the hasher reports itself unavailable and TLS
-mode cannot start (3.4), with the readiness field saying *"this NVDA cannot
+mode cannot start (3.4): Start and Set password both say *"this NVDA cannot
 verify passwords"* — the failure is met in the dialog, never at the first
 connection attempt. Other algorithms were weighed and declined in conversation
 on 2026-12-03: `hashlib.scrypt` needs roughly 370 ms per check at OWASP's
@@ -280,7 +280,9 @@ selected, these controls appear below it, in this tab order:
    edit field rather than a spin control, because a spin control always holds
    some number and so would be a default by another name.
 3. **Password** — a read-only field saying "set" or "not set". Read-only rather
-   than a label so that Tab reaches it.
+   than a label so that Tab reaches it — and an `ExpandoTextCtrl`, as NVDA's own
+   dialogs use, because a single-line read-only `wx.TextCtrl` is **not** a tab
+   stop (found live on 2026-12-03, when Tab skipped every read-only field).
 4. **Set password… / Change password…** — a button, labelled by whether one is
    set. It opens a small dialog with *New password* and *Confirm password*, then
    OK and Cancel. On OK, if the two match and are not empty, the bridge hashes
@@ -292,17 +294,19 @@ selected, these controls appear below it, in this tab order:
    `0.0.0.0`, because then the bridge cannot know which of its addresses the
    server will reach. A choice of this machine's IPv4 addresses and its host
    name.
-6. **Key fingerprint** — a read-only field holding the pin, so a screen reader
-   can review it character by character.
-7. **Copy pairing string** — copies one line to the clipboard (Part 5).
-   Disabled until the address and port are valid, since the string contains
-   them.
-8. **Readiness** — a read-only field, last before the buttons, saying what is
-   still missing, for example "Before starting: enter a bind address; set a
-   password", or "Ready to start" when nothing is. On an NVDA whose
-   `cryptography` carries no `Argon2id` under either name of 3.2, it says
-   "This NVDA cannot verify passwords" and nothing the person types makes it
-   ready.
+6. **Key fingerprint** — a read-only field holding the pin, reachable by Tab
+   like the password field, so a screen reader can review it character by
+   character and Control+A, Control+C copies it.
+7. **Copy pairing string** — copies one line to the clipboard (Part 5). Always
+   enabled; pressed before the address and port are valid, it says what is
+   missing and focuses that field, as Start does below.
+
+**No button in this dialog is disabled to say "not yet"** — amended in
+conversation on 2026-12-03, after the live run. Tab skips a disabled button, so
+a screen reader user cannot find it, let alone learn why it is unavailable. The
+first draft answered that with a read-only *Readiness* field before the
+buttons; the maintainer replaced it with the pattern below, which tells the
+person at the moment they act and puts them where the fix is.
 
 #### Validation — **agreed in conversation, 2026-12-03**
 
@@ -310,7 +314,7 @@ Each field is checked as it changes, and **a value is stored in `config.ini`
 only once it is valid**, so the file never holds an address the bridge cannot
 bind.
 
-| Field | Valid when | Otherwise the readiness field says |
+| Field | Valid when | Otherwise Start's message says |
 |---|---|---|
 | Address | An IPv4 or IPv6 literal (a host name is refused: a bind needs one exact address, and a name can resolve differently tomorrow) that is either `0.0.0.0` or one of this machine's own addresses, loopback included. | "not an IP address", or "this machine has no address …" |
 | Port | A whole number from 1024 to 65535; lower numbers belong to well-known services. | "the port must be a number from 1024 to 65535" |
@@ -319,12 +323,14 @@ bind.
 The address check is a pure function over the machine's address list, which a
 small leaf reads, so every rule above is unit-tested against a fake list.
 
-**In TLS mode, Start is disabled until all three are valid.** That is rule 3,
-and the absence of defaults, enforced where the person meets them. A disabled
-button is skipped by Tab, so a screen reader user could otherwise tab through
-the dialog and never learn that Start exists or why it is unavailable; the
-readiness field is what tells them, and it is reachable by Tab in every state.
-The auto-start setting obeys the same rule: a bridge set to start with NVDA in
+**In TLS mode, Start refuses until all three are valid.** That is rule 3, and
+the absence of defaults, enforced where the person meets them. Start is enabled
+whenever the bridge is stopped; pressed with anything missing or invalid, it
+shows one message listing every problem, and when that closes, focus is on the
+control that fixes the first — the address, the port or Set password. On an
+NVDA whose `cryptography` carries no `Argon2id` under either name of 3.2, Start
+and Set password both say "This NVDA cannot verify passwords", which nothing in
+the dialog can fix. The auto-start setting obeys the same rule: a bridge set to start with NVDA in
 TLS mode, with any of the three invalid, logs why and stays stopped.
 
 **The password fields are never pre-filled.** There is nothing to fill them
@@ -565,7 +571,7 @@ Paths under the bridge are relative to
 | `adapters/build_listener.py` | Builds `AuthenticatingListener` over `TlsListener` for `TLS`; refuses, naming what is missing, unless `TlsSettings` says the address, port and hash are all valid and the hasher is available. |
 | `adapters/bridge_server.py` | Accept loop and session thread separated (3.5); `busy` refusal; `ServerStatus.peer`. |
 | `plugin.py` | Builds the hasher and identity leaves; subscribes to server status for the announcements of 2.4. |
-| `views/bridge_dialog.py` | The controls of 3.4, validated through `TlsSettings` as they change; Start enabled only when it says ready. |
+| `views/bridge_dialog.py` | The controls of 3.4, stored through `TlsSettings` once valid; Start and Copy pairing string refuse through it, naming every problem and focusing the first. |
 | `buildVars.py` | Nothing to bundle: `cryptography` ships with NVDA. |
 | `pyproject.toml` (bridge) | `cryptography==46.0.5` as a dev dependency, matching NVDA 2026.1, so the leaves run in tests. NVDA 2026.3.2 ships 50.0.2; both expose `Argon2id` under the binding name of 3.2. |
 | `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS and pairing. |
@@ -727,17 +733,17 @@ machine is available, the server dials the bridge's own LAN address, which
 still crosses the network stack, and the PR body says which was used.
 
 - [ ] Selecting TLS in the dialog shows an empty address, an empty port,
-      "Password: not set", the fingerprint and the readiness field, and each is
-      reachable by Tab.
-- [ ] With nothing filled, Start is disabled and the readiness field lists the
-      address, the port and the password as missing.
+      "Password: not set" and the fingerprint, and each, the Set password and Copy
+      pairing string buttons included, is reachable by Tab.
+- [ ] With nothing filled, Start's message lists the address, the port and the
+      password as missing, and focus then lands on the address field.
 - [ ] A host name, an address this machine does not have, and port 80 are each
-      refused by name in the readiness field, and none of them reaches
-      `config.ini`.
+      refused by name in Start's message, focus lands on the field at fault, and
+      none of them reaches `config.ini`.
 - [ ] Setting a password changes the status to "set" and the button to Change
       password; `config.ini` holds a PHC string and no password.
-- [ ] With all three valid, the readiness field says "Ready to start" and Start
-      is enabled.
+- [ ] With all three valid, Start starts the bridge, and Copy pairing string
+      puts the pairing string on the clipboard.
 - [ ] `pair` with the copied string, the right password and a reader name
       succeeds, and writes `readers.json` and `credentials.json`, the latter
       readable only by its owner.

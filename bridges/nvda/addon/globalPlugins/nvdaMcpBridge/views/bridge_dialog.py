@@ -11,10 +11,12 @@ import socket
 from typing import TYPE_CHECKING
 
 import api
+import gui
 import ui
 import wx
 from gui import guiHelper
 from logHandler import log
+from wx.lib.expando import ExpandoTextCtrl
 
 from ..adapters.bridge_server import BridgeServer, ServerState
 from ..adapters.build_listener import TlsCollaborators
@@ -60,25 +62,49 @@ def _combo_index_to_mode(index: int) -> ConnectionMode:
 
 def _problem_text(problem: TlsProblem, address: str) -> str:
 	if problem is TlsProblem.NO_ADDRESS:
-		# Translators: Part of the readiness field in the bridge dialog, when no bind address is entered.
+		# Translators: Part of the message shown when Start is pressed and no bind address is entered.
 		return _("enter a bind address")
 	if problem is TlsProblem.NOT_AN_IP:
-		# Translators: Part of the readiness field, when the bind address is a host name or not an address.
+		# Translators: Part of the message shown when Start is pressed and the bind address is a host name.
 		return _("the bind address is not an IP address")
 	if problem is TlsProblem.NOT_THIS_MACHINE:
-		# Translators: Part of the readiness field, when the bind address belongs to another machine.
+		# Translators: Part of the message shown when Start is pressed and the address is another machine's.
 		return _("this machine has no address {address}").format(address=address)
 	if problem is TlsProblem.NO_PORT:
-		# Translators: Part of the readiness field in the bridge dialog, when no port is entered.
+		# Translators: Part of the message shown when Start is pressed and no port is entered.
 		return _("enter a port")
 	if problem is TlsProblem.BAD_PORT:
-		# Translators: Part of the readiness field, when the port is not a number in the allowed range.
+		# Translators: Part of the message shown when Start is pressed and the port is out of range.
 		return _("the port must be a number from 1024 to 65535")
 	if problem is TlsProblem.NO_PASSWORD:
-		# Translators: Part of the readiness field in the bridge dialog, when no password has been set.
+		# Translators: Part of the message shown when Start is pressed and no password has been set.
 		return _("set a password")
-	# Translators: The readiness field when this NVDA's cryptography library has no Argon2id.
+	# Translators: Shown when this NVDA's cryptography library has no Argon2id, so no password can be checked.
 	return _("This NVDA cannot verify passwords")
+
+
+_ENDPOINT_PROBLEMS = frozenset(
+	{
+		TlsProblem.NO_ADDRESS,
+		TlsProblem.NOT_AN_IP,
+		TlsProblem.NOT_THIS_MACHINE,
+		TlsProblem.NO_PORT,
+		TlsProblem.BAD_PORT,
+	}
+)
+
+
+def _control_for(
+	problem: TlsProblem, address: wx.Window, port: wx.Window, password: wx.Window
+) -> wx.Window | None:
+	"""None for a problem no control in the dialog can fix."""
+	if problem in (TlsProblem.NO_ADDRESS, TlsProblem.NOT_AN_IP, TlsProblem.NOT_THIS_MACHINE):
+		return address
+	if problem in (TlsProblem.NO_PORT, TlsProblem.BAD_PORT):
+		return port
+	if problem is TlsProblem.NO_PASSWORD:
+		return password
+	return None
 
 
 class BridgeDialog(wx.Dialog):
@@ -131,6 +157,7 @@ class BridgeDialog(wx.Dialog):
 		self._mode_combo.Bind(wx.EVT_CHOICE, self._on_mode_changed)
 
 		# A labelled control hides and shows its label with it, so each TLS control is shown on its own.
+		# A single-line read-only wx.TextCtrl is skipped by Tab; ExpandoTextCtrl is not.
 		# Translators: Label of the edit field holding the address the bridge listens on in TLS mode.
 		self._address_edit = main_helper.addLabeledControl(_("&Address:"), wx.TextCtrl)
 		self._address_edit.Bind(wx.EVT_TEXT, self._on_tls_field_changed)
@@ -139,7 +166,7 @@ class BridgeDialog(wx.Dialog):
 		self._port_edit.Bind(wx.EVT_TEXT, self._on_tls_field_changed)
 		# Translators: Label of the read-only field saying whether a password is set.
 		self._password_status = main_helper.addLabeledControl(
-			_("Password:"), wx.TextCtrl, style=wx.TE_READONLY
+			_("Password:"), ExpandoTextCtrl, style=wx.TE_READONLY
 		)
 		self._password_btn = main_helper.addItem(wx.Button(self))
 		self._password_btn.Bind(wx.EVT_BUTTON, self._on_set_password)
@@ -150,7 +177,7 @@ class BridgeDialog(wx.Dialog):
 		)
 		# Translators: Label of the read-only field holding the bridge's key fingerprint.
 		self._fingerprint = main_helper.addLabeledControl(
-			_("Key &fingerprint:"), wx.TextCtrl, style=wx.TE_READONLY
+			_("Key &fingerprint:"), ExpandoTextCtrl, style=wx.TE_READONLY
 		)
 		# Translators: Button in the bridge dialog copying the pairing string to the clipboard.
 		self._copy_btn = main_helper.addItem(wx.Button(self, label=_("&Copy pairing string")))
@@ -189,10 +216,6 @@ class BridgeDialog(wx.Dialog):
 		)
 		self._lift_spin.Bind(wx.EVT_SPINCTRL, self._on_thresholds_changed)
 
-		# Read-only rather than a label so Tab reaches it while Start is disabled and skipped.
-		# Translators: Label of the read-only field saying what TLS mode still needs before it can start.
-		self._readiness = main_helper.addLabeledControl(_("Readiness:"), wx.TextCtrl, style=wx.TE_READONLY)
-
 		button_helper = guiHelper.ButtonHelper(wx.HORIZONTAL)
 
 		# Translators: Button in the bridge dialog to start the server.
@@ -226,7 +249,6 @@ class BridgeDialog(wx.Dialog):
 			self._pairing_host_choice,
 			self._fingerprint,
 			self._copy_btn,
-			self._readiness,
 		)
 
 	def _init_combo_from_config(self) -> None:
@@ -290,7 +312,6 @@ class BridgeDialog(wx.Dialog):
 			# Translators: Button opening the password dialog when no password is set yet.
 			else _("Set pass&word…")
 		)
-		self._password_btn.Enable(settings.can_verify)
 		# Translators: The fingerprint field's value when the bridge's key could not be read or made.
 		self._fingerprint.ChangeValue(str(self._pin) if self._pin is not None else _("unavailable"))
 
@@ -300,22 +321,6 @@ class BridgeDialog(wx.Dialog):
 		if all_interfaces and self._pairing_host_choice.GetCount() == 0:
 			self._pairing_host_choice.SetItems(self._pairing_hosts())
 			self._pairing_host_choice.SetSelection(0)
-		self._copy_btn.Enable(self._pairing_string(settings) is not None)
-
-		problems = settings.problems()
-		if not problems:
-			# Translators: The readiness field when TLS mode has everything it needs.
-			readiness = _("Ready to start")
-		elif problems == [TlsProblem.CANNOT_VERIFY]:
-			readiness = _problem_text(TlsProblem.CANNOT_VERIFY, "")
-		else:
-			address = settings.address.strip() if settings.address else ""
-			# Translators: The readiness field when TLS mode is missing something; {missing} lists what,
-			# separated by semicolons.
-			readiness = _("Before starting: {missing}").format(
-				missing="; ".join(_problem_text(problem, address) for problem in problems)
-			)
-		self._readiness.ChangeValue(readiness)
 		self._update_start_button()
 
 	def _pairing_hosts(self) -> list[str]:
@@ -342,9 +347,18 @@ class BridgeDialog(wx.Dialog):
 			return None
 
 	def _update_start_button(self) -> None:
-		stopped = self._server.status.state is ServerState.STOPPED
-		ready = self._selected_mode() is not ConnectionMode.TLS or self._settings().ready
-		self._start_btn.Enable(stopped and ready)
+		self._start_btn.Enable(self._server.status.state is ServerState.STOPPED)
+
+	def _refuse(self, settings: TlsSettings, problems: list[TlsProblem], message: str) -> None:
+		"""Says everything that is missing, then puts focus on the control that fixes the first of it."""
+		address = settings.address.strip() if settings.address else ""
+		details = "\n".join(_problem_text(problem, address) for problem in problems)
+		gui.messageBox(f"{message}\n{details}", self.GetTitle(), wx.OK | wx.ICON_ERROR, self)
+		target = _control_for(problems[0], self._address_edit, self._port_edit, self._password_btn)
+		if target is not None:
+			target.SetFocus()
+			if isinstance(target, wx.TextCtrl):
+				target.SelectAll()
 
 	def _refresh(self, *, announce: bool = True) -> None:
 		status = self._server.status
@@ -431,6 +445,11 @@ class BridgeDialog(wx.Dialog):
 		self.Layout()
 
 	def _on_set_password(self, evt: wx.CommandEvent) -> None:
+		if not self._tls.hasher.available():
+			gui.messageBox(
+				_problem_text(TlsProblem.CANNOT_VERIFY, ""), self.GetTitle(), wx.OK | wx.ICON_ERROR, self
+			)
+			return
 		dialog = PasswordDialog(self, self._tls.hasher, self._config)
 		try:
 			dialog.ShowModal()
@@ -440,9 +459,15 @@ class BridgeDialog(wx.Dialog):
 		self._password_btn.SetFocus()
 
 	def _on_copy_pairing_string(self, evt: wx.CommandEvent) -> None:
-		pairing = self._pairing_string(self._settings())
+		settings = self._settings()
+		pairing = self._pairing_string(settings)
 		if pairing is not None:
 			api.copyToClip(str(pairing), notify=True)
+			return
+		problems = [p for p in settings.problems() if p in _ENDPOINT_PROBLEMS]
+		if problems:
+			# Translators: First line of the message shown when Copy pairing string is pressed too early.
+			self._refuse(settings, problems, _("The pairing string needs:"))
 
 	def _on_auto_start_changed(self, evt: wx.CommandEvent) -> None:
 		self._config.set_auto_start(self._auto_start_cb.GetValue())
@@ -473,6 +498,14 @@ class BridgeDialog(wx.Dialog):
 
 	def _on_start(self, evt: wx.CommandEvent) -> None:
 		new_mode = self._selected_mode()
+		if new_mode is ConnectionMode.TLS:
+			settings = self._settings()
+			problems = settings.problems()
+			if problems:
+				# Translators: First line of the message shown when Start is pressed in TLS mode with
+				# something missing; the problems follow, one per line.
+				self._refuse(settings, problems, _("The bridge cannot start yet:"))
+				return
 		if self._plugin is not None:
 			try:
 				self._plugin.start_server(new_mode)
