@@ -27,6 +27,7 @@ type Connection struct {
 	Text       *fakes.FakeTextTyper
 	LogReader  *fakes.FakeLogReader
 	Guidance   *fakes.FakeGuidanceReader
+	Listener   *fakes.FakeUserListener
 }
 
 func NewConnection(reader string, announced ...entities.Capability) *Connection {
@@ -92,6 +93,10 @@ func NewConnection(reader string, announced ...entities.Capability) *Connection 
 		built.Guidance = fakes.NewFakeGuidanceReader()
 		built.Connection.Guidance = built.Guidance
 	}
+	if set.Has(entities.CapabilityConverse) {
+		built.Listener = fakes.NewFakeUserListener()
+		built.Connection.Listener = built.Listener
+	}
 	return built
 }
 
@@ -101,6 +106,6 @@ func EveryCapability() []entities.Capability {
 		entities.CapabilityFocus, entities.CapabilityState, entities.CapabilityConfig,
 		entities.CapabilityInteract, entities.CapabilityTyping,
 		entities.CapabilityLog, entities.CapabilityGuidance,
-		entities.CapabilityDocument,
+		entities.CapabilityDocument, entities.CapabilityConverse,
 	}
 }

@@ -30,6 +30,8 @@ type FakeConnectionControl struct {
 	verifyErr  error
 	// suppressing nil means the bridge did not say.
 	suppressing *bool
+	// conversation nil means the bridge did not say.
+	conversation func() ports.ConversationState
 
 	connects    []ConnectRequest
 	disconnects int
@@ -79,6 +81,13 @@ func (f *FakeConnectionControl) ReportSuppressing(suppressing bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.suppressing = &suppressing
+}
+
+// ReportConversation makes every Verify ask the source, so a ping reports the state as it is at that instant.
+func (f *FakeConnectionControl) ReportConversation(source func() ports.ConversationState) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.conversation = source
 }
 
 func (f *FakeConnectionControl) FailVerifyWith(err error) {
@@ -158,7 +167,11 @@ func (f *FakeConnectionControl) Verify() (ports.PingReport, error) {
 	defer f.mu.Unlock()
 	f.verifies++
 	if f.verifyErr == nil {
-		return ports.PingReport{Suppressing: f.suppressing}, nil
+		report := ports.PingReport{Suppressing: f.suppressing}
+		if f.conversation != nil {
+			report.Conversation = f.conversation()
+		}
+		return report, nil
 	}
 	if errors.Is(f.verifyErr, ports.ErrConnectionLost) {
 		f.connection = nil

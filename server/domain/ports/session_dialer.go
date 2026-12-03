@@ -36,6 +36,9 @@ type SessionOptions struct {
 type PingReport struct {
 	// Suppressing nil means the bridge did not say, which is an older build.
 	Suppressing *bool
+
+	// Conversation is empty from a bridge without `converse`.
+	Conversation ConversationState
 }
 
 type SessionLifecycle interface {
@@ -71,6 +74,7 @@ type ReaderConnection struct {
 	Text       TextTyper
 	ReaderLog  LogReader
 	Document   DocumentReader
+	Listener   UserListener
 
 	// Guidance is nil unless announced, and is reached only when the handshake
 	// carried no GuidanceDocument.

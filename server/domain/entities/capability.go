@@ -25,6 +25,7 @@ const (
 	CapabilityGuidance Capability = "guidance"
 
 	CapabilityDocument Capability = "document"
+	CapabilityConverse Capability = "converse"
 )
 
 func AllCapabilities() []Capability {
@@ -40,6 +41,7 @@ func AllCapabilities() []Capability {
 		CapabilityLog,
 		CapabilityGuidance,
 		CapabilityDocument,
+		CapabilityConverse,
 	}
 }
 
@@ -80,6 +82,10 @@ func (c Capability) Meaning() string {
 	case CapabilityDocument:
 		return "The whole DOCUMENT the reader is showing, as the flat lines a user arrows " +
 			"through -- roles and all, in one call instead of one round trip per line."
+	case CapabilityConverse:
+		return "The HUMAN SPEAKING FIRST: the person at the reader can stop you and send " +
+			"you a message at any moment, and until you have listened every other call " +
+			"on the reader is refused, saying so."
 	}
 	return ""
 }

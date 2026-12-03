@@ -39,10 +39,23 @@ var ErrConnectionLost = ports.ErrConnectionLost
 type BridgeError struct {
 	Command wire.Command
 	Message string
+	// Code is empty for an ordinary failure, and for a code this server does not know.
+	Code wire.ErrorCode
 }
 
 func (e *BridgeError) Error() string {
 	return fmt.Sprintf("bridge refused %s: %s", e.Command, e.Message)
+}
+
+// Unwrap is how the domain recognises a refusal by its code, never by its message.
+func (e *BridgeError) Unwrap() error {
+	switch e.Code {
+	case wire.ErrorCodeUserIsTyping:
+		return ports.ErrUserIsTyping
+	case wire.ErrorCodeListenFirst:
+		return ports.ErrListenFirst
+	}
+	return nil
 }
 
 // TimeoutError is the client giving up on a command the bridge never answered.
@@ -78,6 +91,7 @@ var (
 	_ ports.Interact         = (*JSONLinesClient)(nil)
 	_ ports.TextTyper        = (*JSONLinesClient)(nil)
 	_ ports.GuidanceReader   = (*JSONLinesClient)(nil)
+	_ ports.UserListener     = (*JSONLinesClient)(nil)
 	_ ports.SessionLifecycle = (*JSONLinesClient)(nil)
 )
 
@@ -514,8 +528,29 @@ func (c *JSONLinesClient) Ping() (ports.PingReport, error) {
 	if err := c.call(wire.CommandPing, nil, &result, DefaultCallTimeout); err != nil {
 		return ports.PingReport{}, err
 	}
-	// A pointer, so "this bridge does not say" survives rather than collapsing into false.
-	return ports.PingReport{Suppressing: result.Suppressing}, nil
+	report := ports.PingReport{Suppressing: result.Suppressing}
+	if result.Conversation != nil {
+		report.Conversation = ports.ConversationState(*result.Conversation)
+	}
+	return report, nil
+}
+
+func (c *JSONLinesClient) ListenToUser() (ports.Heard, error) {
+	var result wire.ListenToUserResult
+	if err := c.call(wire.CommandListenToUser, nil, &result, DefaultCallTimeout); err != nil {
+		return ports.Heard{}, err
+	}
+	messages := make([]ports.UserMessage, 0, len(result.Messages))
+	for _, m := range result.Messages {
+		messages = append(messages, ports.UserMessage{
+			Text:      m.Text,
+			Cancelled: m.Cancelled,
+			SentAt:    m.SentAt,
+			ReplyTo:   derefString(m.ReplyTo),
+			FocusNote: derefString(m.FocusNote),
+		})
+	}
+	return ports.Heard{State: ports.ConversationState(result.State), Messages: messages}, nil
 }
 
 // Bye treats a connection already gone as success, since the session is over either way.
@@ -592,7 +627,11 @@ func (c *JSONLinesClient) call(cmd wire.Command, params any, result any, budget 
 		return fmt.Errorf("bridge answered id %d while waiting for %d (%s)", response.ID, id, cmd)
 	}
 	if response.Error != nil {
-		return &BridgeError{Command: cmd, Message: response.Error.Message}
+		failure := &BridgeError{Command: cmd, Message: response.Error.Message}
+		if response.Error.Code != nil {
+			failure.Code = *response.Error.Code
+		}
+		return failure
 	}
 	if result == nil {
 		return nil

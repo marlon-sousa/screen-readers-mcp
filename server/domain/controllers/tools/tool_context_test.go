@@ -84,6 +84,7 @@ func TestEveryCapabilityAccessorGates(t *testing.T) {
 		{entities.CapabilityFocus, func() (any, error) { return ctx.Focus() }},
 		{entities.CapabilityState, func() (any, error) { return ctx.State() }},
 		{entities.CapabilityConfig, func() (any, error) { return ctx.Config() }},
+		{entities.CapabilityConverse, func() (any, error) { return ctx.Listener() }},
 	}
 
 	for _, accessor := range accessors {
@@ -121,6 +122,9 @@ func TestAReaderAnnouncingEverythingYieldsEveryPort(t *testing.T) {
 	}
 	if _, err := ctx.Config(); err != nil {
 		t.Errorf("Config: %v", err)
+	}
+	if _, err := ctx.Listener(); err != nil {
+		t.Errorf("Listener: %v", err)
 	}
 }
 

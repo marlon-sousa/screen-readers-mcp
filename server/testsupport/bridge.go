@@ -48,10 +48,12 @@ type FakeBridge struct {
 
 	mu       sync.Mutex
 	handlers map[wire.Command]func(params json.RawMessage) (any, error)
-	received []wire.Command
-	byeSeen  bool
-	persona  string
-	conn     net.Conn
+	// conversation nil answers a ping without the field, as a bridge without `converse` does.
+	conversation *wire.ConversationState
+	received     []wire.Command
+	byeSeen      bool
+	persona      string
+	conn         net.Conn
 }
 
 func EveryWireCapability() []wire.Capability {
@@ -59,9 +61,17 @@ func EveryWireCapability() []wire.Capability {
 		wire.CapabilitySpeech, wire.CapabilityBraille, wire.CapabilityGestures,
 		wire.CapabilityFocus, wire.CapabilityState, wire.CapabilityConfig,
 		wire.CapabilityInteract, wire.CapabilityTyping, wire.CapabilityLog,
-		wire.CapabilityGuidance,
+		wire.CapabilityGuidance, wire.CapabilityConverse,
 	}
 }
+
+// Refusal is a handler error that the bridge answers with an error code as well as its message.
+type Refusal struct {
+	Code    wire.ErrorCode
+	Message string
+}
+
+func (r *Refusal) Error() string { return r.Message }
 
 // DefaultGuidanceText is unlike anything the server writes, so it could only have come from the bridge.
 const DefaultGuidanceText = "# fakereader's own guidance\n\nPress the fake key to do the fake thing.\n"
@@ -90,6 +100,13 @@ func (b *FakeBridge) Handle(cmd wire.Command, fn func(params json.RawMessage) (a
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.handlers[cmd] = fn
+}
+
+// SetConversation is what every later ping reports.
+func (b *FakeBridge) SetConversation(state wire.ConversationState) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.conversation = &state
 }
 
 func (b *FakeBridge) Received() []wire.Command {
@@ -138,6 +155,7 @@ func (b *FakeBridge) serve(conn net.Conn) {
 		b.mu.Lock()
 		b.received = append(b.received, command)
 		handler, hasHandler := b.handlers[command]
+		conversation := b.conversation
 		if command == wire.CommandBye {
 			b.byeSeen = true
 		}
@@ -153,7 +171,7 @@ func (b *FakeBridge) serve(conn net.Conn) {
 			result = b.helloResult()
 		case command == wire.CommandPing:
 			ok := true
-			result = wire.PingResult{OK: &ok, Suppressing: b.opts.Suppressing}
+			result = wire.PingResult{OK: &ok, Suppressing: b.opts.Suppressing, Conversation: conversation}
 		case command == wire.CommandBye:
 			ok := true
 			result = wire.AckResult{OK: &ok}
@@ -252,6 +270,10 @@ func (b *FakeBridge) respond(conn net.Conn, id int, result any, failure error) e
 	response := wire.Response{ID: id}
 	if failure != nil {
 		response.Error = &wire.ErrorInfo{Message: failure.Error()}
+		var refusal *Refusal
+		if errors.As(failure, &refusal) {
+			response.Error.Code = &refusal.Code
+		}
 	} else if result != nil {
 		encoded, err := json.Marshal(result)
 		if err != nil {

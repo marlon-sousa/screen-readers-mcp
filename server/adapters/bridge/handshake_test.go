@@ -93,8 +93,26 @@ func TestDialHandsOverOnlyTheAnnouncedCapabilities(t *testing.T) {
 	if connection.Interact != nil {
 		t.Error("interact was NOT announced but an Interact port was handed over")
 	}
+	if connection.Listener != nil {
+		t.Error("converse was NOT announced but a UserListener was handed over")
+	}
 	if connection.Lifecycle == nil {
 		t.Error("the lifecycle belongs to no capability group and must always be present")
+	}
+}
+
+func TestDialHandsOverAListenerWhenConverseIsAnnounced(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Capabilities: []wire.Capability{wire.CapabilityConverse},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	if connection.Listener == nil {
+		t.Error("converse was announced but no UserListener was handed over")
 	}
 }
 

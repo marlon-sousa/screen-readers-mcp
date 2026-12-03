@@ -17,7 +17,7 @@ type Interact interface {
 	WaitForUserReply(ticket string, timeout time.Duration) (UserReply, error)
 }
 
-// UserReply.Text is empty while the acknowledgement is a gesture, which carries no text.
+// UserReply.Text is what the person sent, and empty when they acknowledged without words or the poll went unanswered.
 type UserReply struct {
 	Answered bool
 	Text     string

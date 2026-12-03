@@ -40,6 +40,9 @@ type ToolContext struct {
 
 	Clock ports.Clock
 	Log   ports.Log
+
+	// Done closes when the agent abandons the call; nil never closes.
+	Done <-chan struct{}
 }
 
 func (c ToolContext) Session() (entities.ReaderSession, error) {
@@ -125,6 +128,13 @@ func (c ToolContext) ReaderLog() (ports.LogReader, error) {
 		return nil, c.missing(entities.CapabilityLog)
 	}
 	return c.Connection.ReaderLog, nil
+}
+
+func (c ToolContext) Listener() (ports.UserListener, error) {
+	if c.Connection == nil || c.Connection.Listener == nil {
+		return nil, c.missing(entities.CapabilityConverse)
+	}
+	return c.Connection.Listener, nil
 }
 
 func (c ToolContext) missing(capability entities.Capability) *CapabilityError {

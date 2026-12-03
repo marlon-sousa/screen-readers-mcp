@@ -212,6 +212,9 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 	if capabilities.Has(entities.CapabilityDocument) {
 		connection.Document = client
 	}
+	if capabilities.Has(entities.CapabilityConverse) {
+		connection.Listener = client
+	}
 	// Absent from an older bridge, in which case the controller falls back to a getGuidance round trip.
 	if result.Guidance != nil {
 		connection.GuidanceDocument = &entities.ReaderGuidanceDocument{
