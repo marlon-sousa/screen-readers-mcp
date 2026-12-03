@@ -1,6 +1,6 @@
 # nvdaMcpBridge views -- AgentMessageDialog: the person answers a question or writes to the agent.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-# ROLE: view; a wx.Dialog with the agent's question, the quick replies, a message field and Cancel.
+# ROLE: view; a wx.Dialog: the agent's question as dialog text and a field, quick replies, a message, Cancel.
 # BUILT BY: adapters/nvda_message_dialog.py.
 # USED BY: that adapter, which shows it modally and reads sent_text once it closes.
 
@@ -33,6 +33,10 @@ class AgentMessageDialog(wx.Dialog):
 		# A single-line read-only wx.TextCtrl is skipped by Tab; ExpandoTextCtrl is not.
 		self._question: wx.TextCtrl | None = None
 		if question is not None:
+			# NVDA speaks a static text that labels no control as the dialog's text when the dialog opens.
+			spoken = wx.StaticText(self, label=question)
+			spoken.Wrap(self.FromDIP(500))
+			helper.addItem(spoken)
 			self._question = helper.addLabeledControl(
 				# Translators: Label of the read-only field holding the question the agent asked.
 				_("&Question:"),

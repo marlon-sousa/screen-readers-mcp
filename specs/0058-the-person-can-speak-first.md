@@ -73,9 +73,12 @@ so the person always knows which mode the next key goes to.
 
 In tab order:
 
-1. **The question** — a read-only field holding the agent's question, present
-   only when one is outstanding, so the person can review what they are
-   answering.
+1. **The question** — present only when one is outstanding, twice: as the
+   dialog's text, a static text above the field, which NVDA speaks when the
+   dialog opens and NVDA+B speaks again; and in a read-only field, so the person
+   can review what they are answering by line or by character. **Amended after
+   the live run, 2026-12-03:** with only the field, the person had to Shift+Tab
+   to hear the question, where NVDA reads a message box's text unasked.
 2. **Quick replies** — a list. Enter sends the selected reply. Defaults, in
    order: *Yes*, *No*, *Done*, *Wait, I'm checking something*, *Stop what
    you're doing*. They reach the agent as plain text, with no special meaning.
@@ -353,8 +356,9 @@ already-connected MCP client must be reconnected (AGENTS.md, the redeploy rule).
 - [ ] During a session, with nothing asked, the gesture then M opens the dialog
       in the message field.
 - [ ] After `ask_user`, the gesture then M opens the dialog on the quick
-      replies with Yes selected and the question readable in its field, and
-      Enter answers it: `wait_for_user_reply` returns "Yes".
+      replies with Yes selected, NVDA speaks the question as the dialog opens,
+      the question is readable in its field, and Enter answers it:
+      `wait_for_user_reply` returns "Yes".
 - [ ] The gesture then P, during a silent session, stops the bridge and
       restores speech.
 - [ ] The gesture then C opens the bridge dialog.
