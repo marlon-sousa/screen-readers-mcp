@@ -4189,13 +4189,13 @@ rather than before it.
     Spec: [0029-connecting-as-somebody.md](specs/0029-connecting-as-somebody.md)
     (agreed 2026-08-17; shared with 11.19, which is Done — this is the half that
     remains).
-11.38. **Not started** — **A reader on another machine** (both lanes). The server
+11.38. **In progress** (11.38a Done, 11.38b open) — **A reader on another machine** (both lanes). The server
     reaches a bridge on another machine over TLS 1.3, pinning the bridge's public
     key and proving a password before `hello`; plain TCP stops being a transport.
     Part 1 of the spec also records the rules every deployment flavor obeys, agreed
     on 2026-12-03, so later entries (the hub, the remote front hop) build on them.
     Two PRs, one spec:
-    - **11.38a** (lane 1) — the NVDA bridge's TLS mode: no default bind address or
+    - **11.38a** (lane 1, **Done**) — the NVDA bridge's TLS mode: no default bind address or
       port, validated fields, the password set by a dialog and stored as an
       Argon2id hash, the key fingerprint and pairing string, the lockout, the
       announcements, and refusing a second caller `busy`. Before any code, Argon2id
