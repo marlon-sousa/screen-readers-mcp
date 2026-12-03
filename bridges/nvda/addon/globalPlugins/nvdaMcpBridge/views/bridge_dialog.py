@@ -290,7 +290,7 @@ class BridgeDialog(wx.Dialog):
 			_("C&hange password…")
 			if has_password
 			# Translators: Button opening the password dialog when no password is set yet.
-			else _("Set pass&word…")
+			else _("Set passwor&d…")
 		)
 		# Translators: The fingerprint field's value when the bridge's key could not be read or made.
 		self._fingerprint.ChangeValue(str(self._pin) if self._pin is not None else _("unavailable"))
