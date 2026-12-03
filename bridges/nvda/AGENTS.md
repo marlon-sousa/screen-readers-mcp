@@ -18,14 +18,16 @@ lifecycle in `domain/controllers/session.py` (+ `teardown_reason.py`), the
 per-command handlers under `domain/controllers/commands/` (see "Command
 handlers" below); entities `speech_buffer.py` / `braille_buffer.py` /
 `indexed_buffer.py` / `bridge_events.py` / `connection_mode.py`, and TLS
-mode's `key_pin.py` / `auth_lockout.py` / `tls_settings.py`;
+mode's `key_pin.py` / `auth_lockout.py` / `tls_settings.py` /
+`failed_attempt.py` / `attempt_throttle.py`;
 ports `adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source.py`,
 `gesture_sender.py`, `announcer.py`, `session_signals.py`, `log.py`,
 `log_capture.py`, `bridge_config.py`, `event_bus.py`, plus `clock.py`,
 `message_channel.py`, `transcript.py`; adapters `json_lines_channel.py`,
 `file_transcript.py`, `text_file_writer.py`, `real_clock.py`, the `nvda_*.py`
 edge adapters, and the connection stack (`socket_transport.py`,
-`named_pipe_transport.py`, `tls_listener.py`, `named_pipe_listener.py`,
+`named_pipe_transport.py`, `tls_listener.py` (behind the `arrivals.py` seam),
+`named_pipe_listener.py`,
 `authenticating_listener.py`, `build_listener.py`, and TLS mode's leaves
 `argon2_password_hasher.py`, `file_tls_identity.py` and
 `socket_local_addresses.py` behind the seams of the same names in
