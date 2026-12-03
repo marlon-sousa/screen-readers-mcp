@@ -173,12 +173,11 @@ retrofitted onto a run that already happened.
 | `validator` | The same driving vocabulary and the same limits, so that "reachable" means the same thing in the agent's report as in a user's, plus introspection to characterise what it finds. It may step outside the vocabulary only to describe a failure it has **already** found, never to get past one, and it says so when it does. |
 | `expert` | Nothing is off limits — the reader's own log, configuration and internals are the instruments it came for — because it is working out how the thing behaves rather than returning a verdict. |
 
-The server states the **rule**; the connected reader states the **instances**.
-Which of NVDA's own commands fall inside an ordinary user's vocabulary is
-something only the NVDA bridge can answer, and it answers it by asking NVDA —
-`inputCore.manager.getAllGestureMappings()`, the same question the Input Gestures
-dialog asks — so a rebound key is described as it actually is on that machine,
-not as the manual says it should be.
+The server states the **rule**; the connected reader states the **instances**:
+which of its own commands fall inside an ordinary user's vocabulary. The reader
+reads them out of itself while it runs, so a rebound key is described as it
+actually is on that machine, not as the manual says it should be. How NVDA does
+this is in [the add-on's README](bridges/nvda/README.md).
 
 ## The tools
 
@@ -200,10 +199,10 @@ they can do.
 
 **Capture mode** is chosen at connect time and fixed for the session:
 
-- **`silent`** — NVDA's speech is captured and suppressed. The human hears
+- **`silent`** — the reader's speech is captured and suppressed. The human hears
   nothing, capture is deterministic, and nothing waits on audio. This is what an
   automated run wants, and it is the right choice for almost every session.
-- **`live`** — NVDA speaks normally and is captured by observation. Choose it
+- **`live`** — the reader speaks normally and is captured by observation. Choose it
   when a human needs to hear the run as it happens, or when how something
   *sounds* is itself what you are testing.
 
@@ -216,12 +215,8 @@ Silent mode captures speech **in full**: the bridge copies every utterance
 before suppressing it, so nothing an agent reads back is lost, and each
 utterance still carries the log position it was captured at.
 
-It costs one specific thing. NVDA logs the text it is about to speak *after* the
-point where the bridge hands back an empty sequence, so those "Speaking …"
-entries are missing from a silent session. That only shows up if you asked for
-the `debug` or `io` log level, which is the only level they appear at anyway;
-everything else NVDA logs — events, focus changes, script execution, errors — is
-identical either way.
+On NVDA it costs one kind of entry in NVDA's own log, at its most verbose
+levels; [the add-on's README](bridges/nvda/README.md) says which.
 
 **`normalize`** is the other connect-time choice, and most agents should leave
 it alone. Some of what a reader tells you is a **sound** rather than words — the
@@ -244,11 +239,10 @@ session ends.
 | `run_sequence` | Several intentions in **one** call: up to 32 steps and about 30 seconds, dispatched back to back, answered with one merged speech window and a bookmark per step. |
 | `set_state` | Puts the reader **into** a mode, rather than toggling it and hoping. |
 
-**On NVDA**, gestures are written the way NVDA's own User Guide writes them:
-`NVDA+f7`, `control+home`, `downArrow`, `alt+tab`. Not internal identifiers —
-the notation you would read in the documentation or type into Input Gestures.
-Do not copy a combination from memory of a different reader; ask
-`screenreader://reader-guidance`, which reads them out of the running NVDA.
+Gestures are written in the reader's own notation, the way its documentation
+prints them — on NVDA, `NVDA+f7`, `control+home`, `downArrow`. Do not copy a
+combination from memory of a different reader; ask
+`screenreader://reader-guidance`, which reads them out of the running reader.
 
 **`run_sequence` has six kinds of step**: `press_gesture`, `type_text`, `delay`
 (a fixed wait, for the *application's* known timing), `settle` (wait for the
@@ -318,15 +312,15 @@ way to read is still the reader's own navigation commands.
 | `get_config` | Reads one setting from the reader's own configuration, by key path. |
 | `set_config` | Writes one. This changes a live setting on a real person's screen reader: read it first, and put it back. |
 
-**On NVDA**, roles, states and key paths are NVDA's own vocabulary —
-`["speech", "symbolLevel"]`, `["braille", "translationTable"]`.
+Roles, states and key paths are the reader's own vocabulary — on NVDA, a key
+path looks like `["speech", "symbolLevel"]`.
 
 These are for **asserting** and for **surveying**, not for finding out where you
 are. A user finds that out by pressing the reader's report-focus command and
 listening; an agent that orients by reading the object model is testing the
 platform's accessibility API rather than the screen reader. They also earn their
-keep when NVDA answers with a beep rather than words — toggling browse mode, for
-one — where there is no speech to assert on.
+keep when the reader answers with a sound rather than words, where there is no
+speech to assert on.
 
 ### Following the reader's own log
 
@@ -337,10 +331,9 @@ one — where there is no speech to assert on.
 | `wait_for_log` | Blocks until a matching record appears, or the timeout elapses. How you catch an intermittent fault, and how you assert nothing went wrong. |
 | `set_log_level` | Raises verbosity for the rest of the session. |
 
-A log level **cannot be raised retroactively**: Python's logging decides at the
-*logger* whether a record exists at all, so if NVDA's root logger was at `info`
-when something ran, the debug records were never created and no filter can
-recover them. Raise the level, re-run the thing you are debugging, then read.
+A log level **cannot be raised retroactively**: what was not logged when it ran
+was never recorded, and no filter can recover it. Raise the level, re-run the
+thing you are debugging, then read.
 
 Speech entries carry the log position they were captured at, so an agent can
 jump from "it said the wrong thing" straight to what the reader was doing
@@ -361,22 +354,11 @@ They are, for the duration, dependent on these tools.
 
 What comes back confirms a message was **said**, never that it was heard.
 
-**On NVDA**, `ask_user` plays two low beeps — deliberately different from the
-announce cue, so the person can tell a question from a hint before the words
-start — then speaks the question and how to answer it.
-
-The add-on binds one gesture, **NVDA+control+shift+a**, which enters the
-*agent layer*; the next key decides what happens. **A** acknowledges a question
-at once. **M** opens a message dialog, with a question's quick replies when one
-is outstanding, so the person can answer in words or speak first without being
-asked; while they type, the agent's commands that would touch the machine are
-refused. **C** opens the bridge dialog, **S** starts or stops the bridge, **H**
-says the keys and **Escape** leaves.
-
-And whatever else is happening, **P** in that layer is panic: it stops the
-bridge dead, the session is torn down, speech comes back, and NVDA says so. It
-does not depend on the agent, the server, or the connection being healthy. That
-is the entire point of it.
+How the person hears a question, answers it, writes to the agent first, and
+stops everything is the reader's part, described in its own README. On NVDA, one
+gesture, **NVDA+control+shift+a**, leads to all of it, including a panic key
+that ends the session and gives speech back whatever state the agent, the server
+or the connection is in. [the add-on's README](bridges/nvda/README.md) has the details.
 
 ## What the agent can read
 
@@ -400,41 +382,35 @@ until the handshake answers.
 ## Safety
 
 The failure that matters here is a screen reader that has gone silent on a blind
-user. Four properties exist to prevent it:
+user. A bridge is held to four rules that prevent it:
 
-- **Nothing listens until you start it.** Auto-start is off by default, and even
-  a listening bridge installs nothing with a side effect until a session
-  connects. The add-on is safe to leave permanently installed.
-- **Your synthesizer is never swapped.** Silent mode does not replace your synth
-  with a spy driver — the synth you configured stays loaded and valid the whole
-  time, so ending a session restores speech instantly, with no reload that could
-  itself fail.
-- **A silence has a ceiling.** On an attended machine the bridge warns you after
-  45 seconds of unbroken silence and gives your speech back after 90 — both
-  adjustable in its own dialog, and both a property of *your* machine that no
-  tool in this server can change. An agent that could raise its own ceiling does
-  not have one. Capture is unaffected when it lifts: the agent keeps every
-  entry, every index and every timestamp; what changes is that the words also
-  reach the speakers.
+- **Nothing listens until the person at the machine starts it**, and a
+  listening bridge changes nothing until a session connects, so it is safe to
+  leave installed.
+- **Speech comes back on every way a session can end**: the agent
+  disconnecting, an error, a timeout, a lost connection, the reader shutting
+  down, and the person's own panic key.
+- **A silence has a ceiling, set at the reader's machine.** The person is warned
+  when nothing has been said to them for a while, and gets their speech back if
+  it goes on. No tool in this server can change that limit: an agent that could
+  raise its own ceiling does not have one. Capture is unaffected when it lifts.
 - **The agent is told whether anybody is there.** `connect_reader` and
   `screenreader://info` both carry it, so a well-behaved agent narrates before a
   long stretch of work on an attended machine — which resets the clock, so a
-  narrating agent never meets the cap at all — and does not spend round trips
-  talking to an empty room on an unattended one.
-
-On top of that, speech is restored on **every** teardown path: `bye`,
-disconnect, error, timeout, NVDA shutdown, add-on unload, and the panic key.
-Because NVDA holds speech filters by weak reference, even an add-on that dies
-outright lifts its own suppression.
+  narrating agent never meets the ceiling at all — and does not spend round
+  trips talking to an empty room on an unattended one.
 
 One session at a time, in either transport. While a session runs, the bridge
 hangs up on any other connection at once, and that caller is told the bridge is
 most likely in use.
 
+How NVDA keeps each of these — it never swaps your synthesizer, and the
+ceiling's defaults are 45 seconds to the warning and 90 to the restore — is in
+[the add-on's README](bridges/nvda/README.md).
+
 This is a development tool. It injects keystrokes and reads back what the reader
 says, and it is not designed for — and should not be relied on in — secure
-screens. Where NVDA's GUI is unavailable, the Tools menu item is simply not
-added.
+screens.
 
 ## More reading
 
