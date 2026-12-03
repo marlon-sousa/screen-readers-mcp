@@ -18,8 +18,9 @@ lifecycle in `domain/controllers/session.py` (+ `teardown_reason.py`), the
 per-command handlers under `domain/controllers/commands/` (see "Command
 handlers" below); entities `speech_buffer.py` / `braille_buffer.py` /
 `indexed_buffer.py` / `bridge_events.py` / `connection_mode.py`, and TLS
-mode's `key_pin.py` / `auth_lockout.py` / `tls_settings.py` /
-`failed_attempt.py` / `attempt_throttle.py`;
+mode's `key_pin.py` / `auth_lockout.py` / `blocked_address.py` /
+`tls_settings.py` / `failed_attempt.py` / `attempt_throttle.py`, owned with the
+`blocked_address_store.py` port by the `address_blocks.py` controller;
 ports `adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source.py`,
 `gesture_sender.py`, `announcer.py`, `session_signals.py`, `log.py`,
 `log_capture.py`, `bridge_config.py`, `event_bus.py`, plus `clock.py`,
@@ -28,12 +29,13 @@ ports `adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source
 edge adapters, and the connection stack (`socket_transport.py`,
 `named_pipe_transport.py`, `tls_listener.py` (behind the `arrivals.py` seam),
 `named_pipe_listener.py`,
-`authenticating_listener.py`, `build_listener.py`, and TLS mode's leaves
+`authenticating_listener.py`, `build_listener.py`, `json_blocked_address_store.py`,
+and TLS mode's leaves
 `argon2_password_hasher.py`, `file_tls_identity.py` and
 `socket_local_addresses.py` behind the seams of the same names in
 `adapters/ports/`). `protocol.py` (the synced shared wire module) sits at the
 package root, `plugin.py` is the NVDA edge, and `views/bridge_dialog.py` and
-`views/password_dialog.py` are the control UI — **driving actors**, not
+`views/password_dialog.py` and `views/unblock_dialog.py` are the control UI — **driving actors**, not
 adapters: they consume ports rather than implementing one (see
 [spec 0011](../../specs/0011-bridge-control-ui.md) and
 [spec 0057](../../specs/0057-a-reader-on-another-machine.md)).

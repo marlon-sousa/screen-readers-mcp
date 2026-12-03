@@ -4197,7 +4197,8 @@ rather than before it.
     Two PRs, one spec:
     - **11.38a** (lane 1, **Done**) — the NVDA bridge's TLS mode: no default bind address or
       port, validated fields, the password set by a dialog and stored as an
-      Argon2id hash, the key fingerprint and Copy fingerprint, the lockout, the
+      Argon2id hash, the key fingerprint and Copy fingerprint, blocking an address after
+      five wrong passwords until a person unblocks it in a dialog, with the blocks saved, the
       announcements of every connection and every failed attempt, and closing a
       second caller's connection before TLS while a session runs. Before any code, Argon2id
       and certificate generation are measured inside a running NVDA (spec Part 9).
