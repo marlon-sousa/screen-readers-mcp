@@ -233,6 +233,25 @@ checked by `verify_phc_encoded`, with **memory 19,456 KiB, 2 passes, 1 lane,
 a 16-byte random salt and a 32-byte output**. The parameters travel inside the
 PHC string, so changing them later breaks no stored hash.
 
+**Where `Argon2id` is found — amended after Part 9's measurement.** NVDA is a
+frozen build that bundles only the modules NVDA itself imports, so the public
+`cryptography.hazmat.primitives.kdf.argon2` is absent from it, while the class
+that module re-exports is present in the compiled binding. The leaf therefore
+looks for `Argon2id` in two places, in order: the public module, then
+`cryptography.hazmat.bindings._rust.openssl.kdf`. Both names are the same
+class, a wrapper over OpenSSL's own `ARGON2ID`, so no cryptography is written
+here. If **neither** resolves, the hasher reports itself unavailable and TLS
+mode cannot start (3.4), with the readiness field saying *"this NVDA cannot
+verify passwords"* — the failure is met in the dialog, never at the first
+connection attempt. Other algorithms were weighed and declined in conversation
+on 2026-12-03: `hashlib.scrypt` needs roughly 370 ms per check at OWASP's
+recommended cost against Argon2id's 39 ms, too slow for every connection; a
+`ctypes` binding to OpenSSL is code this project would own at the one place a
+mistake accepts a wrong password; bundling `argon2-cffi` breaks hard
+invariant 1. Every stored hash names its algorithm in its PHC prefix, so a
+later change of algorithm migrates on the next correct password rather than
+resetting anyone's.
+
 **The password itself is never stored, logged or kept in memory** past the
 moment it is hashed or checked.
 
@@ -280,7 +299,10 @@ selected, these controls appear below it, in this tab order:
    them.
 8. **Readiness** — a read-only field, last before the buttons, saying what is
    still missing, for example "Before starting: enter a bind address; set a
-   password", or "Ready to start" when nothing is.
+   password", or "Ready to start" when nothing is. On an NVDA whose
+   `cryptography` carries no `Argon2id` under either name of 3.2, it says
+   "This NVDA cannot verify passwords" and nothing the person types makes it
+   ready.
 
 #### Validation — **agreed in conversation, 2026-12-03**
 
@@ -520,11 +542,11 @@ Paths under the bridge are relative to
 | `domain/entities/key_pin.py` | entity: the `sha256=` pin, from SPKI DER bytes, formatting and comparing. Pure (hashlib, base64). | Built by the identity adapter; read by the dialog. |
 | `domain/entities/pairing_string.py` | entity: formats the pairing string from an endpoint and a pin. | Used by the dialog. |
 | `domain/entities/auth_lockout.py` | entity: per-address failure counts and lockout deadlines (2.3). | Holds a `Clock` reading; used by the authenticating listener. |
-| `domain/entities/tls_settings.py` | entity: validates an address, a port and the presence of a hash against a list of this machine's addresses, and answers what is still missing (3.4). Pure (`ipaddress`). | Used by the dialog, `build_listener` and auto-start. |
+| `domain/entities/tls_settings.py` | entity: validates an address, a port, the presence of a hash and whether passwords can be verified at all, against a list of this machine's addresses, and answers what is still missing (3.4). Pure (`ipaddress`). | Used by the dialog, `build_listener` and auto-start. |
 | `adapters/ports/local_addresses.py` | seam: `addresses() -> list[str]`, this machine's own IP addresses. | Implemented by the leaf below and a fake. |
 | `adapters/socket_local_addresses.py` | leaf: reads the machine's addresses through `socket`. | Built by `plugin.py`. |
-| `adapters/ports/password_hasher.py` | seam: `hash(password) -> str`, `verify(phc, password) -> bool`. | Implemented by the Argon2 leaf and a fake. |
-| `adapters/argon2_password_hasher.py` | leaf: `cryptography`'s Argon2id, PHC-encoded, with the parameters of 3.2. | Built by `plugin.py`. |
+| `adapters/ports/password_hasher.py` | seam: `available() -> bool`, `hash(password) -> str`, `verify(phc, password) -> bool`. | Implemented by the Argon2 leaf and a fake that can be made unavailable. |
+| `adapters/argon2_password_hasher.py` | leaf: `cryptography`'s Argon2id, found under either name of 3.2, PHC-encoded, with the parameters of 3.2; `available()` is whether either name resolved. | Built by `plugin.py`. |
 | `adapters/ports/tls_identity.py` | seam: `load_or_create() -> TlsIdentityFiles` (key path, cert path, SPKI DER). | Implemented by the leaf below and a fake. |
 | `adapters/file_tls_identity.py` | leaf: generates the P-256 key and certificate with `cryptography`, writes and reads the two PEM files. | Built by `plugin.py`. |
 | `adapters/authenticating_listener.py` | adapter: implements `Listener` over an inner `Listener` seam. Reads the `authenticate` line within the deadline, consults `AuthLockout` and `PasswordHasher`, writes the answer, and returns the transport or closes it. Every decision of Part 2 lives here. | Built by `build_listener`; holds `Clock`, `BridgeConfig` (for the hash, read per connection), `PasswordHasher`, `AuthLockout`, and a callback for the lockout announcement. |
@@ -540,12 +562,12 @@ Paths under the bridge are relative to
 | `adapters/tcp_listener.py` → `adapters/tls_listener.py` | Renamed; the leaf now wraps its socket in an `ssl.SSLContext` (TLS 1.3 minimum, the identity's two files) and performs the handshake within the deadline. Still a leaf: every decision is in the context it is handed or the layer above. |
 | `adapters/socket_transport.py` | Unchanged behaviour; now also wraps an `SSLSocket`, which raises the same timeout. |
 | `adapters/ports/transport.py` | Gains `peer: str`, "this machine" for the local endpoint or the remote address. Every `Transport` and fake implements it. |
-| `adapters/build_listener.py` | Builds `AuthenticatingListener` over `TlsListener` for `TLS`; refuses, naming what is missing, unless `TlsSettings` says the address, port and hash are all valid. |
+| `adapters/build_listener.py` | Builds `AuthenticatingListener` over `TlsListener` for `TLS`; refuses, naming what is missing, unless `TlsSettings` says the address, port and hash are all valid and the hasher is available. |
 | `adapters/bridge_server.py` | Accept loop and session thread separated (3.5); `busy` refusal; `ServerStatus.peer`. |
 | `plugin.py` | Builds the hasher and identity leaves; subscribes to server status for the announcements of 2.4. |
 | `views/bridge_dialog.py` | The controls of 3.4, validated through `TlsSettings` as they change; Start enabled only when it says ready. |
 | `buildVars.py` | Nothing to bundle: `cryptography` ships with NVDA. |
-| `pyproject.toml` (bridge) | `cryptography==46.0.5` as a dev dependency, matching NVDA 2026.1, so the leaves run in tests. |
+| `pyproject.toml` (bridge) | `cryptography==46.0.5` as a dev dependency, matching NVDA 2026.1, so the leaves run in tests. NVDA 2026.3.2 ships 50.0.2; both expose `Argon2id` under the binding name of 3.2. |
 | `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS and pairing. |
 
 **Tests**: one unit test module per added or amended file, mirrored as usual;
@@ -675,6 +697,28 @@ P-256 certificate generation from NVDA's Python console, and records the result
 here. If Argon2id is unavailable there, this spec comes back to conversation
 before anything else is written; it does not silently fall back to another
 algorithm.
+
+**Measured 2026-12-03, NVDA 2026.3.2** (the running copy, newer than the
+2026.1 reference checkout), from NVDA's Python console (`sys.frozen ==
+"windows_exe"`):
+
+| Check | Result |
+|---|---|
+| Python | 3.13.17, 64-bit |
+| `ssl` | OpenSSL 3.5.9 |
+| `cryptography` | 50.0.2, bundling OpenSSL 4.0.3 |
+| `from cryptography.hazmat.primitives.kdf.argon2 import Argon2id` | `ModuleNotFoundError`: the `kdf` package is not in `library.zip` |
+| `cryptography.hazmat.bindings._rust.openssl.kdf.Argon2id` | present; derive 39.1 ms at the parameters of 3.2, the right password verifies, a wrong one raises `InvalidKey` |
+| `hashlib.scrypt`, N=2^15, r=8, p=1 | 122.3 ms |
+| `hashlib.pbkdf2_hmac`, SHA-256, 600,000 iterations | 248.2 ms |
+| P-256 key and 20-year self-signed certificate | generated |
+| Pin of the generated key | 43 characters after `sha256=` |
+| TLS 1.3 handshake on loopback, client pinning the server's SPKI | `TLSv1.3`, pin matches, a line round-trips |
+
+The same script in the development environment (Python 3.13.12, `cryptography`
+46.0.5) passed every check through the public module: derive 30.9 ms, verify
+31.5 ms. The spec came back to conversation as this Part requires, and 3.2
+records the outcome: Argon2id stays, found under either name.
 
 ## Part 10 — live checklist (11.38b's PR body)
 
