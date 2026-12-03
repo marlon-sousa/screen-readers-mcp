@@ -52,8 +52,8 @@ bridges listen.
 This is the thing to get right about the server, and it is the opposite of what
 it used to be, so it is worth stating plainly.
 
-**Every tool is advertised from the moment the process starts.** Twenty-six of
-them, the same twenty-six before a session, during one and after it. Connecting
+**Every tool is advertised from the moment the process starts.** Twenty-seven of
+them, the same twenty-seven before a session, during one and after it. Connecting
 publishes nothing new and disconnecting withdraws nothing. There is no
 `tools/list_changed` notification, because nothing changes.
 
@@ -85,6 +85,50 @@ session** at `connect_reader` and cannot be changed without reconnecting. That
 is why there is deliberately no `--capture-mode`, `--persona` or
 `--reader-log-level` flag: those are decisions belonging to the agent that knows
 what a given session is for, not to whoever installed the binary.
+
+## When the person speaks first
+
+A reader that announces the `converse` capability lets the person at the machine
+stop the agent at any moment and send it a message, without ending the session.
+From the moment they open the message dialog, every tool that reaches the reader
+is refused with "The user is typing a message to you. Wait for it with
+listen_to_user."; once they have sent, with "First, listen to the message the
+user has sent, with listen_to_user." The server chooses those words from the
+bridge's error code, never from its message. `status`, `disconnect_reader` and
+`wait_for_user_reply` are never refused, and neither is `listen_to_user`, which
+is the way out.
+
+`listen_to_user {timeout?}` returns waiting messages at once, and otherwise
+waits until one arrives or the timeout passes: 60 seconds by default, up to
+3,600, and 0 to read without waiting. The bridge never holds the request. The
+server waits instead, pinging every half second while it does and reading the
+moment the bridge says a message is there, so other tools keep working beside a
+waiting listen. It also reads every 30 seconds, because a read counts as
+activity for the bridge's inactivity watchdog and a ping does not: an agent
+whose only contact with the reader is a long listen keeps its session.
+
+Only the NVDA bridge announces `converse` today. On a reader without it the tool
+is refused by capability, as any other gated tool is.
+
+### Staying reachable while the agent works
+
+The pattern the guidance recommends is a **background listen**: right after
+connecting, the agent starts `listen_to_user` with a long timeout, and starts a
+new one each time it returns. In Claude Code, a tool call still running after
+the auto-background threshold moves to the background, and when the person
+presses Send the call returns and the agent is notified at once, even in the
+middle of other work.
+
+The threshold is two minutes by default, which is too long for this: until it
+passes, the listen blocks the agent. It is set in milliseconds by
+`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`, and a few seconds suits it, for example
+`5000`, in the environment Claude Code starts in or under `env` in its
+`settings.json`. It is your setting and it changes every MCP tool, not only this
+one, so this server documents it and never sets it.
+
+A client without auto-backgrounding blocks on a long listen, so the guidance
+tells agents there to use a short timeout instead. Either way the floor holds:
+an agent that never listens is still stopped at its next action on the reader.
 
 ## Resources
 

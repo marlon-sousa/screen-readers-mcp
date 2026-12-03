@@ -55,12 +55,16 @@ A tool that fails comes back as a **result with `isError` set** and a
 human-readable message in its content -- never as a protocol-level error. You can
 read that message and correct yourself within the same turn.
 
-Two failures are worth telling apart, and the message distinguishes them:
+Three failures are worth telling apart, and the message distinguishes them:
 
 - **Nothing is connected at all.** Open a session, then call again.
 - **A reader is connected and never announced the capability this tool needs.**
   The message names the reader and the capability. Reconnecting will not change
   the answer; that reader does not do it.
+- **The human at the reader has taken the floor**, on a reader with the
+  `converse` capability: they are typing a message to you, or have sent one you
+  have not read. Nothing was done, and the message names the tool that reads
+  what they sent. Call it; retrying the refused call earns the same refusal.
 
 ## About the schemas
 

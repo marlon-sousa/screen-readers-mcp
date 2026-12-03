@@ -25,7 +25,7 @@ func (t *AskUser) Description() string {
 	return "Ask the human a question or tell them to do something, then return " +
 		"immediately with a ticket. The human hears normally while the window is " +
 		"open (speech suppression is suspended). After this call, poll with " +
-		"wait_for_user_reply until the human acknowledges or the window expires. " +
+		"wait_for_user_reply until the human acknowledges or replies, or the window expires. " +
 		"Only ONE prompt may be outstanding at a time."
 }
 

@@ -178,7 +178,7 @@ not as the manual says it should be.
 
 ## The tools
 
-Twenty-six tools, and **every one of them is advertised from the moment the
+Twenty-seven tools, and **every one of them is advertised from the moment the
 server starts**. Four work with no session at all; the rest are *gated* — they
 exist, they are listed, and they refuse with a precondition until a reader is
 connected **and** has announced the capability that tool needs. Connecting does
@@ -352,7 +352,8 @@ They are, for the duration, dependent on these tools.
 |---|---|
 | `announce` | Speaks a message out loud, audible even in silent mode. It only tells — there is no way to reply. Use it when you genuinely need someone's attention, not to narrate progress. `press_gesture` and `run_sequence` take an `announce` of their own, spoken before anything is pressed and costing no extra round trip. |
 | `ask_user` | Asks a question or requests an action, and returns immediately with a ticket. Speech is handed back while the question is open, so the human can actually do what was asked. |
-| `wait_for_user_reply` | Polls that ticket until the human answers or the window expires. |
+| `wait_for_user_reply` | Polls that ticket until the human answers or the window expires. The answer carries the words they sent, when they sent any. |
+| `listen_to_user` | Reads what the human sent **unasked**. On a reader with the `converse` capability the person can stop the agent at any moment and send it a message, and every other tool on the reader is refused until the agent has listened. Waits up to its timeout when nothing has been sent, so a long call left running in the background keeps the agent reachable while it works. |
 
 What comes back confirms a message was **said**, never that it was heard.
 

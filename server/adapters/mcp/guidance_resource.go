@@ -33,7 +33,8 @@ func (s *Server) addGuidanceResource() {
 				"intended actually happened, and orient yourself when it did not -- the way " +
 				"a screen reader user does, by pressing keys and listening, rather than by " +
 				"inspecting internals. Also what a successful press_gesture result does and " +
-				"does not mean.",
+				"does not mean, and what to do when the human at the reader stops you to " +
+				"say something.",
 		},
 		func(_ context.Context, _ *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
 			return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{
