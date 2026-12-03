@@ -290,16 +290,20 @@ selected, these controls appear below it, in this tab order:
    current password, because anyone at the keyboard can already delete the hash
    from `config.ini`. A new password applies to the **next** connection; a
    session already running continues.
-5. **Address in the pairing string** — shown only when the bind address is
-   `0.0.0.0`, because then the bridge cannot know which of its addresses the
-   server will reach. A choice of this machine's IPv4 addresses and its host
-   name.
-6. **Key fingerprint** — a read-only field holding the pin, reachable by Tab
+5. **Key fingerprint** — a read-only field holding the pin, reachable by Tab
    like the password field, so a screen reader can review it character by
-   character and Control+A, Control+C copies it.
-7. **Copy pairing string** — copies one line to the clipboard (Part 5). Always
-   enabled; pressed before the address and port are valid, it says what is
-   missing and focuses that field, as Start does below.
+   character.
+6. **Copy fingerprint** — copies the pin to the clipboard. Always enabled: the
+   identity exists as soon as TLS is selected (3.3).
+
+**The bridge knows nothing about pairing** — amended in conversation on
+2026-12-03, after the live run. The first draft had the dialog assemble a
+*pairing string* (address, port and pin in one line) and, for `0.0.0.0`, ask
+which of the machine's addresses to put in it. The maintainer's ruling: how a
+server is told about a bridge is the server's concern, documented by the
+server. The bridge shows what is its own — the address and port it was given,
+and its fingerprint — and whoever runs the server enters them as the server's
+README says (4.5).
 
 **No button in this dialog is disabled to say "not yet"** — amended in
 conversation on 2026-12-03, after the live run. Tab skips a disabled button, so
@@ -451,10 +455,13 @@ for it.
 
 ### 4.5 The `pair` command
 
-`screenreader-mcp pair "<pairing string>"`, run by a person in a terminal:
+`screenreader-mcp pair <address>:<port> <fingerprint>`, run by a person in a
+terminal, for example `screenreader-mcp pair 192.168.1.20:8765 sha256=Wq3h…`.
+The address may also be written as the endpoint itself, `tls:192.168.1.20:8765`.
 
-1. **Parses the pairing string** and refuses anything malformed.
-2. **Connects and checks the pin** from the string. Pinning is in force from
+1. **Validates both arguments** as 4.1 validates a `tls:` endpoint and Part 5
+   defines a pin, and refuses anything malformed.
+2. **Connects and checks the pin** it was given. Pinning is in force from
    the very first connection, so there is no trust-on-first-use step to
    intercept.
 3. **Asks for the password**, without echoing it.
@@ -502,24 +509,20 @@ message that names the cause and the human's remedy:
 
 ---
 
-## Part 5 — the pairing string, and where the contract records it
+## Part 5 — the fingerprint, and where the contract records it
 
-```text
-screenreader-pair:tls:192.168.1.20:8765#sha256=Wq3h0Rk9…
-```
-
-The scheme, then the endpoint exactly as the server's configuration spells it,
-then `#` and the pin. Nothing in it is secret: it lets a server recognise the
-bridge, not impersonate it, so it may be sent by chat or email.
+The fingerprint is the pin of 3.3: `sha256=` and 43 characters of unpadded
+base64url. Nothing in it is secret: it lets a server recognise the bridge, not
+impersonate it, so it may be sent by chat or email with the address and port.
 
 **`specs/wire/v1/protocol.md` gains a TLS section** carrying: the transport, the
-pin's definition, the preamble of Part 2, the refusal reasons, the 10-second
-bound, and the pairing string. The preamble's two messages and the refusal are
-added to `protocol.py` as dataclasses, so they reach `schema.json` and the
-generated Go binding like every other wire shape, and the drift gate covers
-them. The pairing string and the pin get **shared test vectors** in
-`specs/wire/v1/`, read by both the Python and the Go tests, so the two
-implementations cannot drift on the encoding.
+pin's definition, the preamble of Part 2, the refusal reasons and the 10-second
+bound. The preamble's two messages and the refusal are added to `protocol.py`
+as dataclasses, so they reach `schema.json` and the generated Go binding like
+every other wire shape, and the drift gate covers them. The pin gets **shared
+test vectors** in `specs/wire/v1/`, read by both the Python and the Go tests,
+so the two implementations cannot drift on the encoding. (A pairing-string
+format was drafted here and removed with 3.4's amendment.)
 
 ---
 
@@ -537,7 +540,7 @@ Paths under the bridge are relative to
 | `specs/wire/v1/schema.json` | regenerated | From the above. |
 | `bridges/voiceover/Sources/ScreenReaderWire/` | amended | The three shapes as hand-written Swift value types, with no behaviour, because `scripts/drift.py --swift` fails while any schema shape is missing from the Swift binding. The VoiceOver bridge does not use them until it implements TLS. |
 | `specs/wire/v1/protocol.md` | amended | The TLS section of Part 5; the transport list becomes local endpoint and TLS; "never a routable interface" becomes rules 1 to 3. |
-| `specs/wire/v1/tls-vectors.json` | added | Test vectors: SPKI bytes to pin, and pairing strings to their parts, valid and invalid. |
+| `specs/wire/v1/tls-vectors.json` | added | Test vectors: SPKI bytes to pin. |
 
 ### 6.2 The NVDA bridge (11.38a)
 
@@ -546,7 +549,6 @@ Paths under the bridge are relative to
 | File | Role | Collaborators |
 |---|---|---|
 | `domain/entities/key_pin.py` | entity: the `sha256=` pin, from SPKI DER bytes, formatting and comparing. Pure (hashlib, base64). | Built by the identity adapter; read by the dialog. |
-| `domain/entities/pairing_string.py` | entity: formats the pairing string from an endpoint and a pin. | Used by the dialog. |
 | `domain/entities/auth_lockout.py` | entity: per-address failure counts and lockout deadlines (2.3). | Holds a `Clock` reading; used by the authenticating listener. |
 | `domain/entities/tls_settings.py` | entity: validates an address, a port, the presence of a hash and whether passwords can be verified at all, against a list of this machine's addresses, and answers what is still missing (3.4). Pure (`ipaddress`). | Used by the dialog, `build_listener` and auto-start. |
 | `adapters/ports/local_addresses.py` | seam: `addresses() -> list[str]`, this machine's own IP addresses. | Implemented by the leaf below and a fake. |
@@ -571,10 +573,10 @@ Paths under the bridge are relative to
 | `adapters/build_listener.py` | Builds `AuthenticatingListener` over `TlsListener` for `TLS`; refuses, naming what is missing, unless `TlsSettings` says the address, port and hash are all valid and the hasher is available. |
 | `adapters/bridge_server.py` | Accept loop and session thread separated (3.5); `busy` refusal; `ServerStatus.peer`. |
 | `plugin.py` | Builds the hasher and identity leaves; subscribes to server status for the announcements of 2.4. |
-| `views/bridge_dialog.py` | The controls of 3.4, stored through `TlsSettings` once valid; Start and Copy pairing string refuse through it, naming every problem and focusing the first. |
+| `views/bridge_dialog.py` | The controls of 3.4, stored through `TlsSettings` once valid; Start refuses through it, naming every problem and focusing the first; Copy fingerprint copies the pin. |
 | `buildVars.py` | Nothing to bundle: `cryptography` ships with NVDA. |
 | `pyproject.toml` (bridge) | `cryptography==46.0.5` as a dev dependency, matching NVDA 2026.1, so the leaves run in tests. NVDA 2026.3.2 ships 50.0.2; both expose `Argon2id` under the binding name of 3.2. |
-| `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS and pairing. |
+| `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS: what to give whoever runs the server. |
 
 **Tests**: one unit test module per added or amended file, mirrored as usual;
 `tests/fakes/password_hasher.py` and `tests/fakes/tls_identity.py`; and
@@ -596,7 +598,6 @@ directly and never goes through the dialog's validation.
 | File | Role | Collaborators |
 |---|---|---|
 | `domain/entities/key_pin.go` | entity: the pin, parsed and compared against SPKI DER. | Used by the TLS leaf's verification callback and by `pair`. |
-| `domain/entities/pairing_string.go` | entity: parses a pairing string into an endpoint and a pin. | Used by `pair`. |
 | `domain/ports/credential_store.go` | port: `Lookup(name) (string, error)`, `Store(name, secret) error`, `Delete(name) error`. | Implemented by the adapter below and a fake; used by the authenticator, `pair` and `unpair`. |
 | `adapters/credentials/store.go` | adapter: the environment-then-file order of 4.4, the variable-name mangling, the permission check and the JSON shape of the file. | Holds the environment and file seams. |
 | `adapters/credentials/ports/secret_file.go` | seam: read and atomically write one file, and report whether anyone but its owner can read it. | Implemented by the leaf below and a fake. |
@@ -675,8 +676,8 @@ lane 3 has a PR open. The lane 3 entry deletes `TCPListener`, its tests and the
 
 ## Part 8 — honest limits
 
-- **The pin protects the password only if the pairing string was right.** The
-  string is copied from the bridge's own dialog, usually over RDP or NVDA
+- **The pin protects the password only if the fingerprint was right.** It is
+  copied from the bridge's own dialog, usually over RDP or NVDA
   Remote's clipboard. If that copy is tampered with, the attacker's key is
   pinned. That is the same trust every SSH `known_hosts` entry rests on.
 - **A password is only as strong as the human chose.** Argon2id slows guessing
@@ -734,7 +735,7 @@ still crosses the network stack, and the PR body says which was used.
 
 - [ ] Selecting TLS in the dialog shows an empty address, an empty port,
       "Password: not set" and the fingerprint, and each, the Set password and Copy
-      pairing string buttons included, is reachable by Tab.
+      fingerprint buttons included, is reachable by Tab.
 - [ ] With nothing filled, Start's message lists the address, the port and the
       password as missing, and focus then lands on the address field.
 - [ ] A host name, an address this machine does not have, and port 80 are each
@@ -742,9 +743,9 @@ still crosses the network stack, and the PR body says which was used.
       none of them reaches `config.ini`.
 - [ ] Setting a password changes the status to "set" and the button to Change
       password; `config.ini` holds a PHC string and no password.
-- [ ] With all three valid, Start starts the bridge, and Copy pairing string
-      puts the pairing string on the clipboard.
-- [ ] `pair` with the copied string, the right password and a reader name
+- [ ] With all three valid, Start starts the bridge, and Copy fingerprint puts
+      the fingerprint on the clipboard.
+- [ ] `pair` with the address, port and copied fingerprint, the right password and a reader name
       succeeds, and writes `readers.json` and `credentials.json`, the latter
       readable only by its owner.
 - [ ] With `credentials.json` removed and the environment variable set instead,
