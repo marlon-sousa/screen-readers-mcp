@@ -709,6 +709,13 @@ throwaway identity and password and printing the pin and password on its one
 stdout line, and loses `--transport tcp`. It binds `127.0.0.1` on a port the
 system chooses, which only test scaffolding may do: it builds `TlsListener`
 directly and never goes through the dialog's validation.
+`tests/integration/test_live_nvda_e2e.py` still dialled plain TCP after the
+first cut of 11.38a and so always skipped (**amended in conversation,
+2026-12-03**): it now dials the named pipe by default, and TLS when
+`NVDA_MCP_LIVE_TLS` (`host:port`) and `NVDA_MCP_LIVE_PASSWORD` are set,
+speaking the `authenticate` preamble before `hello` and checking
+`NVDA_MCP_LIVE_PIN`, when set, through `KeyPin`. It is a live-NVDA module and
+never runs in CI.
 
 ### 6.3 The server (11.38b)
 

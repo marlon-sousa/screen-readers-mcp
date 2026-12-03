@@ -234,6 +234,17 @@ only when you are ready for your screen reader to be taken over:
 uv run poe live
 ```
 
+They reach the bridge over its named pipe, `\\.\pipe\nvdaMcpBridge`, and skip
+when no instance of it exists, so start the bridge in named pipe mode first.
+`test_live_nvda_e2e.py` can reach a bridge in **TLS** mode instead, on this
+machine or another one: set `NVDA_MCP_LIVE_TLS` to its `host:port` and
+`NVDA_MCP_LIVE_PASSWORD` to its password, and it speaks the `authenticate`
+preamble before `hello`. Set `NVDA_MCP_LIVE_PIN` to the bridge's fingerprint as
+well and the key it presents is checked against it. It skips when nothing
+listens there, and it dials once for the whole module before any test runs, so
+a wrong password costs one attempt rather than the five that block the address.
+The pipe scenarios still dial the pipe while those variables are set.
+
 <details>
 <summary>The underlying commands, if you need one directly</summary>
 
@@ -319,8 +330,9 @@ prompted. Reinstalling a newer build is always just "install, restart NVDA".
 NVDA menu (`NVDA+n`) → **Tools** → **NVDA MCP &Bridge…**, tick **auto-start**,
 then **Start**. With it on, every NVDA restart — including the one after a
 reinstall — brings the bridge back up on its own. The connection mode (named
-pipe by default, or loopback TCP) is chosen in that same dialog; the server
-tries both, so you need not tell it which.
+pipe by default, or TLS for a server on another machine) is chosen in that same
+dialog; keep the named pipe here, which is the endpoint the server dials with no
+configuration and the one `poe live` dials by default.
 
 ### 3. Confirm the bridge is listening
 
