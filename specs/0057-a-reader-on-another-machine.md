@@ -360,8 +360,15 @@ selected, these controls appear below it, in this tab order:
    list holds no rows and NVDA reads it as empty.
 2. **Unblock** — removes the selected address: the block is lifted at once,
    the file is rewritten, the row leaves the list, and the selection moves to
-   the next row (or the previous one, if it was the last). Always enabled: with
-   no row, it says "No address is blocked".
+   the next row (or the previous one, if it was the last). **Disabled whenever
+   the list is empty** — **amended in conversation, 2026-12-03**, after the live
+   run: when the dialog opens with no row, and as soon as the last row is
+   unblocked. When the last row goes, focus moves to the list before the button
+   is disabled, so it is never left on a disabled button: the person hears the
+   empty list, and Tab reaches Close. An Unblock that can do nothing is noise on
+   the Tab path, while the empty list already tells the person there is nothing
+   to unblock. The first draft kept it enabled and had it say "No address is
+   blocked".
 3. **Close** — closes the dialog; Escape does the same.
 
 The list is read when the dialog opens. An address blocked while it is open
@@ -381,7 +388,10 @@ conversation on 2026-12-03, after the live run. Tab skips a disabled button, so
 a screen reader user cannot find it, let alone learn why it is unavailable. The
 first draft answered that with a read-only *Readiness* field before the
 buttons; the maintainer replaced it with the pattern below, which tells the
-person at the moment they act and puts them where the fix is.
+person at the moment they act and puts them where the fix is. The one
+exception is **Unblock** in the Unblock addresses dialog, disabled while its
+list is empty (**amended in conversation, 2026-12-03**): it is not waiting for
+anything the person can do from there, and the empty list already says so.
 
 #### Validation — **agreed in conversation, 2026-12-03**
 
@@ -879,8 +889,10 @@ still crosses the network stack, and the PR body says which was used.
       the right password reset the count.
 - [ ] Restarting NVDA keeps the block: the Unblock dialog lists the address
       with when it was blocked and its last attempt, in local time.
-- [ ] Unblock removes the row, the next attempt with the right password
-      connects, and Unblock with an empty list says "No address is blocked".
+- [ ] Unblock removes the row, and the next attempt with the right password
+      connects. Unblocking the last row puts focus on the empty list and Tab
+      then reaches Close; opened with nothing blocked, Unblock is disabled and
+      Tab goes from the list to Close.
 - [ ] Pulling the network cable during a silent session restores speech within
       the watchdog's bound.
 - [ ] Deleting `nvdaMcpBridge\tls\` and restarting the bridge makes the server

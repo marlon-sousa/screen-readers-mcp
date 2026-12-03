@@ -48,6 +48,7 @@ class UnblockDialog(wx.Dialog):
 		# Translators: Button that lifts the block on the address selected in the blocked addresses list.
 		self._unblock_btn = buttons.addButton(self, label=_("&Unblock"))
 		self._unblock_btn.Bind(wx.EVT_BUTTON, self._on_unblock)
+		self._unblock_btn.Enable(bool(self._rows))
 		# Translators: Button that closes the blocked addresses dialog.
 		close_btn = buttons.addButton(self, id=wx.ID_CLOSE, label=_("&Close"))
 		close_btn.Bind(wx.EVT_BUTTON, lambda evt: self.EndModal(wx.ID_CLOSE))
@@ -70,8 +71,6 @@ class UnblockDialog(wx.Dialog):
 	def _on_unblock(self, evt: wx.CommandEvent) -> None:
 		index = self._list.GetFirstSelected()
 		if not self._rows:
-			# Translators: Spoken when Unblock is pressed and no address is blocked.
-			ui.message(_("No address is blocked"))
 			return
 		if index < 0:
 			index = 0
@@ -79,5 +78,9 @@ class UnblockDialog(wx.Dialog):
 		self._blocks.unblock(row.address)
 		self._list.DeleteItem(index)
 		self._select(min(index, len(self._rows) - 1))
+		if not self._rows:
+			# Focus moves before the disable, so it is never left on a disabled button.
+			self._list.SetFocus()
+			self._unblock_btn.Disable()
 		# Translators: Spoken after Unblock lifts the block on an address. {address} is that IP address.
 		ui.message(_("Unblocked {address}").format(address=row.address))
