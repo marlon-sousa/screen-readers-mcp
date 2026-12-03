@@ -531,6 +531,20 @@ were triggered. The tones, gaps, words and the bypass of capture are unchanged.
 9. **When the plugin terminates, the queue drops everything**: `close()` clears
    the waiting cues, stops the playing cue's timers and unregisters the
    speech-end handlers, so an unloaded add-on leaves nothing behind.
+10. **Every cue is logged, at info, with why it ended** — amended in
+    conversation, 2026-12-03, at the maintainer's request. The words reach the
+    synthesizer past `speak()`, so NVDA's log never records them, and without
+    these lines "the person heard X before Y" cannot be checked. The queue logs
+    a cue when it starts (its pitches and words, or that a cue waits for the one
+    playing), when its words are handed to the synthesizer, and when it ends:
+    the synthesizer finished, speech was cancelled, the bound passed, there was
+    no synthesizer, its tones played, or the bridge closed. The leaf tells the
+    queue which of its two signals arrived, so a cancel is not logged as a
+    finish. **Measured on NVDA 2026.3.2 with the IBMTTS add-on's synthesizer:**
+    in one run, connection, persona line and question each ended on their
+    bound to within 10 ms, so `synthDoneSpeaking` never reached the queue,
+    while in a run half a minute earlier it did. The queue depends on no
+    driver: rule 2 kept the order there, and rule 10 is how that was seen.
 
 **Honest limit.** A `synthDoneSpeaking` that NVDA's own speech triggers can
 arrive just after this queue has handed its words over, and end the
@@ -754,9 +768,9 @@ Paths under the bridge are relative to
 | `adapters/authenticating_listener.py` | adapter: implements `Listener` over the `Arrivals` seam. Closes an arrival untouched while the bridge is in use; otherwise completes the handshake, reads the `authenticate` line within the deadline, consults `AddressBlocks` and `PasswordHasher`, writes the answer, and returns the transport or closes it, reporting every failure (2.4). Every decision of Part 2 lives here. | Built by `build_listener`; holds `Clock`, `BridgeConfig` (for the hash, read per connection), `PasswordHasher`, `AddressBlocks`, a query for whether a session is active, and the two callbacks of 3.5. |
 | `views/password_dialog.py` | view: the New / Confirm password dialog. | Built by `BridgeDialog`; calls `PasswordHasher` and `BridgeConfig`. |
 | `adapters/ports/cued_speech.py` | seam: `CuedSpeech` (`play(cue)` and `close()`, main thread only), and in the same file `Cue`, a frozen dataclass of the words (possibly none), the first tone's pitch, the tone length, the gap and the optional second pitch (3.6). | Implemented by `SerialCuedSpeech`; used by `NvdaAnnouncer`, `NvdaSessionSignals`, `NvdaUserPrompter` and `plugin.py`. |
-| `adapters/serial_cued_speech.py` | adapter: implements `CuedSpeech` as the queue of 3.6 — plays one cue at a time, watches for the end of its speech only while its words are being spoken, ends it on that signal, on no synthesizer or on the bound, ignores a late signal, and starts the next; a cue with no words ends after its second beep; `close()` drops everything. Every decision of 3.6 lives here. | Holds the `CueOutput` seam; built once by `plugin.py` and handed to all four callers. |
-| `adapters/ports/cue_output.py` | seam: `CueOutput` — `beep(hz, ms)`, `call_later(ms, action)` returning a function that stops the timer, `speak(words) -> bool` (false when there is no synthesizer), `watch_speech_end(callback)` and `stop_watching_speech_end()`. | Implemented by the leaf below and `tests/fakes/cue_output.py`, whose timers run on a virtual clock. |
-| `adapters/nvda_cue_output.py` | leaf: `tones.beep`, `wx.CallLater`, `getSynth().speak()`, and one handler registered on both `synthDriverHandler.synthDoneSpeaking` and `speech.extensions.speechCanceled`, marshalling to the main thread with `wx.CallAfter`. Holds the handler as a bound method, because extension points keep only weak references. | Built by `plugin.py`; used by `SerialCuedSpeech`. |
+| `adapters/serial_cued_speech.py` | adapter: implements `CuedSpeech` as the queue of 3.6 — plays one cue at a time, watches for the end of its speech only while its words are being spoken, ends it on that signal, on no synthesizer or on the bound, ignores a late signal, and starts the next; a cue with no words ends after its second beep; `close()` drops everything; logs each cue and why it ended (3.6 rule 10). Every decision of 3.6 lives here. | Holds the `CueOutput` seam and the `Log` port; built once by `plugin.py` and handed to all four callers. |
+| `adapters/ports/cue_output.py` | seam: `CueOutput` — `beep(hz, ms)`, `call_later(ms, action)` returning a function that stops the timer, `speak(words) -> bool` (false when there is no synthesizer), `watch_speech_end(callback)`, whose callback is given a `SpeechEnd` (`FINISHED` or `CANCELLED`, an enum in the same file), and `stop_watching_speech_end()`. | Implemented by the leaf below and `tests/fakes/cue_output.py`, whose timers run on a virtual clock. |
+| `adapters/nvda_cue_output.py` | leaf: `tones.beep`, `wx.CallLater`, `getSynth().speak()`, and one handler registered on each of `synthDriverHandler.synthDoneSpeaking` and `speech.extensions.speechCanceled`, each naming its `SpeechEnd`, marshalling to the main thread with `wx.CallAfter`. Holds the handler as a bound method, because extension points keep only weak references. | Built by `plugin.py`; used by `SerialCuedSpeech`. |
 
 **Amended**
 
@@ -777,7 +791,7 @@ Paths under the bridge are relative to
 | `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS: what to give whoever runs the server. |
 | `adapters/nvda_cue.py` | Deleted: its `cue_and_speak` becomes `SerialCuedSpeech` over `NvdaCueOutput` (3.6). |
 | `adapters/nvda_announcer.py`, `adapters/nvda_session_signals.py`, `adapters/nvda_user_prompter.py` | Each takes the shared `CuedSpeech` in its constructor and plays its cue through it; tones, gaps and words unchanged. The tone pairs that speak nothing are played through it too, as cues with no words. |
-| `plugin.py` (3.6) | Builds `SerialCuedSpeech(NvdaCueOutput())` once and hands it to the three adapters above and to its own announcements of 2.4; `terminate` closes it. |
+| `plugin.py` (3.6) | Builds `SerialCuedSpeech(NvdaCueOutput(), NvdaLog())` once and hands it to the three adapters above and to its own announcements of 2.4; `terminate` closes it. |
 
 **Tests**: one unit test module per added or amended file, mirrored as usual;
 `tests/fakes/password_hasher.py`, `tests/fakes/tls_identity.py`,

@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from nvdaMcpBridge.adapters.ports.cue_output import CueOutput
+from nvdaMcpBridge.adapters.ports.cue_output import CueOutput, SpeechEnd
 
 
 @dataclass
@@ -25,8 +25,8 @@ class FakeCueOutput(CueOutput):
 		self.now_ms = 0
 		#: (virtual ms, "beep 440" or "say <words>"), in the order they happened.
 		self.events: list[tuple[int, str]] = []
-		self.watcher: Callable[[], None] | None = None
-		self.watchers_given: list[Callable[[], None]] = []
+		self.watcher: Callable[[SpeechEnd], None] | None = None
+		self.watchers_given: list[Callable[[SpeechEnd], None]] = []
 		self._timers: list[_Timer] = []
 		self._order = 0
 
@@ -49,7 +49,7 @@ class FakeCueOutput(CueOutput):
 		self.events.append((self.now_ms, "say " + "".join(words)))
 		return True
 
-	def watch_speech_end(self, callback: Callable[[], None]) -> None:
+	def watch_speech_end(self, callback: Callable[[SpeechEnd], None]) -> None:
 		self.watcher = callback
 		self.watchers_given.append(callback)
 
@@ -59,7 +59,11 @@ class FakeCueOutput(CueOutput):
 	def finish_speaking(self) -> None:
 		"""The synth reports done, as the leaf delivers it: only while watched."""
 		if self.watcher is not None:
-			self.watcher()
+			self.watcher(SpeechEnd.FINISHED)
+
+	def cancel_speech(self) -> None:
+		if self.watcher is not None:
+			self.watcher(SpeechEnd.CANCELLED)
 
 	def advance(self, ms: int) -> None:
 		until = self.now_ms + ms

@@ -9,6 +9,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
+from enum import Enum
+
+
+class SpeechEnd(Enum):
+	FINISHED = "the synth finished speaking"
+	CANCELLED = "speech was cancelled"
 
 
 class CueOutput(ABC):
@@ -24,11 +30,8 @@ class CueOutput(ABC):
 		"""False when there is no synthesizer, so nothing was spoken."""
 
 	@abstractmethod
-	def watch_speech_end(self, callback: Callable[[], None]) -> None:
-		"""Calls back when the synth finishes speaking or speech is cancelled.
-
-		Replaces any earlier callback.
-		"""
+	def watch_speech_end(self, callback: Callable[[SpeechEnd], None]) -> None:
+		"""Calls back with which of the two ended the speech; replaces any earlier callback."""
 
 	@abstractmethod
 	def stop_watching_speech_end(self) -> None: ...

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: domain port, the logging seam that keeps adapters testable without NVDA's ``logHandler``.
 # IMPLEMENTED BY: adapters/nvda_log.py; tests/fakes/log.py.
-# USED BY: adapters/ini_bridge_config.py.
+# USED BY: adapters/ini_bridge_config.py and adapters/serial_cued_speech.py.
 
 from __future__ import annotations
 

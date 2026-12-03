@@ -101,9 +101,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def __init__(self) -> None:
 		super().__init__()
 
-		self._cued_speech = SerialCuedSpeech(NvdaCueOutput())
-		config_path = os.path.join(_bridge_logs_dir(), "config", "config.ini")
 		self._log = NvdaLog()
+		self._cued_speech = SerialCuedSpeech(NvdaCueOutput(), self._log)
+		config_path = os.path.join(_bridge_logs_dir(), "config", "config.ini")
 		self._config = IniBridgeConfig(TextConfigFile(config_path), self._log)
 
 		factory = NvdaAdapterFactory()

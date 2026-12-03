@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import pytest
 from fakes.cue_output import FakeCueOutput
+from fakes.log import FakeLog
+from nvdaMcpBridge.adapters.ports.cue_output import SpeechEnd
 from nvdaMcpBridge.adapters.ports.cued_speech import Cue
 from nvdaMcpBridge.adapters.serial_cued_speech import SerialCuedSpeech
 
@@ -25,8 +27,13 @@ def output() -> FakeCueOutput:
 
 
 @pytest.fixture
-def cued(output: FakeCueOutput) -> SerialCuedSpeech:
-	return SerialCuedSpeech(output)
+def log() -> FakeLog:
+	return FakeLog()
+
+
+@pytest.fixture
+def cued(output: FakeCueOutput, log: FakeLog) -> SerialCuedSpeech:
+	return SerialCuedSpeech(output, log)
 
 
 def test_a_cue_beeps_then_beeps_again_after_the_gap_then_speaks_after_two(
@@ -130,7 +137,7 @@ def test_the_bound_grows_with_the_words(cued: SerialCuedSpeech, output: FakeCueO
 
 def test_with_no_synth_the_next_cue_starts_when_the_words_would_have_been_spoken() -> None:
 	output = FakeCueOutput(has_synth=False)
-	cued = SerialCuedSpeech(output)
+	cued = SerialCuedSpeech(output, FakeLog())
 	cued.play(_REMOTE)
 	cued.play(_QUESTION)
 	output.advance(400)
@@ -147,7 +154,7 @@ def test_a_late_signal_for_an_ended_cue_does_not_end_the_next(
 	output.advance(_bound_ms(_REMOTE) + 320)
 	late_signal_for_remote = output.watchers_given[0]
 
-	late_signal_for_remote()
+	late_signal_for_remote(SpeechEnd.FINISHED)
 	output.advance(10)
 
 	assert output.said() == [
@@ -170,7 +177,7 @@ def test_a_cue_played_once_the_queue_has_drained_starts_at_once(
 
 
 def test_nothing_is_watched_or_pending_before_any_cue(output: FakeCueOutput) -> None:
-	SerialCuedSpeech(output)
+	SerialCuedSpeech(output, FakeLog())
 
 	assert output.watcher is None
 	assert output.pending_timers() == 0
@@ -290,3 +297,62 @@ def test_close_on_an_idle_queue_does_nothing(cued: SerialCuedSpeech, output: Fak
 
 	assert output.events == []
 	assert output.watcher is None
+
+
+def test_the_log_says_what_each_cue_plays_and_that_the_synth_finished_it(
+	cued: SerialCuedSpeech, output: FakeCueOutput, log: FakeLog
+) -> None:
+	cued.play(_PERSONA)
+	output.advance(600)
+	output.finish_speaking()
+
+	assert log.infos == [
+		"nvdaMcpBridge: cue 1 starts: 440/660 Hz, 'MCP session open, as user'",
+		"nvdaMcpBridge: cue 1 speaks",
+		"nvdaMcpBridge: cue 1 ended: the synth finished speaking",
+	]
+
+
+def test_the_log_names_the_cue_a_queued_one_waits_for(
+	cued: SerialCuedSpeech, output: FakeCueOutput, log: FakeLog
+) -> None:
+	cued.play(_REMOTE)
+	cued.play(_END_PAIR)
+	output.advance(400)
+	output.cancel_speech()
+	output.advance(480)
+
+	assert log.infos == [
+		"nvdaMcpBridge: cue 1 starts: 523/523 Hz, 'Remote connection from 192.168.1.20'",
+		"nvdaMcpBridge: cue 2 waits for cue 1: 660/440 Hz, no words",
+		"nvdaMcpBridge: cue 1 speaks",
+		"nvdaMcpBridge: cue 1 ended: speech was cancelled",
+		"nvdaMcpBridge: cue 2 starts: 660/440 Hz, no words",
+		"nvdaMcpBridge: cue 2 ended: its tones played",
+	]
+
+
+def test_the_log_says_when_the_time_limit_released_a_cue(
+	cued: SerialCuedSpeech, output: FakeCueOutput, log: FakeLog
+) -> None:
+	cued.play(_REMOTE)
+	output.advance(_bound_ms(_REMOTE))
+
+	assert log.infos[-1] == f"nvdaMcpBridge: cue 1 ended: its time limit of {_bound_ms(_REMOTE)} ms passed"
+
+
+def test_the_log_says_when_there_was_no_synth(log: FakeLog) -> None:
+	output = FakeCueOutput(has_synth=False)
+	SerialCuedSpeech(output, log).play(_REMOTE)
+	output.advance(400)
+
+	assert log.infos[-1] == "nvdaMcpBridge: cue 1 ended: there is no synth"
+
+
+def test_the_log_says_what_close_dropped(cued: SerialCuedSpeech, output: FakeCueOutput, log: FakeLog) -> None:
+	cued.play(_REMOTE)
+	cued.play(_QUESTION)
+	output.advance(400)
+	cued.close()
+
+	assert log.infos[-1] == "nvdaMcpBridge: cue 1 ended: the bridge closed, dropping 1 waiting"
