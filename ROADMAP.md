@@ -4207,7 +4207,7 @@ rather than before it.
       and the `pair` and `unpair` commands. Carries the live checklist.
     Spec: [0057-a-reader-on-another-machine.md](specs/0057-a-reader-on-another-machine.md)
     (agreed 2026-12-03).
-11.39. **In progress** — **The person can speak first** (both lanes). One
+11.39. **Done** — **The person can speak first** (both lanes). One
     gesture, NVDA+control+shift+a, enters the agent layer, and its **M** opens a
     message dialog with quick replies and a message field, so the person can
     interrupt the agent at any moment without ending the session or losing
@@ -4230,8 +4230,10 @@ rather than before it.
       speech buffer, and reports where focus went if it did not come back.
       `waitForUserReply` returns the person's words. Quick replies are edited
       from the bridge dialog and stored in the bridge's settings.
-    - **11.39b** (lane 2, **Not started**) — `listen_to_user`, its server-side
-      wait, and the background-listen guidance. Carries the live checklist.
+    - **11.39b** (lane 2, **Done**) — `listen_to_user` gated on `converse`, the
+      floor's refusals in the server's own words chosen by the error code, its
+      server-side wait (a ping every half second, a read every 30 seconds), and
+      the background-listen guidance. Carries the live checklist.
     Spec: [0058-the-person-can-speak-first.md](specs/0058-the-person-can-speak-first.md)
     (agreed 2026-12-03).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because

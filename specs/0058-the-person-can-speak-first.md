@@ -297,7 +297,8 @@ dialog.
 
 | File | Role | Collaborators |
 |---|---|---|
-| `domain/controllers/tools/listen_to_user.go` | tool controller: the wait of 4.1 and 4.2. | Ports: the reader lifecycle (ping, `listenToUser`), `Clock`. |
+| `domain/controllers/tools/listen_to_user.go` | tool controller: the wait of 4.1 and 4.2. | Ports: `UserListener` through `ToolContext.Listener()` (`listenToUser`), `ConnectionControl.Verify` (the ping), `Clock`; the call's `Done`. |
+| `domain/ports/user_listener.go` | port: the `converse` group, `ListenToUser() -> Heard`; `ConversationState`, `UserMessage`, `Heard` and the floor's sentinels `ErrUserIsTyping` and `ErrListenFirst` live in this file. | Implemented by `adapters/bridge/json_lines_client.go` and `fakes/user_listener.go`; handed out by the handshake only on `converse`. |
 
 **Amended**
 
@@ -307,10 +308,20 @@ dialog.
 | `domain/ports/` (the ping report) | Carries the conversation state. |
 | The tool registry and catalog | Register and describe `listen_to_user`. |
 | `domain/controllers/tools/wait_for_user_reply.go` | Description: the reply now carries text. |
-| The error mapping from bridge to tool result | Passes `userIsTyping` and `listenFirst` through as their text. |
+| The error mapping from bridge to tool result | Passes `userIsTyping` and `listenFirst` through as their text. In practice: `adapters/bridge/json_lines_client.go`'s `BridgeError` carries the code and unwraps it to the port's sentinels, and `domain/controllers/tools/dispatcher.go`'s `FloorError` turns a sentinel into the server's sentence; `run_sequence.go` uses the same sentence for a step refused at the floor. |
+| `adapters/bridge/json_lines_client.go`, `adapters/bridge/handshake.go` | `ListenToUser`, the ping's `conversation`, and the `UserListener` handed out on `converse`. |
+| `domain/controllers/tools/tool_context.go` | `Listener()`, and `Done`, closed when the client abandons the call. |
+| `domain/controllers/tools/dispatcher.go`, `adapters/mcp/tool_binding.go` | `ExecuteUntil` carries the SDK context's `Done` onto the `ToolContext`. |
 | `adapters/wire/wire.gen.go` | Regenerated. |
 | The guidance documents (`documents/*.md`) | The floor, the refusals, and the background listen of 4.3. |
 | `README.md` (server) | `listen_to_user` and the auto-background threshold. |
+
+**Amended while coding.** `listenToUser` is reached through its own capability
+port rather than the reader lifecycle, because every gated call in the server
+reaches the bridge through a port that is nil when unannounced, and the
+lifecycle is ungated. And the tool needed the call's cancellation, which no tool
+had before: a read marks messages read, so a listen the client abandoned must
+stop before its next read, or the person's message goes to nobody.
 
 Adding a tool changes the server's surface, so after redeploying 11.39b an
 already-connected MCP client must be reconnected (AGENTS.md, the redeploy rule).
