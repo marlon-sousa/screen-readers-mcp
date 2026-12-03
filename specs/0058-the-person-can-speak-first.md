@@ -390,8 +390,8 @@ already-connected MCP client must be reconnected (AGENTS.md, the redeploy rule).
 - [ ] NVDA+Control+Shift+B no longer does anything.
 - [ ] In a silent session the dialog is heard, and suppression returns
       afterwards with its sound.
-- [ ] With NVDA's speech mode set to off by `set_state`, the dialog is heard,
-      and the mode is off again afterwards.
+- [ ] With NVDA's speech mode set to off with NVDA+S (`set_state` refuses
+      `speechMode`), the dialog is heard, and the mode is off again afterwards.
 - [ ] While the dialog is open, `type_text` is refused with "the user is typing"
       and nothing reaches the dialog.
 - [ ] After Send, `press_gesture` is refused with "first, listen"; after
