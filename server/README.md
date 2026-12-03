@@ -2,8 +2,8 @@
 
 The program your MCP client launches. It speaks **MCP over stdio** to the client
 and **JSON lines** to one screen-reader bridge over a **local endpoint** — a
-named pipe on Windows, a Unix domain socket on macOS and Linux — or over
-loopback TCP.
+named pipe on Windows, a Unix domain socket on macOS and Linux — or, for a
+bridge on another machine, over **TLS with a password**.
 
 For what the tools do, see the [project README](../README.md). This document is
 about running and configuring the server itself.
@@ -104,7 +104,7 @@ session, because the reader is what fills them in.
 
 | Flag | Meaning |
 |---|---|
-| `--reader name=spec` | Repeatable, highest precedence. One endpoint for a reader, e.g. `nvda=local:nvdaMcpBridge` or `talkback=tcp:127.0.0.1:9010`. Repeating a name adds an endpoint to that reader, in order. |
+| `--reader name=spec` | Repeatable, highest precedence. One endpoint for a reader, e.g. `nvda=local:nvdaMcpBridge`. Repeating a name adds an endpoint to that reader, in order. A `tls:` endpoint cannot be given here: it needs a pin and a credential, so it is added with `pair`. |
 | `--config <path>` | A JSON file replacing or extending the embedded defaults, per reader. |
 | `--print-default-config` | Print the embedded defaults and exit — redirect it to a file and edit it. |
 | `--version` | Print the version and exit. |
@@ -122,8 +122,13 @@ here:
     {
       "name": "nvda",
       "endpoints": [
-        "local:nvdaMcpBridge",
-        "tcp:127.0.0.1:8765"
+        "local:nvdaMcpBridge"
+      ]
+    },
+    {
+      "name": "voiceover",
+      "endpoints": [
+        "local:voiceoverMcpBridge"
       ]
     }
   ]
@@ -138,11 +143,108 @@ Linux. A full path is accepted in its place if you want a different location.
 `pipe:` is still read as a spelling of `local:`, so an older config file keeps
 working; what the server prints back is always `local:`.
 
-Two endpoints per reader is not redundancy. The NVDA bridge's own dialog lets
-the user switch between the local endpoint and loopback TCP, so `connect_reader`
-takes a **reader**, tries that reader's endpoints in the declared order, and
-reports which one answered. You do not have to tell it which mode the user
-picked.
+A reader may have more than one endpoint. `connect_reader` takes a **reader**,
+tries that reader's endpoints in the declared order, and reports which one
+answered. A bridge that answers with a refusal, a protocol mismatch or the wrong
+key ends the attempt there, because trying the next endpoint would bury that
+answer.
+
+Plain `tcp:` endpoints were removed: a configuration that still has one fails to
+load, and the message points at `tls:` and `pair`.
+
+## Where the readers come from
+
+The reader set is built from four layers, lowest first. Each replaces whole
+readers by name, so a higher layer can remove a shipped endpoint:
+
+1. the embedded defaults above;
+2. **your own `readers.json`**, in the operating system's user configuration
+   directory — absent is not an error;
+3. the `--config` file;
+4. `--reader` flags.
+
+| Host | Your configuration directory |
+|---|---|
+| Windows | `%APPDATA%\screenreader-mcp\` |
+| macOS | `~/Library/Application Support/screenreader-mcp/` |
+| Linux | `$XDG_CONFIG_HOME/screenreader-mcp/`, or `~/.config/screenreader-mcp/` |
+
+An endpoint is a string, or an object when it needs more than an address:
+
+```json
+{
+  "readers": [
+    {
+      "name": "lab-nvda",
+      "endpoints": [
+        {
+          "address": "tls:192.168.1.20:8765",
+          "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+          "credential": "lab-nvda"
+        }
+      ]
+    }
+  ]
+}
+```
+
+A `tls:` endpoint must carry both a `pin` and a `credential`, or the
+configuration fails to load. Its host may be a name, an IPv4 address or a
+bracketed IPv6 address, and its port is from 1024 to 65535.
+
+## A reader on another machine
+
+The bridge, not the server, decides to listen on a network, and only a person at
+that machine can turn it on. Once it is listening, its dialog offers a
+**pairing string** to copy:
+
+```text
+screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs
+```
+
+Nothing in it is secret: it says where the bridge is and which key it holds. On
+the machine that runs the server, in a terminal:
+
+```sh
+screenreader-mcp pair "screenreader-pair:tls:192.168.1.20:8765#sha256=..."
+```
+
+`pair` connects and checks the key before it asks for anything, so a wrong
+bridge is never told the password. It then asks for the password without
+echoing it, proves it to the bridge, asks for a reader name (offering the
+bridge's own, such as `nvda`), and writes the reader into your `readers.json`
+and the password into `credentials.json` beside it, both readable only by you.
+It asks before replacing a reader it did not write itself, such as the shipped
+`nvda`. After that, an agent connects with `connect_reader("lab-nvda")` and never
+sees the password. No MCP tool can pair, unpair or read a password.
+
+| Option | What it does |
+|---|---|
+| `--password-stdin` | Read the password from the first line of standard input instead of asking. A second line, if any, is the reader name, and a third answers a question about replacing a reader; input that ends answers with the default, and "no". |
+| `--no-store` | Verify the password and write the reader, but store the password nowhere; `pair` prints the environment variable that must supply it. |
+
+`screenreader-mcp unpair <name>` removes a reader from your `readers.json` and
+its password from `credentials.json` together.
+
+**Where the password comes from at connect time**, in this order:
+
+1. the environment variable `SCREENREADER_MCP_CREDENTIAL_<NAME>`, the credential
+   name upper-cased with every character outside `A-Z` and `0-9` turned into
+   `_` — so `lab-nvda` is `SCREENREADER_MCP_CREDENTIAL_LAB_NVDA`. On a cloud or
+   CI machine, put the password in the platform's secret settings under that
+   name;
+2. `credentials.json`, a JSON object from credential name to password. On macOS
+   and Linux the server refuses to read it while anyone but you can read it,
+   and says how to fix that (`chmod 600`).
+
+`readers.json` holds nothing secret and can be committed and passed with
+`--config`; that, with the password in the environment, is how an ephemeral
+machine is set up. `pair --no-store` on your own machine produces such a file.
+
+**The connection itself** is TLS 1.3 only. The server ignores the bridge's
+certificate except for its public key, whose SHA-256 must equal the pin, and it
+sends the password only after that check. The bridge then answers either
+`authenticated` or a refusal, and only then does the session begin.
 
 A listening endpoint belonging to no configured reader is never reported and
 cannot be connected to. The reader set is known before the process starts;
@@ -164,9 +266,21 @@ path you registered actually exists.
 build, before every tool was advertised. Reconnect the server in your client.
 
 **`list_readers` says nothing is listening.** The bridge is not started. In
-NVDA: **NVDA+n → Tools → NVDA MCP Bridge…** and press **Start**. TCP endpoints
+NVDA: **NVDA+n → Tools → NVDA MCP Bridge…** and press **Start**. TLS endpoints
 report `unknown` rather than `listening`, because liveness cannot be tested
 without connecting.
+
+**`connect_reader` on a TLS endpoint is refused.** The message names the cause
+and the remedy:
+
+| Cause | What to do |
+|---|---|
+| The key does not match the pin | The bridge's key changed (its `tls` folder was deleted) or this is not the bridge you paired. Run `pair` again only if you expected the change. |
+| Wrong password | Correct the environment variable if it is set; otherwise run `pair` again. |
+| Locked out | The bridge refuses this machine after repeated wrong passwords, until the time the message gives. |
+| Busy | Another session holds the bridge; the message says who and since when. |
+| No password | Neither the environment variable nor `credentials.json` holds the credential. Set the variable the message names, or run `pair`. |
+| `credentials.json` readable by others | Run the `chmod 600` the message gives. |
 
 **`connect_reader` reports a protocol mismatch.** The bridge and the server
 speak different wire protocol versions. Their own version numbers are unrelated
