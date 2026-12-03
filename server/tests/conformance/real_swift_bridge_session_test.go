@@ -204,6 +204,7 @@ func TestToolsThisReaderCannotServeAreRefusedByCapability(t *testing.T) {
 		"get_config":            "config",
 		"get_log":               "log",
 		"get_document_snapshot": "document",
+		"listen_to_user":        "converse",
 	} {
 		if !harness.Advertises(t, tool) {
 			t.Errorf("%s is not advertised; every tool is listed from startup", tool)

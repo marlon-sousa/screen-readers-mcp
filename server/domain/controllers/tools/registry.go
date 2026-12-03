@@ -35,6 +35,8 @@ func BuildRegistry() *Registry {
 		&AskUser{},
 		&WaitForUserReply{},
 
+		&ListenToUser{},
+
 		&GetFocusInfo{},
 
 		&GetState{},

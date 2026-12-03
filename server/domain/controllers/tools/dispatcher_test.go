@@ -236,3 +236,75 @@ func TestAnUnknownToolIsNotRecordedAsACall(t *testing.T) {
 		t.Errorf("recorded %d calls for a tool that never ran, want none", got)
 	}
 }
+
+func TestAFloorRefusalReachesTheAgentAsTheServersOwnWords(t *testing.T) {
+	cases := []struct {
+		cause error
+		state ports.ConversationState
+		says  string
+	}{
+		{ports.ErrUserIsTyping, ports.ConversationTyping, "The user is typing a message to you. Wait for it with listen_to_user."},
+		{ports.ErrListenFirst, ports.ConversationSent, "First, listen to the message the user has sent, with listen_to_user."},
+	}
+	for _, c := range cases {
+		t.Run(string(c.state), func(t *testing.T) {
+			control := fakes.NewFakeConnectionControl()
+			built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+			control.SetConnection(built.Connection)
+			tool := &scriptedTool{err: fmt.Errorf("bridge refused pressGesture: words nobody parses: %w", c.cause)}
+
+			_, err := dispatcherOver(control, tool).Execute(tool.Name(), nil)
+
+			var floor *tools.FloorError
+			if !errors.As(err, &floor) {
+				t.Fatalf("Execute = %v, want a *tools.FloorError", err)
+			}
+			if floor.State != c.state {
+				t.Errorf("state = %q, want %q", floor.State, c.state)
+			}
+			if err.Error() != c.says {
+				t.Errorf("message = %q, want %q", err, c.says)
+			}
+			if !errors.Is(err, c.cause) {
+				t.Error("the refusal no longer matches its cause")
+			}
+			if control.Verifies() != 0 {
+				t.Error("a refusal cost a ping round trip; the bridge answered, so the session is alive")
+			}
+		})
+	}
+}
+
+func TestAnErrorWithoutAFloorCodeIsPassedThroughUnchanged(t *testing.T) {
+	control := fakes.NewFakeConnectionControl()
+	refused := errors.New("bridge refused pressGesture: the user is typing, said in words alone")
+	tool := &scriptedTool{err: refused}
+
+	_, err := dispatcherOver(control, tool).Execute(tool.Name(), nil)
+
+	if err != refused {
+		t.Errorf("Execute = %v, want the error itself: only a code may make a refusal the floor's", err)
+	}
+}
+
+type doneCapturingTool struct {
+	scriptedTool
+	done <-chan struct{}
+}
+
+func (d *doneCapturingTool) Execute(ctx tools.ToolContext, _ json.RawMessage) (any, error) {
+	d.done = ctx.Done
+	return map[string]any{"ok": true}, nil
+}
+
+func TestTheCallersCancellationReachesTheTool(t *testing.T) {
+	tool := &doneCapturingTool{}
+	cancelled := make(chan struct{})
+
+	if _, err := dispatcherOver(fakes.NewFakeConnectionControl(), tool).ExecuteUntil(cancelled, tool.Name(), nil); err != nil {
+		t.Fatalf("ExecuteUntil: %v", err)
+	}
+	if tool.done != (<-chan struct{})(cancelled) {
+		t.Error("the tool's context does not carry the caller's cancellation")
+	}
+}

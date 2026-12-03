@@ -552,7 +552,7 @@ func (r *sequenceRun) walk() (outcome string, failedStep int, message string, er
 		case failure != nil && errors.Is(failure, ports.ErrConnectionLost):
 			return "", 0, "", failure
 		case failure != nil:
-			return outcomeFailed, number, failure.Error(), nil
+			return outcomeFailed, number, floorRefusal(failure).Error(), nil
 		case !continued:
 			return outcomeTriggerNotFound, number, "", nil
 		}

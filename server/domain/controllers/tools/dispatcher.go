@@ -41,14 +41,51 @@ func (d *Dispatcher) Record() *entities.SessionRecord { return d.record }
 // ErrUnknownTool should be unreachable through the MCP adapter; if it is returned, the wiring is wrong.
 var ErrUnknownTool = errors.New("no such tool")
 
-// Execute tells the connection controller when a call died of a lost connection; an ordinary bridge refusal leaves the session up.
+// FloorError is a call refused because the person at the reader took the floor; its words are this server's, chosen by the
+// bridge's error code.
+type FloorError struct {
+	State ports.ConversationState
+	cause error
+}
+
+func (e *FloorError) Error() string {
+	if e.State == ports.ConversationTyping {
+		return "The user is typing a message to you. Wait for it with listen_to_user."
+	}
+	return "First, listen to the message the user has sent, with listen_to_user."
+}
+
+func (e *FloorError) Unwrap() error { return e.cause }
+
+// floorRefusal returns any other error unchanged.
+func floorRefusal(err error) error {
+	switch {
+	case errors.Is(err, ports.ErrUserIsTyping):
+		return &FloorError{State: ports.ConversationTyping, cause: err}
+	case errors.Is(err, ports.ErrListenFirst):
+		return &FloorError{State: ports.ConversationSent, cause: err}
+	}
+	return err
+}
+
 func (d *Dispatcher) Execute(name string, params json.RawMessage) (any, error) {
+	return d.ExecuteUntil(nil, name, params)
+}
+
+// ExecuteUntil tells the connection controller when a call died of a lost connection; an ordinary bridge refusal leaves
+// the session up. done closes when the agent abandons the call.
+func (d *Dispatcher) ExecuteUntil(done <-chan struct{}, name string, params json.RawMessage) (any, error) {
 	tool, known := d.registry.Lookup(name)
 	if !known {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownTool, name)
 	}
 
-	result, err := tool.Execute(d.context(name), params)
+	call := d.context(name)
+	call.Done = done
+	result, err := tool.Execute(call, params)
+	if err != nil {
+		err = floorRefusal(err)
+	}
 	d.recordCall(name, params, result, err)
 	if err != nil && errors.Is(err, ports.ErrConnectionLost) {
 		d.log.Infof("tool %q found the connection gone; re-checking it", name)

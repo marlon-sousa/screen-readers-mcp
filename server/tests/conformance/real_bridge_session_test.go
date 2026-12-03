@@ -48,6 +48,7 @@ var (
 		"get_next_speech_index",     // speech
 		"get_speech",                // speech
 		"get_state",                 // state
+		"listen_to_user",            // converse
 		"set_state",                 // state
 		"press_gesture",             // gestures
 		"run_sequence",              // gated by its steps, not by one capability
@@ -103,6 +104,7 @@ func runWholeSession(t *testing.T, transport string) {
 	exerciseBraille(t, harness)
 	exerciseAnnounce(t, harness)
 	exerciseAskUser(t, harness)
+	exerciseListen(t, harness, session)
 	exerciseTyping(t, harness)
 	exerciseStateWrite(t, harness)
 	exerciseLog(t, harness)
@@ -594,6 +596,26 @@ func exerciseAskUser(t *testing.T, harness *testsupport.MCPHarness) {
 	if spoken.Announced != announcedHint {
 		t.Errorf("after a poll miss, announce = %q -- the response stream is out of step",
 			spoken.Announced)
+	}
+}
+
+// exerciseListen waits through the fast poll and hears nothing, because no person sits at a headless bridge.
+func exerciseListen(t *testing.T, harness *testsupport.MCPHarness, session connectedSession) {
+	t.Helper()
+	if !slices.Contains(session.Capabilities, "converse") {
+		t.Log("the real bridge did not announce converse, so listen_to_user was not exercised against it")
+		return
+	}
+
+	var heard struct {
+		State    string `json:"state"`
+		Messages []struct {
+			Text string `json:"text"`
+		} `json:"messages"`
+	}
+	harness.Call(t, "listen_to_user", map[string]any{"timeout": 1}).Decode(t, &heard)
+	if heard.State != "idle" || len(heard.Messages) != 0 {
+		t.Errorf("listen_to_user = %+v, want idle and nothing heard from a bridge nobody is sitting at", heard)
 	}
 }
 

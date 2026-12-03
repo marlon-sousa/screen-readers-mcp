@@ -6,6 +6,7 @@ package tools_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -260,6 +261,25 @@ func TestAFailingStepStopsThePlanAndSaysHowFarItGot(t *testing.T) {
 	}
 	if pressed := built.Gestures.Pressed(); len(pressed) != 1 {
 		t.Errorf("pressed %v, want only the key before the failure", pressed)
+	}
+}
+
+func TestAStepRefusedAtTheFloorSaysToListenFirst(t *testing.T) {
+	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilitySpeech)
+	built.Gestures.FailWith(fmt.Errorf("bridge refused pressGesture: %w", ports.ErrListenFirst))
+
+	result, err := call.Run(`{"steps":[{"press_gesture":"a"},{"press_gesture":"b"}]}`)
+	if err != nil {
+		t.Fatalf("run_sequence: %v", err)
+	}
+	var got sequenceResult
+	decode(t, result, &got)
+
+	if got.Outcome != "failed" || got.FailedStep != 1 {
+		t.Errorf("outcome = %q at step %d, want failed at step 1", got.Outcome, got.FailedStep)
+	}
+	if !strings.Contains(got.Message, "listen_to_user") {
+		t.Errorf("message = %q, want the floor's words, naming listen_to_user", got.Message)
 	}
 }
 

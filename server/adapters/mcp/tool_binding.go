@@ -68,8 +68,8 @@ func validateObjectSchema(tool, which string, declared json.RawMessage) error {
 }
 
 func handlerFor(dispatch *tools.Dispatcher, name string) sdk.ToolHandler {
-	return func(_ context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-		return callResult(dispatch.Execute(name, request.Params.Arguments))
+	return func(ctx context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		return callResult(dispatch.ExecuteUntil(ctx.Done(), name, request.Params.Arguments))
 	}
 }
 

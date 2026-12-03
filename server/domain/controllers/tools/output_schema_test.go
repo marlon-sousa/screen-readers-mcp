@@ -33,6 +33,8 @@ var resultOf = map[string]any{
 	"ask_user":            askUserResult{},
 	"wait_for_user_reply": waitForUserReplyResult{},
 
+	"listen_to_user": listenToUserResult{},
+
 	"get_focus_info": focusResult{},
 	"get_state":      stateResult{},
 	"set_state":      setStateResult{},
