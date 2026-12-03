@@ -36,6 +36,10 @@ class CommandHandler(ABC):
 	#: GetLogHandler sets this False, so a getLog call is not its own anchor.
 	marks_log: bool = True
 
+	#: True only for what must answer while the person holds the floor: ping, bye, listenToUser and
+	#: waitForUserReply; every other command is refused with the floor's error code.
+	allowed_while_floor_held: bool = False
+
 	@abstractmethod
 	def execute(self, ctx: SessionContext, request: protocol.Request) -> Any:
 		"""Run the command and return its wire result, or raise to fail it."""

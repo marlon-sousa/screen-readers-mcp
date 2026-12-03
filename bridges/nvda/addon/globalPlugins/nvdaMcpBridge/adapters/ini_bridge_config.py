@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import configparser
 import io
+import json
+from collections.abc import Iterable, Sequence
+from typing import Any, cast
 
 from ..domain.entities.connection_mode import DEFAULT, ConnectionMode
 from ..domain.entities.silence_cap import DEFAULT_LIFT_AFTER, DEFAULT_WARN_AFTER
-from ..domain.ports.bridge_config import BridgeConfig
+from ..domain.ports.bridge_config import DEFAULT_QUICK_REPLIES, BridgeConfig
 from ..domain.ports.log import Log
 from .ports.config_file import ConfigFile
 
@@ -26,12 +29,17 @@ _KEY_LIFT_SECONDS = "silenceLiftSeconds"
 _KEY_TLS_ADDRESS = "tlsAddress"
 _KEY_TLS_PORT = "tlsPort"
 _KEY_PASSWORD_HASH = "passwordHash"
+#: A JSON array of strings, so a reply may hold any character, a leading "#" included.
+_KEY_QUICK_REPLIES = "quickReplies"
 
 
 class IniBridgeConfig(BridgeConfig):
-	def __init__(self, file: ConfigFile, log: Log) -> None:
+	def __init__(
+		self, file: ConfigFile, log: Log, default_quick_replies: Sequence[str] = DEFAULT_QUICK_REPLIES
+	) -> None:
 		self._file = file
 		self._log = log
+		self._default_quick_replies = list(default_quick_replies)
 
 	def get_connection_mode(self) -> ConnectionMode:
 		parser = self._read()
@@ -110,6 +118,24 @@ class IniBridgeConfig(BridgeConfig):
 	def set_password_hash(self, value: str) -> None:
 		self._put(_KEY_PASSWORD_HASH, value)
 
+	def get_quick_replies(self) -> list[str]:
+		raw = self._read().get(_SECTION, _KEY_QUICK_REPLIES, fallback=None)
+		if raw is None:
+			return list(self._default_quick_replies)
+		try:
+			parsed: Any = json.loads(raw)
+		except ValueError:
+			parsed = None
+		if not isinstance(parsed, list):
+			self._log.warning(
+				f"nvdaMcpBridge: unusable {_KEY_QUICK_REPLIES} in config.ini; using the defaults"
+			)
+			return list(self._default_quick_replies)
+		return _cleaned(str(item) for item in cast("list[Any]", parsed))
+
+	def set_quick_replies(self, replies: list[str]) -> None:
+		self._put(_KEY_QUICK_REPLIES, json.dumps(_cleaned(replies), ensure_ascii=False))
+
 	def _optional(self, key: str) -> str | None:
 		raw = self._read().get(_SECTION, key, fallback=None)
 		if raw is None or not raw.strip():
@@ -155,3 +181,7 @@ class IniBridgeConfig(BridgeConfig):
 		buf = io.StringIO()
 		parser.write(buf)
 		self._file.write(buf.getvalue())
+
+
+def _cleaned(replies: Iterable[str]) -> list[str]:
+	return [reply.strip() for reply in replies if reply.strip()]

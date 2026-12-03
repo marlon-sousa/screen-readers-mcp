@@ -194,8 +194,8 @@ func connect(t *testing.T, harness *testsupport.MCPHarness, bridge *pythonBridge
 	}
 
 	want := []string{
-		"braille", "config", "document", "focus", "gestures", "guidance",
-		"interact", "log", "speech", "state", "typing",
+		"braille", "config", "converse", "document", "focus", "gestures",
+		"guidance", "interact", "log", "speech", "state", "typing",
 	}
 	got := slices.Clone(session.Capabilities)
 	slices.Sort(got)

@@ -184,6 +184,8 @@ class Session:
 		if self._reason is not None:
 			return
 		now = self._clock.monotonic()
+		if self._ctx.conversation.state is protocol.ConversationState.TYPING:
+			self._last_command_time = now
 		if now - self._last_message_time >= self._config.heartbeat_timeout:
 			self._reason = (
 				TeardownReason.HANDSHAKE_FAILED
@@ -257,6 +259,13 @@ class Session:
 		if handler.resets_inactivity:
 			self._last_command_time = self._clock.monotonic()
 
+		if not pre_hello and not handler.allowed_while_floor_held:
+			refusal = self._ctx.conversation.refusal()
+			if refusal is not None:
+				self._transcript.note(f"{request.cmd}: refused, {refusal.code.value}")
+				self._reply_error(request.id, refusal.message, refusal.code)
+				return
+
 		# Opened before execute, so a failed command still gets its window; a journal that cannot be read
 		# costs the window, never the command.
 		if handler.marks_log:
@@ -297,6 +306,8 @@ class Session:
 		self._torn_down = True
 		reason = self._reason if self._reason is not None else TeardownReason.EXTERNAL
 		ctx = self._ctx
+		# First: once it has run, no message dialog can open on a session being torn down.
+		self._guard(ctx.end_conversation)
 
 		# Never call speech_source.resume() here: it re-registers suppression, and if stop() then failed the
 		# tester would be left mute.
@@ -328,11 +339,15 @@ class Session:
 	def _reply(self, request_id: int, result: Any) -> None:
 		self._safe_write(protocol.Response(id=request_id, result=result))
 
-	def _reply_error(self, request_id: int | None, message: str) -> None:
+	def _reply_error(
+		self, request_id: int | None, message: str, code: protocol.ErrorCode | None = None
+	) -> None:
 		if request_id is None:
 			self._transcript.note(f"unattributable error: {message}")
 			return
-		self._safe_write(protocol.Response(id=request_id, error=protocol.ErrorInfo(message=message)))
+		self._safe_write(
+			protocol.Response(id=request_id, error=protocol.ErrorInfo(message=message, code=code))
+		)
 
 	def _reply_command_error(self, request_id: int | None, message: str) -> None:
 		self._reply_error(request_id, message)

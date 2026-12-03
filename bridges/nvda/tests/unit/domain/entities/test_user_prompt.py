@@ -83,3 +83,16 @@ def test_cancel_is_idempotent(clock: FakeClock) -> None:
 	prompt.cancel()
 	with pytest.raises(PromptExpired):
 		prompt.wait(timeout=0.0)
+
+
+def test_a_prompt_is_open_until_answered(clock: FakeClock) -> None:
+	prompt = UserPrompt("do the thing", clock)
+	assert prompt.open is True
+	prompt.answer("Yes")
+	assert prompt.open is False
+
+
+def test_a_cancelled_prompt_is_not_open(clock: FakeClock) -> None:
+	prompt = UserPrompt("do the thing", clock)
+	prompt.cancel()
+	assert prompt.open is False

@@ -1,7 +1,7 @@
 # nvdaMcpBridge domain -- the SpeechSource port.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: domain port, feeding the SpeechBuffer with what NVDA said; the factory picks the mechanism per mode.
-# USED BY: the hello handler starts it; the Session stops it at teardown.
+# USED BY: the hello handler starts it; the Session stops it at teardown; TalkToAgent pauses recording.
 # IMPLEMENTED BY: adapters/nvda_silent_speech_source.py and nvda_live_speech_source.py;
 #                 tests/fakes/speech_source.py.
 
@@ -39,6 +39,14 @@ class SpeechSource(ABC):
 	@abstractmethod
 	def resume_suppressing(self) -> None:
 		"""Go quiet again after :meth:`stop_suppressing`. Idempotent."""
+
+	@abstractmethod
+	def pause_recording(self) -> None:
+		"""Stop appending to the buffer; suppression is unaffected. Idempotent."""
+
+	@abstractmethod
+	def resume_recording(self) -> None:
+		"""Idempotent."""
 
 	@abstractmethod
 	def is_suppressing(self) -> bool:

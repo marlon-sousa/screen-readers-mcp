@@ -9,6 +9,7 @@ from fakes.log import FakeLog
 from nvdaMcpBridge.adapters.ini_bridge_config import IniBridgeConfig
 from nvdaMcpBridge.domain.entities.connection_mode import DEFAULT, ConnectionMode
 from nvdaMcpBridge.domain.entities.silence_cap import DEFAULT_LIFT_AFTER, DEFAULT_WARN_AFTER
+from nvdaMcpBridge.domain.ports.bridge_config import DEFAULT_QUICK_REPLIES
 
 
 def _ini(mode: str = "namedPipe", auto_start: str = "false") -> str:
@@ -199,3 +200,35 @@ def test_writing_a_tls_setting_leaves_the_others_alone() -> None:
 	cfg.set_password_hash("$fake$x")
 	assert cfg.get_connection_mode() is ConnectionMode.TLS
 	assert cfg.get_auto_start() is True
+
+
+def test_quick_replies_default_when_none_were_stored() -> None:
+	cfg = IniBridgeConfig(FakeConfigFile(None), FakeLog())
+	assert cfg.get_quick_replies() == list(DEFAULT_QUICK_REPLIES)
+
+
+def test_quick_replies_default_to_the_list_the_adapter_was_given() -> None:
+	cfg = IniBridgeConfig(FakeConfigFile(None), FakeLog(), ["Sim", "Não"])
+	assert cfg.get_quick_replies() == ["Sim", "Não"]
+
+
+def test_quick_replies_round_trip_with_any_character() -> None:
+	f = FakeConfigFile(_ini())
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_quick_replies(["# not a comment", "50% done", " padded ", "", "café"])
+	stored = IniBridgeConfig(f, FakeLog()).get_quick_replies()
+	assert stored == ["# not a comment", "50% done", "padded", "café"]
+
+
+def test_removing_every_quick_reply_is_kept_rather_than_reset_to_the_defaults() -> None:
+	f = FakeConfigFile(_ini())
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_quick_replies([])
+	assert cfg.get_quick_replies() == []
+
+
+def test_unreadable_quick_replies_fall_back_to_the_defaults_with_a_warning() -> None:
+	log = FakeLog()
+	cfg = IniBridgeConfig(FakeConfigFile(_ini() + "quickReplies = {not json\n"), log)
+	assert cfg.get_quick_replies() == list(DEFAULT_QUICK_REPLIES)
+	assert any("quickReplies" in message for message in log.warnings)

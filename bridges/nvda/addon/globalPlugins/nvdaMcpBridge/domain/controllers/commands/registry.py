@@ -27,6 +27,7 @@ from .get_next_speech_index import GetNextSpeechIndexHandler
 from .get_speech import GetSpeechHandler
 from .get_state import GetStateHandler
 from .hello import HelloHandler
+from .listen_to_user import ListenToUserHandler
 from .ping import PingHandler
 from .press_gesture import PressGestureHandler
 from .set_config import SetConfigHandler
@@ -53,6 +54,7 @@ NVDA_CAPABILITIES: tuple[protocol.Capability, ...] = (
 	protocol.Capability.LOG,
 	protocol.Capability.GUIDANCE,
 	protocol.Capability.DOCUMENT,
+	protocol.Capability.CONVERSE,
 )
 
 
@@ -88,5 +90,6 @@ def build_command_registry(
 		protocol.Command.SET_LOG_LEVEL: SetLogLevelHandler(),
 		protocol.Command.GET_GUIDANCE: GetGuidanceHandler(),
 		protocol.Command.GET_DOCUMENT_SNAPSHOT: GetDocumentSnapshotHandler(),
+		protocol.Command.LISTEN_TO_USER: ListenToUserHandler(),
 	}
 	return registry

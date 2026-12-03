@@ -21,8 +21,9 @@ def test_announced_capabilities_match_what_the_bridge_serves() -> None:
 		p.Capability.LOG,
 		p.Capability.GUIDANCE,
 		p.Capability.DOCUMENT,
+		p.Capability.CONVERSE,
 	)
-	assert len(NVDA_CAPABILITIES) == 11
+	assert len(NVDA_CAPABILITIES) == 12
 
 
 def test_every_wire_command_has_a_handler() -> None:
@@ -41,6 +42,17 @@ def test_only_ping_skips_the_inactivity_reset() -> None:
 	registry = build_command_registry(FakeAdapterFactory(), "x")
 	non_resetting = {cmd for cmd, handler in registry.items() if not handler.resets_inactivity}
 	assert non_resetting == {p.Command.PING}
+
+
+def test_exactly_the_floor_exempt_commands_answer_while_the_person_holds_it() -> None:
+	registry = build_command_registry(FakeAdapterFactory(), "x")
+	exempt = {cmd for cmd, handler in registry.items() if handler.allowed_while_floor_held}
+	assert exempt == {
+		p.Command.PING,
+		p.Command.BYE,
+		p.Command.LISTEN_TO_USER,
+		p.Command.WAIT_FOR_USER_REPLY,
+	}
 
 
 def test_exactly_the_mutating_commands_are_marked() -> None:

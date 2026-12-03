@@ -20,12 +20,16 @@ class FakeSpeechSource(SpeechSource):
 		self.started = 0
 		self.stopped = 0
 		self.suspended = 0
+		self.is_suspended = False
 		self.resumed = 0
 		#: Defaults to True: the fake stands for a silent session unless the factory says otherwise.
 		self.suppressing = suppressing
 		self.stopped_suppressing = 0
 		self.resumed_suppressing = 0
 		self.fail_stop = False
+		self.recording = True
+		self.paused_recording = 0
+		self.resumed_recording = 0
 
 	def start(self, buffer: SpeechBuffer, log_position: Callable[[], int]) -> None:
 		self.buffer = buffer
@@ -39,9 +43,11 @@ class FakeSpeechSource(SpeechSource):
 
 	def suspend(self) -> None:
 		self.suspended += 1
+		self.is_suspended = True
 
 	def resume(self) -> None:
 		self.resumed += 1
+		self.is_suspended = False
 
 	def stop_suppressing(self) -> None:
 		self.stopped_suppressing += 1
@@ -51,11 +57,22 @@ class FakeSpeechSource(SpeechSource):
 		self.resumed_suppressing += 1
 		self.suppressing = True
 
+	def pause_recording(self) -> None:
+		self.paused_recording += 1
+		self.recording = False
+
+	def resume_recording(self) -> None:
+		self.resumed_recording += 1
+		self.recording = True
+
 	def is_suppressing(self) -> bool:
-		return self.suppressing
+		"""As the real silent source: a suspended filter withholds nothing."""
+		return self.suppressing and not self.is_suspended
 
 	def emit(self, text: str, *, finished: bool = True) -> None:
 		assert self.buffer is not None, "emit before the source was started"
+		if not self.recording:
+			return
 		# Reads the position at capture, as the real adapters do.
 		self.buffer.append([text], self.log_position())
 		if finished:

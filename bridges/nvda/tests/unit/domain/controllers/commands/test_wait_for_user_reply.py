@@ -8,6 +8,7 @@ from fakes.adapter_factory import FakeAdapterFactory
 from fakes.clock import FakeClock
 from fakes.transcript import FakeTranscript
 from fakes.user_prompter import FakeUserPrompter
+from nvdaMcpBridge import protocol as p
 from nvdaMcpBridge.domain.controllers.commands.command_handler import (
 	MAX_POLL_TIMEOUT,
 	CommandError,
@@ -107,3 +108,24 @@ def test_no_outstanding_prompt_is_error(clock: FakeClock) -> None:
 	ctx, _, _ = _make_ctx(clock)
 	with pytest.raises(CommandError, match="no outstanding prompt"):
 		WaitForUserReplyHandler().execute(ctx, request("waitForUserReply", ticket="anything", timeout=0.0))
+
+
+def test_an_answer_sent_from_the_dialog_returns_its_text_and_is_read(clock: FakeClock) -> None:
+	ctx, _, _ = _make_ctx(clock)
+	prompt = UserPrompt("do the thing", clock)
+	ctx.set_outstanding_prompt(prompt)
+	ctx.conversation.record(p.UserMessage(text="Yes", cancelled=False, sentAt="t", replyTo=prompt.ticket))
+	prompt.answer("Yes")
+
+	result = WaitForUserReplyHandler().execute(
+		ctx, request("waitForUserReply", ticket=prompt.ticket, timeout=0.0)
+	)
+
+	assert result.answered is True
+	assert result.text == "Yes"
+	assert ctx.conversation.state is p.ConversationState.IDLE
+	assert ctx.conversation.read_all() == []
+
+
+def test_it_answers_while_the_person_holds_the_floor() -> None:
+	assert WaitForUserReplyHandler.allowed_while_floor_held is True

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from ...entities.conversation import Conversation
 from ...ports.announcer import SilenceNotice
 
 if TYPE_CHECKING:
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 	from ...ports.clock import Clock
 	from ...ports.gesture_resolver import GestureResolver
 	from ...ports.log_capture import LogCapture
+	from ...ports.message_dialog import MessageDialog
 	from ...ports.transcript import Transcript
 	from ...ports.user_prompter import UserPrompter
 	from ..teardown_reason import TeardownReason
@@ -61,6 +63,9 @@ class SessionContext:
 		self.persona: str = ""
 		self.mode: protocol.CaptureMode | None = None
 		self._outstanding_prompt: UserPrompt | None = None
+		self.conversation = Conversation()
+		# The person's message dialog while one is being shown; written off the session thread.
+		self._dialog: MessageDialog | None = None
 		# (command_id, start_pos, captured_at_level); a span's end is the next window's start.
 		self.command_windows: list[tuple[int, int, protocol.LogLevel]] = []
 
@@ -129,6 +134,21 @@ class SessionContext:
 
 	def clear_outstanding_prompt(self) -> None:
 		self._outstanding_prompt = None
+
+	def attach_dialog(self, dialog: MessageDialog) -> None:
+		"""Attach before checking ``conversation.closed``, so a teardown either sees the dialog or is seen."""
+		self._dialog = dialog
+
+	def detach_dialog(self, dialog: MessageDialog) -> None:
+		if self._dialog is dialog:
+			self._dialog = None
+
+	def end_conversation(self) -> None:
+		"""Run by teardown: no floor can be taken after it, and a dialog being shown is closed."""
+		self.conversation.close()
+		dialog = self._dialog
+		if dialog is not None:
+			dialog.close()
 
 	def suspend_speech(self) -> None:
 		"""Also pauses the silence cap, since the human hears everything while suppression is suspended."""

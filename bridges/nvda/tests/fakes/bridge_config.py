@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from nvdaMcpBridge.domain.entities.connection_mode import DEFAULT, ConnectionMode
 from nvdaMcpBridge.domain.entities.silence_cap import DEFAULT_LIFT_AFTER, DEFAULT_WARN_AFTER
-from nvdaMcpBridge.domain.ports.bridge_config import BridgeConfig
+from nvdaMcpBridge.domain.ports.bridge_config import DEFAULT_QUICK_REPLIES, BridgeConfig
 
 
 class FakeBridgeConfig(BridgeConfig):
@@ -29,6 +29,7 @@ class FakeBridgeConfig(BridgeConfig):
 		self._tls_address = tls_address
 		self._tls_port = tls_port
 		self._password_hash = password_hash
+		self._quick_replies = list(DEFAULT_QUICK_REPLIES)
 
 	def get_connection_mode(self) -> ConnectionMode:
 		return self._mode
@@ -77,3 +78,9 @@ class FakeBridgeConfig(BridgeConfig):
 
 	def set_password_hash(self, value: str) -> None:
 		self._password_hash = value
+
+	def get_quick_replies(self) -> list[str]:
+		return list(self._quick_replies)
+
+	def set_quick_replies(self, replies: list[str]) -> None:
+		self._quick_replies = [reply.strip() for reply in replies if reply.strip()]

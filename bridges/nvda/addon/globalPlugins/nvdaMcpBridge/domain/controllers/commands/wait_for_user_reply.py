@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
 
 class WaitForUserReplyHandler(CommandHandler):
+	allowed_while_floor_held = True
+
 	def execute(self, ctx: SessionContext, request: protocol.Request) -> Any:
 		params = protocol.from_dict(protocol.WaitForUserReplyParams, request.params)
 		prompt = ctx.get_outstanding_prompt()
@@ -45,6 +47,7 @@ class WaitForUserReplyHandler(CommandHandler):
 		if answered:
 			ctx.resume_speech()
 			ctx.clear_outstanding_prompt()
+			ctx.conversation.mark_answer_read(prompt.ticket)
 			ctx.transcript.note(f"askUser: prompt {prompt.ticket!r} answered")
 			return protocol.WaitForUserReplyResult(answered=True, text=prompt.text)
 
