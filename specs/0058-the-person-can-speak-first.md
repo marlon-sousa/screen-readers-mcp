@@ -90,7 +90,11 @@ button: a multi-line edit field, one reply per line, stored in `config.ini`.
 
 ### 2.3 What the bridge does around the dialog
 
-In this order, on NVDA's main thread:
+In this order, on a worker thread of the bridge's own — **amended while coding**:
+the first draft said NVDA's main thread, but step 7's focus note has to wait, up
+to a second, for NVDA to process the focus event that closing the dialog causes,
+and that wait would deadlock the main thread it is waiting for. The dialog itself
+is still shown on the main thread, which the worker posts to and then waits on:
 
 1. **Takes the floor**: the conversation state becomes **typing** (Part 3), so
    every command but the exempt ones is refused from this instant. A
@@ -267,7 +271,7 @@ server paths to `server/`.
 | `domain/controllers/commands/session_context.py` | Holds the `Conversation`. |
 | `domain/controllers/commands/ping.py` | Reports `conversation`. |
 | `domain/controllers/commands/wait_for_user_reply.py` | Returns the real text, and marks the matching queued message read. |
-| `domain/controllers/commands/run_sequence.py` | Checks the floor before each step. |
+| `domain/controllers/session.py`, for `runSequence` | **Amended while coding**: there is no bridge `run_sequence.py`; `runSequence` is the server's, which sends each step as its own command, so the dispatcher's floor check already refuses the step after the person takes the floor. |
 | `domain/controllers/commands/registry.py` | Registers `listenToUser`. |
 | `domain/ports/speech_source.py` and its adapters and fake | `pause_recording()` and `resume_recording()`, idempotent. |
 | `domain/ports/bridge_config.py`, `adapters/ini_bridge_config.py` | `get/set_quick_replies`, defaulting to the list of 2.2. |
