@@ -117,7 +117,7 @@ step 5 on, everything is exactly what the local endpoint does today.
 ```mermaid
 ---
 accTitle: How a server connects to a bridge over TLS
-accDescr: The server opens TCP to the bridge and completes a TLS 1.3 handshake. It compares the hash of the bridge's public key with the pinned hash and hangs up if they differ. It sends one line carrying the password. The bridge checks the password against its stored hash and the lockout, and replies either refused with a reason, then closes, or authenticated. Only then does the ordinary hello begin.
+accDescr: The server opens TCP to the bridge and completes a TLS 1.3 handshake. It compares the hash of the bridge's public key with the pinned hash and hangs up if they differ. It sends one line carrying the password. The bridge checks whether the address is blocked, then the password against its stored hash, and replies either refused with a reason, then closes, or authenticated. Only then does the ordinary hello begin.
 ---
 sequenceDiagram
 	participant S as Server
@@ -125,7 +125,7 @@ sequenceDiagram
 	S->>B: TCP connect, then TLS 1.3 handshake
 	Note over S: Compare the bridge's public key hash with the pin. Hang up if different.
 	S->>B: authenticate, with the password
-	Note over B: Check the lockout, then the password against the stored hash
+	Note over B: Check the block list, then the password against the stored hash
 	alt refused
 		B->>S: refused, with a reason
 		B--xS: close
@@ -153,21 +153,21 @@ sequenceDiagram
 | `reason` | When | What `message` says |
 |---|---|---|
 | `wrong-password` | The password does not match. | Only that. Never how many attempts remain. |
-| `locked-out` | This address failed too often (2.3). | When the address may try again. |
+| `locked-out` | This address is blocked (2.3). | That it is blocked after repeated wrong passwords, and that a person at the machine must unblock it. |
 
 #### A bridge in use refuses at the door — **amended in conversation, 2026-12-03**
 
 **While a session is active, the bridge takes no other connection.** It
 accepts each new one only to close it at once: on TLS **before the
 handshake**, on the local endpoint before reading anything. No password is
-read, so nothing counts towards a lockout, and the caller learns only that the
+read, so nothing counts towards a block, and the caller learns only that the
 port answered and hung up. The person at the machine is told (2.4).
 
 The first draft answered such a caller with a third refusal, `busy`, sent after
 the password was accepted and naming who held the bridge. The live run showed
 the cost: a second caller had to complete TLS and prove the password against a
 machine that was not going to serve it, and a wrong one counted towards a
-lockout of an address that was not attacking anything. The maintainer's ruling:
+block of an address that was not attacking anything. The maintainer's ruling:
 a bridge in use should not even accept another connection. `busy` is gone from
 the contract, so `RefusalReason` has two values.
 
@@ -188,21 +188,27 @@ handshake on the server's side, with its own message (4.6).
   and the silence cap all apply exactly as over the pipe, and they are what
   rule 11 relies on.
 
-### 2.3 Lockout
+### 2.3 Blocking — **amended in conversation, 2026-12-03**
 
-Kept per remote address, in the bridge's memory, and forgotten when NVDA
-restarts:
+1. **Five consecutive wrong passwords from one address block it.** A correct
+   password resets that address's count to zero, so only five in a row block.
+2. **A block lasts until a person removes it.** It never ends by itself, and
+   it survives NVDA restarting: the blocked addresses are saved in a file of
+   their own beside `config.ini` (3.2), with when each was blocked and when it
+   last tried. The counts of wrong passwords short of five are kept in memory
+   only, and a restart forgets them.
+3. **A blocked address is refused `locked-out`** before its password is
+   checked, every time, and each such attempt updates its last-attempt time.
+4. **A block is always announced** to the person at the machine (2.4).
+5. **A person unblocks an address** in the *Unblock addresses* dialog (3.4),
+   which is the only way a block ends.
 
-1. **Five consecutive failures from one address lock it out for 60 seconds.**
-2. **Each further lockout of the same address doubles**, up to one hour.
-3. **A success clears that address's record.**
-4. **A lockout is always announced** to the person at the machine (2.4).
-5. **A person can clear every lockout at once** with the dialog's *Clear
-   blocked addresses* button (3.4), which forgets every address's failures and
-   its doubling as well, as if NVDA had restarted. That is the remedy when the
-   address that locked itself out is the person's own server with a mistyped
-   password — **amended in conversation, 2026-12-03**: the first draft offered
-   only waiting, up to an hour, or restarting NVDA.
+The first draft locked an address out for 60 seconds, doubling up to an hour,
+in memory only, so a restart of NVDA forgot every lockout. The live run asked
+how a person would undo one, and the maintainer's ruling replaced the timer
+with a block that a person sees and lifts: an address that tried five wrong
+passwords in a row has earned a human's attention, not a countdown, and a
+countdown that a restart erases protects nothing.
 
 ### 2.4 Announcements — **amended in conversation, 2026-12-03**
 
@@ -218,15 +224,15 @@ a scan quiet.
 | A session from another machine starts | "Remote connection from 192.168.1.20" |
 | That session ends | "Remote connection ended" |
 | A wrong password | "Wrong password from 192.168.1.20" |
-| An address is locked out (2.3) | "Blocked connections from 192.168.1.20 for 60 seconds after repeated wrong passwords" |
+| An address is blocked (2.3) | "Blocked connections from 192.168.1.20 after 5 wrong passwords" |
 | A connection from a locked-out address | "Refused a connection from 192.168.1.20: blocked" |
 | A connection while a session is active (2.1) | "Refused a connection from 192.168.1.20: the bridge is in use" |
 | A connection that fails before its password is checked: the handshake fails, or no `authenticate` line arrives within 10 seconds, or the line is not one | "Failed connection from 192.168.1.20" |
 
 1. **Failed attempts are throttled per address**: after announcing one, the
-   bridge stays quiet about that address's failures for 10 seconds. A lockout
+   bridge stays quiet about that address's failures for 10 seconds. A block
    is announced regardless of the throttle, because it is the event the person
-   most needs to hear and happens at most once per lockout.
+   most needs to hear and happens once per address until it is unblocked.
 2. **Every failed attempt is logged** in NVDA's log at info level, announced or
    not, with its address and kind, so the log holds the full record the throttle
    keeps out of speech.
@@ -340,12 +346,26 @@ selected, these controls appear below it, in this tab order:
    character.
 6. **Copy fingerprint** — copies the pin to the clipboard. Always enabled: the
    identity exists as soon as TLS is selected (3.3).
-7. **Clear blocked addresses** — forgets every lockout record (2.3), whether
-   the bridge is running or stopped, and says what it did through NVDA's speech,
-   leaving focus on the button: "Cleared blocked addresses: 192.168.1.20" naming
-   each address that was locked out at that moment, or "No address is blocked"
-   when none was. Always enabled, like every button here: an empty list is
+7. **Unblock addresses…** — opens the dialog below, whether the bridge is
+   running or stopped. Always enabled, like every button here: an empty list is
    something to be told, not a reason to be unreachable.
+
+#### The Unblock addresses dialog — **agreed in conversation, 2026-12-03**
+
+1. **A list of the blocked addresses**, one row each, with three columns:
+   *Address*, *Blocked* (when it was blocked) and *Last attempt* (the latest
+   attempt from it, the refused ones included), both times in the machine's
+   local time. Newest block first. The first row is selected when the dialog
+   opens, so the arrow keys read the rows at once; with no address blocked the
+   list holds no rows and NVDA reads it as empty.
+2. **Unblock** — removes the selected address: the block is lifted at once,
+   the file is rewritten, the row leaves the list, and the selection moves to
+   the next row (or the previous one, if it was the last). Always enabled: with
+   no row, it says "No address is blocked".
+3. **Close** — closes the dialog; Escape does the same.
+
+The list is read when the dialog opens. An address blocked while it is open
+appears the next time it is opened.
 
 **The bridge knows nothing about pairing** — amended in conversation on
 2026-12-03, after the live run. The first draft had the dialog assemble a
@@ -413,17 +433,24 @@ accepted until the session ends. From 11.38a:
 
 **Failed attempts are reported, not announced, by the adapters.** The
 authenticating listener and `BridgeServer` call one callback with the address
-and the kind of failure (wrong password, locked out, in use, failed before the
-password), and a second one when a lockout starts, with its length. `plugin.py`
+and the kind of failure (wrong password, blocked, in use, failed before the
+password), and a second one when an address becomes blocked. `plugin.py`
 logs every report, asks a pure throttle entity whether this address may be
-announced now (2.4), and speaks the translated sentence. The lockout is
-announced regardless of the throttle, in minutes ("for 1 minute", "for 2
-minutes", up to "for 60 minutes").
+announced now (2.4), and speaks the translated sentence. A block is announced
+regardless of the throttle.
 
-**The lockout is now touched from two threads**: the accept thread records
-failures and the dialog's Clear blocked addresses runs on NVDA's main thread.
-`AuthLockout` therefore guards its records with a lock, which makes it the one
-entity in the bridge that holds one; it stays pure otherwise.
+**Blocks are kept by a controller over a pure entity and a store.** The
+`AuthLockout` entity keeps the counts and the blocked records and decides;
+an `AddressBlocks` controller owns it together with a `BlockedAddressStore`
+port, loads the saved blocks when it is built, and saves them after every
+change — a new block, a refused attempt's new last-attempt time, an unblock.
+The accept thread records attempts and the Unblock dialog runs on NVDA's main
+thread, so `AddressBlocks` serialises every call with a lock. It is built once
+by `plugin.py`, so it outlives any one listener, as the lockout did.
+
+A store that cannot be read is logged and treated as empty, so a damaged file
+never stops the bridge from starting; a store that cannot be written is
+logged, and the block still holds in memory until NVDA restarts.
 
 ---
 
@@ -575,7 +602,7 @@ message that names the cause and the human's remedy:
 |---|---|
 | The pin does not match | The bridge's key changed or this is not the bridge that was paired; pair again only if the change is expected. |
 | `wrong-password` | The stored password is wrong; run `pair` again. |
-| `locked-out` | The bridge is refusing this machine until the time it gave. |
+| `locked-out` | The bridge has blocked this machine after repeated wrong passwords, and a person at it must unblock the address in the bridge's Unblock addresses dialog; fix the stored password with `pair` first. |
 | The bridge closed the connection at once: before the TLS handshake finished, or on the local endpoint before answering `hello` (2.1) | The bridge is most likely in use by another session, which it serves alone; try again when that session ends. |
 | No credential | Which credential is missing, the environment variable that would supply it, and `pair`. |
 | Credentials file readable by others | The file and the command that restricts it. |
@@ -622,7 +649,12 @@ Paths under the bridge are relative to
 | File | Role | Collaborators |
 |---|---|---|
 | `domain/entities/key_pin.py` | entity: the `sha256=` pin, from SPKI DER bytes, formatting and comparing. Pure (hashlib, base64). | Built by the identity adapter; read by the dialog. |
-| `domain/entities/auth_lockout.py` | entity: per-address failure counts and lockout deadlines (2.3), and `clear() -> list[str]`, which forgets every record and returns the addresses that were locked out at that moment. Guarded by a lock (3.5). | Holds a `Clock` reading; used by the authenticating listener, and cleared by the dialog. |
+| `domain/entities/auth_lockout.py` | entity: per-address counts of consecutive wrong passwords and the blocked records (2.3). Built from the saved blocks; `is_blocked`, `record_failure` (returning the new block on the fifth), `record_blocked_attempt`, `record_success`, `unblock`, `blocked()`. Takes times as arguments, so it reads no clock. Pure. | Owned by `AddressBlocks`. |
+| `domain/entities/blocked_address.py` | entity: `BlockedAddress`, a frozen dataclass of the address, when it was blocked and its last attempt, as wall-clock epoch seconds. | Held by `AuthLockout`; loaded and saved by the store; listed by the dialog. |
+| `domain/ports/blocked_address_store.py` | port: `load() -> list[BlockedAddress]`, `save(list[BlockedAddress])`. | Implemented by the adapter below and a fake. |
+| `domain/controllers/address_blocks.py` | controller: owns `AuthLockout` and the store, loads at build, saves after every change, serialises calls with a lock (3.5). | Holds `Clock` (wall time), `BlockedAddressStore`, `Log`; built by `plugin.py`; used by the authenticating listener and the Unblock dialog. |
+| `adapters/json_blocked_address_store.py` | adapter: the store as a JSON file, `blocked-addresses.json` beside `config.ini`, over the existing `ConfigFile` seam and its `TextConfigFile` leaf; a missing file is an empty list. | Built by `plugin.py`. |
+| `views/unblock_dialog.py` | view: the Unblock addresses dialog of 3.4. | Built by `BridgeDialog`; calls `AddressBlocks`. |
 | `domain/entities/failed_attempt.py` | entity: `FailedAttempt`, an `enum.Enum` of the kinds of 2.4 — wrong password, locked out, in use, failed before the password. | Reported by the authenticating listener and `BridgeServer`; read by `plugin.py`. |
 | `domain/entities/attempt_throttle.py` | entity: `admit(address) -> bool`, true when nothing about that address was announced in the last 10 seconds, and then remembering that it now was (2.4). Pure. | Holds a `Clock`; built and asked by `plugin.py`. |
 | `adapters/ports/arrivals.py` | seam: `Arrivals` (`open()`, `endpoint`, `accept() -> Arrival`, `close()`), and in the same file `Arrival`, a connection accepted and not yet touched: `peer`, `handshake() -> Transport` (raising `TimeoutError` on a failed or overrun handshake, as `accept()` did) and `close()` (3.5). | Implemented by `TlsListener` and a fake; used by `AuthenticatingListener`. |
@@ -633,7 +665,7 @@ Paths under the bridge are relative to
 | `adapters/argon2_password_hasher.py` | leaf: `cryptography`'s Argon2id, found under either name of 3.2, PHC-encoded, with the parameters of 3.2; `available()` is whether either name resolved. | Built by `plugin.py`. |
 | `adapters/ports/tls_identity.py` | seam: `load_or_create() -> TlsIdentityFiles` (key path, cert path, SPKI DER). | Implemented by the leaf below and a fake. |
 | `adapters/file_tls_identity.py` | leaf: generates the P-256 key and certificate with `cryptography`, writes and reads the two PEM files. | Built by `plugin.py`. |
-| `adapters/authenticating_listener.py` | adapter: implements `Listener` over the `Arrivals` seam. Closes an arrival untouched while the bridge is in use; otherwise completes the handshake, reads the `authenticate` line within the deadline, consults `AuthLockout` and `PasswordHasher`, writes the answer, and returns the transport or closes it, reporting every failure (2.4). Every decision of Part 2 lives here. | Built by `build_listener`; holds `Clock`, `BridgeConfig` (for the hash, read per connection), `PasswordHasher`, `AuthLockout`, a query for whether a session is active, and the two callbacks of 3.5. |
+| `adapters/authenticating_listener.py` | adapter: implements `Listener` over the `Arrivals` seam. Closes an arrival untouched while the bridge is in use; otherwise completes the handshake, reads the `authenticate` line within the deadline, consults `AddressBlocks` and `PasswordHasher`, writes the answer, and returns the transport or closes it, reporting every failure (2.4). Every decision of Part 2 lives here. | Built by `build_listener`; holds `Clock`, `BridgeConfig` (for the hash, read per connection), `PasswordHasher`, `AddressBlocks`, a query for whether a session is active, and the two callbacks of 3.5. |
 | `views/password_dialog.py` | view: the New / Confirm password dialog. | Built by `BridgeDialog`; calls `PasswordHasher` and `BridgeConfig`. |
 
 **Amended**
@@ -648,8 +680,8 @@ Paths under the bridge are relative to
 | `adapters/ports/transport.py` | Gains `peer: str`, "this machine" for the local endpoint or the remote address. Every `Transport` and fake implements it. |
 | `adapters/build_listener.py` | Builds `AuthenticatingListener` over `TlsListener` for `TLS`; refuses, naming what is missing, unless `TlsSettings` says the address, port and hash are all valid and the hasher is available. |
 | `adapters/bridge_server.py` | Accept loop and session thread separated (3.5); a connection arriving while a session is active is closed and reported as in use; `ServerStatus.peer`. |
-| `plugin.py` | Builds the hasher and identity leaves and the `AttemptThrottle`; subscribes to server status, and receives the failed-attempt and lockout reports, for the announcements of 2.4; hands the dialog a way to clear the lockout. |
-| `views/bridge_dialog.py` | The controls of 3.4, stored through `TlsSettings` once valid; Start refuses through it, naming every problem and focusing the first; Copy fingerprint copies the pin; Clear blocked addresses clears the lockout and says what it cleared. |
+| `plugin.py` | Builds the hasher and identity leaves and the `AttemptThrottle`; subscribes to server status, and receives the failed-attempt and block reports, for the announcements of 2.4; builds `AddressBlocks` over the JSON store and hands it to the listener and the dialog. |
+| `views/bridge_dialog.py` | The controls of 3.4, stored through `TlsSettings` once valid; Start refuses through it, naming every problem and focusing the first; Copy fingerprint copies the pin; Unblock addresses… opens the Unblock dialog. |
 | `buildVars.py` | Nothing to bundle: `cryptography` ships with NVDA. |
 | `pyproject.toml` (bridge) | `cryptography==46.0.5` as a dev dependency, matching NVDA 2026.1, so the leaves run in tests. NVDA 2026.3.2 ships 50.0.2; both expose `Argon2id` under the binding name of 3.2. |
 | `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS: what to give whoever runs the server. |
@@ -694,6 +726,9 @@ directly and never goes through the dialog's validation.
 | `domain/entities/endpoint.go` | `TransportTLS` added, `TransportTCP` deleted; `Endpoint` gains an optional `Pin` and `Credential`. |
 | `adapters/bridge/endpoint.go` | `DialerFor` builds the TLS dialer; `requireLoopback` and the TCP branch deleted. |
 | `adapters/bridge/handshake.go` | Recognises a door closed early (2.1) — a TLS handshake ended by the bridge closing, or a local connection closed before any answer to `hello` — reports it with the in-use message of 4.6, and tries no further endpoint. |
+| `adapters/bridge/closed_at_once.go`, `closed_at_once_windows.go`, `closed_at_once_posix.go` | Added: `ClosedAtOnceError` and the classification of a handshake the peer ended — end of file, or a reset or abort whose errno differs by platform, hence the build-tagged pair. A pin mismatch is returned unchanged before anything is classified. Caught in the TLS leaf as well as in `handshake.go`, because `pair` dials the leaf directly. |
+| `adapters/bridge/tls_transport.go` | The TCP dial and the TLS handshake become two steps under one deadline, so a connection that never opened still moves to the next endpoint while one the bridge closed during the handshake is reported as closed at once. |
+| `adapters/bridge/authenticator.go` | The `locked-out` message of 4.6. |
 | `adapters/bridge/pairing_probe.go`, `domain/ports/pairing_probe.go` | The busy answer is gone: a bridge in use fails the probe with the in-use error, and `pair` writes nothing (4.5). |
 | `config/loader.go` | Object-form endpoints; the user file layer; the `tls:` validation of 4.1. |
 | `config/defaults.json` | `tcp:` endpoints removed. |
@@ -747,7 +782,7 @@ lane 3 has a PR open. The lane 3 entry deletes `TCPListener`, its tests and the
 - **Exposing a bridge to the internet.** Reaching a machine on a home network
   from a cloud machine needs a route there. A private network such as Tailscale
   or WireGuard is the recommendation. Forwarding a router port works and is
-  defensible with TLS, the password and the lockout, if it is limited by source
+  defensible with TLS, the password and blocking, if it is limited by source
   address at the router or firewall and the bridge is stopped when not in use;
   the setup documentation says so. Nothing in 11.38 restricts by source address
   itself.
@@ -759,8 +794,9 @@ lane 3 has a PR open. The lane 3 entry deletes `TCPListener`, its tests and the
   Remote's clipboard. If that copy is tampered with, the attacker's key is
   pinned. That is the same trust every SSH `known_hosts` entry rests on.
 - **A password is only as strong as the human chose.** Argon2id slows guessing
-  against a stolen `config.ini`, and the lockout slows guessing over the
-  network; neither rescues `password`.
+  against a stolen `config.ini`, and blocking stops guessing from any one
+  address after five tries; neither rescues `password`, and an attacker with
+  many addresses gets five guesses from each.
 - **On the server's side the password is protected only by file permissions**
   or by the environment it was put in. Any program running as the same user can
   read it, and a stolen disk or backup carries it. That is the bar SSH keys meet,
@@ -836,11 +872,15 @@ still crosses the network stack, and the PR body says which was used.
       "Refused a connection from …: the bridge is in use".
 - [ ] A wrong password makes NVDA say "Wrong password from …", and a second
       within 10 seconds is logged but not spoken.
-- [ ] Five wrong passwords lock the address out, NVDA announces it with its
-      length, and an attempt during the lockout is refused `locked-out`.
-- [ ] Clear blocked addresses, pressed during that lockout, names the address,
-      and the next attempt with the right password connects; pressed again, it
-      says "No address is blocked".
+- [ ] Five wrong passwords block the address, NVDA announces it with the
+      wrong-password count, and an attempt with the right password is then
+      refused `locked-out`, with the server's message naming the Unblock dialog.
+- [ ] Four wrong passwords, then the right one, then four more do not block:
+      the right password reset the count.
+- [ ] Restarting NVDA keeps the block: the Unblock dialog lists the address
+      with when it was blocked and its last attempt, in local time.
+- [ ] Unblock removes the row, the next attempt with the right password
+      connects, and Unblock with an empty list says "No address is blocked".
 - [ ] Pulling the network cable during a silent session restores speech within
       the watchdog's bound.
 - [ ] Deleting `nvdaMcpBridge\tls\` and restarting the bridge makes the server
