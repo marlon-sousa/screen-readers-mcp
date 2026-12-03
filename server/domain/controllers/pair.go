@@ -60,11 +60,7 @@ func (p *Pair) Run(request PairRequest) error {
 	if err != nil {
 		return err
 	}
-	if answer.Busy {
-		p.terminal.Say("The password was accepted. The bridge is busy with another session: " + answer.BusyMessage)
-	} else {
-		p.terminal.Say(fmt.Sprintf("The password was accepted by the %s bridge.", answer.Reader))
-	}
+	p.terminal.Say(fmt.Sprintf("The password was accepted by the %s bridge.", answer.Reader))
 
 	name, err := p.readerName(answer.Reader)
 	if err != nil {

@@ -21,6 +21,7 @@ type FakePairingProbe struct {
 	key       entities.KeyPin
 	password  string
 	answer    ports.PairingAnswer
+	failure   error
 	keyChecks int
 	passwords []string
 }
@@ -30,6 +31,13 @@ var _ ports.PairingProbe = (*FakePairingProbe)(nil)
 // NewFakePairingProbe's bridge presents key, accepts password, and answers as given.
 func NewFakePairingProbe(key entities.KeyPin, password string, answer ports.PairingAnswer) *FakePairingProbe {
 	return &FakePairingProbe{key: key, password: password, answer: answer}
+}
+
+// FailWith makes every later connection fail with err before the key is seen, as a bridge in use does.
+func (f *FakePairingProbe) FailWith(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failure = err
 }
 
 func (f *FakePairingProbe) KeyChecks() int {
@@ -65,6 +73,9 @@ func (f *FakePairingProbe) Authenticate(endpoint entities.Endpoint, password str
 }
 
 func (f *FakePairingProbe) verify(endpoint entities.Endpoint) error {
+	if f.failure != nil {
+		return f.failure
+	}
 	if endpoint.Pin != f.key {
 		return &entities.PinMismatchError{Expected: endpoint.Pin, Presented: f.key}
 	}

@@ -9,14 +9,8 @@ package ports
 
 import "github.com/marlon-sousa/screen-readers-mcp/server/domain/entities"
 
-// PairingAnswer's Reader is empty when the bridge was busy, since a busy bridge starts no session that names it.
 type PairingAnswer struct {
 	Reader string
-
-	Busy bool
-
-	// BusyMessage is the bridge's own account of who holds it, and since when.
-	BusyMessage string
 }
 
 type PairingProbe interface {

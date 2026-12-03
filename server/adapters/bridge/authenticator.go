@@ -28,7 +28,6 @@ const (
 
 	ReasonWrongPassword = "wrong-password"
 	ReasonLockedOut     = "locked-out"
-	ReasonBusy          = "busy"
 
 	// authenticateAnswerTimeout outlasts the bridge's own 10-second bound and one password check.
 	authenticateAnswerTimeout = 15 * time.Second
@@ -36,7 +35,7 @@ const (
 	maxPreambleLine = 64 * 1024
 )
 
-// RefusedError is a bridge's `refused` line, read in the preamble or in place of any response.
+// RefusedError is a bridge's `refused` line, read in the preamble.
 type RefusedError struct {
 	Reason  string
 	Message string
@@ -48,8 +47,6 @@ func (e *RefusedError) Error() string {
 		return "the bridge refused the password"
 	case ReasonLockedOut:
 		return "the bridge is refusing this machine after repeated wrong passwords: " + e.Message
-	case ReasonBusy:
-		return "the bridge is busy with another session: " + e.Message
 	default:
 		return fmt.Sprintf("the bridge refused the connection (%s): %s", e.Reason, e.Message)
 	}

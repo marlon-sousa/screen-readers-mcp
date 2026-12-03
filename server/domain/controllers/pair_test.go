@@ -175,30 +175,29 @@ func TestTheBridgesReaderNameIsOfferedAsTheDefault(t *testing.T) {
 	}
 }
 
-func TestABusyBridgeCountsAsAcceptedButOffersNoName(t *testing.T) {
-	p := newPairing(t, ports.PairingAnswer{Busy: true, BusyMessage: "held by 192.168.1.9 since 10:02"})
-	p.terminal.WillTypeSecret(bridgePassword)
-	p.terminal.WillAnswer("lab")
+func TestABridgeThatClosesTheDoorFailsPairAndWritesNothing(t *testing.T) {
+	inUse := errors.New("the bridge closed the connection at once: it is most likely in use by another session")
+	for name, fromStdin := range map[string]bool{"asking": false, "from stdin": true} {
+		t.Run(name, func(t *testing.T) {
+			p := newPairing(t, nvdaAnswer())
+			p.probe.FailWith(inUse)
+			p.terminal.WillTypeSecret(bridgePassword)
+			p.terminal.WillPipe(bridgePassword)
+			p.terminal.WillAnswer("lab")
 
-	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+			err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin,
+				PasswordFromStdin: fromStdin})
 
-	p.written(t, "lab")
-	if said := strings.Join(p.terminal.Said(), "\n"); !strings.Contains(said, "held by 192.168.1.9 since 10:02") {
-		t.Errorf("the person was not told who holds the bridge:\n%s", said)
-	}
-}
-
-func TestABusyBridgeWithNoNameGivenWritesNothing(t *testing.T) {
-	p := newPairing(t, ports.PairingAnswer{Busy: true})
-	p.terminal.WillTypeSecret(bridgePassword)
-
-	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err == nil {
-		t.Fatal("a reader was paired with no name")
-	}
-	if p.readers.Writes() != 0 {
-		t.Error("something was written without a name")
+			if !errors.Is(err, inUse) {
+				t.Errorf("err = %v, want the bridge's in-use failure", err)
+			}
+			if p.readers.Writes() != 0 {
+				t.Error("a reader was written for a bridge that closed the door")
+			}
+			if _, stored := p.credentials.Secret("lab"); stored {
+				t.Error("a password was stored for a bridge that closed the door")
+			}
+		})
 	}
 }
 

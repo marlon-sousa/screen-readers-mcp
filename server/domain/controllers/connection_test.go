@@ -286,7 +286,7 @@ func TestARefusedPingLeavesTheSessionStanding(t *testing.T) {
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	built.Lifecycle.FailPingWith(errors.New("bridge refused ping: busy"))
+	built.Lifecycle.FailPingWith(errors.New("bridge refused ping: not now"))
 
 	if _, err := h.controller.Verify(); err == nil {
 		t.Fatal("the refusal was not reported")

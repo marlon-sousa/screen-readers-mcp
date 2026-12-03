@@ -8,6 +8,7 @@
 package bridge
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"net"
@@ -24,22 +25,26 @@ var _ adapterports.PinnedDialer = DialPinned
 
 // DialPinned's InsecureSkipVerify turns off only the certificate-authority check; the pin replaces it.
 func DialPinned(address string, pin entities.KeyPin) (adapterports.Transport, error) {
-	dialer := &tls.Dialer{
-		NetDialer: &net.Dialer{Timeout: tlsConnectTimeout},
-		Config: &tls.Config{
-			MinVersion:         tls.VersionTLS13,
-			InsecureSkipVerify: true,
-			VerifyConnection: func(state tls.ConnectionState) error {
-				if len(state.PeerCertificates) == 0 {
-					return errors.New("the bridge presented no certificate")
-				}
-				return pin.Verify(state.PeerCertificates[0].RawSubjectPublicKeyInfo)
-			},
-		},
-	}
-	conn, err := dialer.Dial("tcp", address)
+	ctx, cancel := context.WithTimeout(context.Background(), tlsConnectTimeout)
+	defer cancel()
+
+	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, err
+	}
+	conn := tls.Client(raw, &tls.Config{
+		MinVersion:         tls.VersionTLS13,
+		InsecureSkipVerify: true,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 {
+				return errors.New("the bridge presented no certificate")
+			}
+			return pin.Verify(state.PeerCertificates[0].RawSubjectPublicKeyInfo)
+		},
+	})
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = raw.Close()
+		return nil, closedAtOnce(err)
 	}
 	return &netTransport{conn: conn}, nil
 }

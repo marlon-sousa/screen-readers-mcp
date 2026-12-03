@@ -173,15 +173,45 @@ func TestAWrongPasswordIsRefusedNamingTheRemedy(t *testing.T) {
 	}
 }
 
-func TestABusyBridgeSaysWhoHoldsIt(t *testing.T) {
-	busy := &wire.Refused{Type: "refused", Reason: "busy", Message: "Held by 192.168.1.9 since 10:02."}
+func TestABridgeInUseIsReportedAndNoFurtherEndpointIsTried(t *testing.T) {
+	inUse := testsupport.ListenTLS(t, testsupport.NewFakeBridge(testsupport.BridgeOptions{}),
+		testsupport.TLSOptions{InUse: true})
+	free := testsupport.ListenTLS(t, testsupport.NewFakeBridge(testsupport.BridgeOptions{}), testsupport.TLSOptions{})
+	second := free.Endpoint
+	second.Pin = inUse.Endpoint.Pin
+
+	_, err := newHandshakeWith(holding("nvda", inUse.Password)).Dial(
+		tlsReader(inUse.Endpoint, second), ports.SessionOptions{Mode: entities.CaptureSilent})
+
+	var closed *bridge.ClosedAtOnceError
+	if !errors.As(err, &closed) {
+		t.Fatalf("err = %v, want the bridge reported as closing at once", err)
+	}
+	for _, named := range []string{`"nvda"`, inUse.Endpoint.String(), "in use by another session"} {
+		if !strings.Contains(err.Error(), named) {
+			t.Errorf("error %q does not name %s", err, named)
+		}
+	}
+	if inUse.Connections() == 0 || len(inUse.Attempts()) != 0 {
+		t.Errorf("connections %d, passwords %d; want the door reached and no password sent",
+			inUse.Connections(), len(inUse.Attempts()))
+	}
+	if free.Connections() != 0 {
+		t.Error("the next endpoint was dialed after a bridge closed the door")
+	}
+}
+
+func TestPairingABridgeInUseFailsAsInUse(t *testing.T) {
 	listener := testsupport.ListenTLS(t, testsupport.NewFakeBridge(testsupport.BridgeOptions{}),
-		testsupport.TLSOptions{Refusal: busy})
+		testsupport.TLSOptions{InUse: true})
+	probe := bridge.NewPairingProbe(bridge.DialPinned, fakes.NewFakeClock(), fakes.NewFakeLog())
 
-	_, err := dialTLS(t, listener, holding("nvda", listener.Password))
-
-	if err == nil || !strings.Contains(err.Error(), busy.Message) {
-		t.Errorf("err = %v, want the bridge's account of who holds it", err)
+	var closed *bridge.ClosedAtOnceError
+	if err := probe.CheckKey(listener.Endpoint); !errors.As(err, &closed) {
+		t.Errorf("CheckKey: err = %v, want the bridge reported as closing at once", err)
+	}
+	if _, err := probe.Authenticate(listener.Endpoint, listener.Password); !errors.As(err, &closed) {
+		t.Errorf("Authenticate: err = %v, want the bridge reported as closing at once", err)
 	}
 }
 

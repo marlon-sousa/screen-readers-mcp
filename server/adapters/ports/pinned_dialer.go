@@ -8,5 +8,6 @@ package ports
 
 import "github.com/marlon-sousa/screen-readers-mcp/server/domain/entities"
 
-// PinnedDialer has sent nothing when it returns, and its error wraps *entities.PinMismatchError when the key differs.
+// PinnedDialer has sent nothing when it returns. Its error wraps *entities.PinMismatchError when the key differs, and
+// is a *bridge.ClosedAtOnceError when the bridge closed the connection before the handshake finished.
 type PinnedDialer func(address string, pin entities.KeyPin) (Transport, error)

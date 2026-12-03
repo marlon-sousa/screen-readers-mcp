@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -280,13 +281,14 @@ func TestABridgeThatSendsNoCapLeavesItNil(t *testing.T) {
 	}
 }
 
-// busyThenOther dials a bridge that answers `hello` with `refused`, as a busy bridge does on the local endpoint.
-func busyThenOther(other *testsupport.FakeBridge) bridge.DialerFactory {
+// closedThenOther serves the local endpoint with a transport that hangs up before answering `hello`, and every other
+// endpoint with other.
+func closedThenOther(hangUp func(*fakes.FakeTransport), other *testsupport.FakeBridge) bridge.DialerFactory {
 	return func(endpoint entities.Endpoint) (adapterports.Dialer, error) {
 		if endpoint.Kind == entities.TransportLocal {
 			return func() (adapterports.Transport, error) {
 				transport := fakes.NewFakeTransport(fakes.NewFakeClock())
-				transport.QueueLine(`{"type": "refused", "reason": "busy", "message": "Held by this machine since 09:12."}`)
+				hangUp(transport)
 				return transport, nil
 			}, nil
 		}
@@ -294,21 +296,69 @@ func busyThenOther(other *testsupport.FakeBridge) bridge.DialerFactory {
 	}
 }
 
-func TestABusyAnswerToHelloIsReportedAndStopsTrying(t *testing.T) {
-	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
-	handshake := bridge.NewHandshake(busyThenOther(other), fakes.NewFakeClock(), fakes.NewFakeLog())
+func TestALocalBridgeThatClosesBeforeAnsweringHelloIsInUseAndStopsTrying(t *testing.T) {
+	for name, hangUp := range map[string]func(*fakes.FakeTransport){
+		"before reading hello": func(transport *fakes.FakeTransport) { _ = transport.Close() },
+		"after reading hello":  func(transport *fakes.FakeTransport) { transport.QueueEOF() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+			handshake := bridge.NewHandshake(closedThenOther(hangUp, other), fakes.NewFakeClock(), fakes.NewFakeLog())
 
-	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765"), silent())
+			_, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765"),
+				silent())
 
-	var refused *bridge.RefusedError
-	if !errors.As(err, &refused) || refused.Reason != bridge.ReasonBusy {
-		t.Fatalf("err = %v, want the busy refusal", err)
+			var closed *bridge.ClosedAtOnceError
+			if !errors.As(err, &closed) {
+				t.Fatalf("err = %v, want the bridge reported as closing at once", err)
+			}
+			for _, named := range []string{`"nvda"`, "local:nvdaMcpBridge", "in use by another session"} {
+				if !strings.Contains(err.Error(), named) {
+					t.Errorf("error %q does not name %s", err, named)
+				}
+			}
+			if len(other.Received()) != 0 {
+				t.Error("another endpoint was dialed after a bridge closed the door")
+			}
+		})
 	}
-	if !strings.Contains(err.Error(), "Held by this machine since 09:12.") {
-		t.Errorf("error %q does not say who holds the bridge", err)
+}
+
+func TestATLSDoorClosedAtOnceStopsTrying(t *testing.T) {
+	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+	factory := func(endpoint entities.Endpoint) (adapterports.Dialer, error) {
+		if endpoint.Kind == entities.TransportTLS {
+			return func() (adapterports.Transport, error) {
+				return nil, &bridge.ClosedAtOnceError{Cause: io.EOF}
+			}, nil
+		}
+		return func() (adapterports.Transport, error) { return other.Connect(), nil }, nil
+	}
+	handshake := bridge.NewHandshake(factory, fakes.NewFakeClock(), fakes.NewFakeLog())
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "tls:127.0.0.1:8765", "local:nvdaMcpBridge"), silent())
+
+	var closed *bridge.ClosedAtOnceError
+	if !errors.As(err, &closed) {
+		t.Fatalf("err = %v, want the bridge reported as closing at once", err)
 	}
 	if len(other.Received()) != 0 {
-		t.Error("another endpoint was dialed after a bridge said it was busy")
+		t.Error("another endpoint was dialed after a bridge closed the door")
+	}
+}
+
+func TestABridgeThatNeverAnswersHelloIsNotReportedAsInUse(t *testing.T) {
+	clock := fakes.NewFakeClock()
+	factory := func(entities.Endpoint) (adapterports.Dialer, error) {
+		return func() (adapterports.Transport, error) { return fakes.NewFakeTransport(clock), nil }, nil
+	}
+	handshake := bridge.NewHandshake(factory, clock, fakes.NewFakeLog())
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge"), silent())
+
+	var closed *bridge.ClosedAtOnceError
+	if err == nil || errors.As(err, &closed) {
+		t.Errorf("err = %v, want a timeout rather than a door closed at once", err)
 	}
 }
 

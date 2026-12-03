@@ -79,7 +79,6 @@ func TestEachRefusalBecomesARefusedErrorAndClosesTheTransport(t *testing.T) {
 	}{
 		{bridge.ReasonWrongPassword, "Wrong password.", "refused the password"},
 		{bridge.ReasonLockedOut, "Try again after 14:05.", "Try again after 14:05."},
-		{bridge.ReasonBusy, "Held by 192.168.1.9 since 13:58.", "Held by 192.168.1.9 since 13:58."},
 		{"rate-limited", "Slow down.", "rate-limited"},
 	} {
 		t.Run(c.reason, func(t *testing.T) {

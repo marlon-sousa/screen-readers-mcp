@@ -46,10 +46,6 @@ func (p *PairingProbe) Authenticate(endpoint entities.Endpoint, password string)
 		entities.ConfiguredReader{Name: "pairing", Endpoints: []entities.Endpoint{endpoint}},
 		ports.SessionOptions{Mode: entities.CaptureLive, Normalize: &normalize},
 	)
-	var refused *RefusedError
-	if errors.As(err, &refused) && refused.Reason == ReasonBusy {
-		return ports.PairingAnswer{Busy: true, BusyMessage: refused.Message}, nil
-	}
 	if err != nil {
 		return ports.PairingAnswer{}, err
 	}

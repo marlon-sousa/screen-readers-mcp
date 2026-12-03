@@ -32,8 +32,8 @@ type TLSOptions struct {
 	// Password empty means DefaultTLSPassword.
 	Password string
 
-	// Refusal, when set, answers every correct password with it, as a busy bridge does.
-	Refusal *wire.Refused
+	// InUse closes every connection before the handshake, as a bridge serving another session does.
+	InUse bool
 }
 
 type TLSBridge struct {
@@ -107,7 +107,12 @@ func ListenTLS(t testing.TB, fake *FakeBridge, options TLSOptions) *TLSBridge {
 			if err != nil {
 				return
 			}
-			go bridge.serve(conn, fake, options.Refusal)
+			if options.InUse {
+				bridge.count()
+				_ = conn.Close()
+				continue
+			}
+			go bridge.serve(conn, fake)
 		}
 	}()
 	return bridge
@@ -126,11 +131,15 @@ func (b *TLSBridge) Connections() int {
 	return b.connected
 }
 
-func (b *TLSBridge) serve(conn net.Conn, fake *FakeBridge, refusal *wire.Refused) {
+func (b *TLSBridge) count() {
 	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.connected++
-	b.mu.Unlock()
-	answerPreamble(conn, fake, b.Password, refusal, func(password string) {
+}
+
+func (b *TLSBridge) serve(conn net.Conn, fake *FakeBridge) {
+	b.count()
+	answerPreamble(conn, fake, b.Password, func(password string) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.attempts = append(b.attempts, password)
@@ -138,14 +147,13 @@ func (b *TLSBridge) serve(conn net.Conn, fake *FakeBridge, refusal *wire.Refused
 }
 
 // ConnectThroughPreamble is Connect behind the authenticate preamble, for the layers above the TLS leaf.
-func (b *FakeBridge) ConnectThroughPreamble(password string, refusal *wire.Refused) adapterports.Transport {
+func (b *FakeBridge) ConnectThroughPreamble(password string) adapterports.Transport {
 	client, server := net.Pipe()
-	go answerPreamble(server, b, password, refusal, func(string) {})
+	go answerPreamble(server, b, password, func(string) {})
 	return &connTransport{conn: client}
 }
 
-// answerPreamble refuses a wrong password before it considers the refusal, as a bridge must for busy.
-func answerPreamble(conn net.Conn, fake *FakeBridge, password string, refusal *wire.Refused, record func(string)) {
+func answerPreamble(conn net.Conn, fake *FakeBridge, password string, record func(string)) {
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadBytes('\n')
 	if err != nil {
@@ -160,11 +168,8 @@ func answerPreamble(conn net.Conn, fake *FakeBridge, password string, refusal *w
 	record(request.Password)
 
 	var answer any = wire.Authenticated{Type: "authenticated"}
-	switch {
-	case request.Password != password:
+	if request.Password != password {
 		answer = wire.Refused{Type: "refused", Reason: "wrong-password", Message: "Wrong password."}
-	case refusal != nil:
-		answer = *refusal
 	}
 	encoded, _ := json.Marshal(answer)
 	if _, err := conn.Write(append(encoded, '\n')); err != nil {

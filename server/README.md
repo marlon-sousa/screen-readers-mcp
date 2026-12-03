@@ -227,6 +227,10 @@ It asks before replacing a reader it did not write itself, such as the shipped
 `nvda`. After that, an agent connects with `connect_reader("lab-nvda")` and never
 sees the password. No MCP tool can pair, unpair or read a password.
 
+A bridge already serving a session closes every other connection before TLS, so
+`pair` cannot check anything against it: it says the bridge is most likely in
+use, writes nothing, and succeeds once that session ends.
+
 | Option | What it does |
 |---|---|
 | `--password-stdin` | Read the password from the first line of standard input instead of asking. A second line, if any, is the reader name, and a third answers a question about replacing a reader; input that ends answers with the default, and "no". |
@@ -287,9 +291,13 @@ and the remedy:
 | The key does not match the pin | The bridge's key changed (its `tls` folder was deleted) or this is not the bridge you paired. Run `pair` again only if you expected the change. |
 | Wrong password | Correct the environment variable if it is set; otherwise run `pair` again. |
 | Locked out | The bridge refuses this machine after repeated wrong passwords, until the time the message gives. |
-| Busy | Another session holds the bridge; the message says who and since when. |
+| The bridge closed the connection at once | The bridge is most likely in use by another session, which it serves alone. It closes every other connection before TLS, so no password was sent. Try again when that session ends; the server does not try the reader's next endpoint. |
 | No password | Neither the environment variable nor `credentials.json` holds the credential. Set the variable the message names, or run `pair`. |
 | `credentials.json` readable by others | Run the `chmod 600` the message gives. |
+
+The local endpoint fails the same way when another session holds the bridge:
+the bridge closes the connection before answering `hello`, and the message says
+it is most likely in use.
 
 **`connect_reader` reports a protocol mismatch.** The bridge and the server
 speak different wire protocol versions. Their own version numbers are unrelated

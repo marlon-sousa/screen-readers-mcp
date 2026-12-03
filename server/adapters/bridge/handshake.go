@@ -51,6 +51,10 @@ func (h *Handshake) Dial(reader entities.ConfiguredReader, opts ports.SessionOpt
 
 		if isFinalAnswer(err) {
 			// A bridge answered, or the wrong one did; trying another endpoint would bury that answer.
+			var closed *ClosedAtOnceError
+			if errors.As(err, &closed) {
+				h.log.Debugf("reader %q: endpoint %s closed at once: %v", reader.Name, endpoint, closed.Cause)
+			}
 			return nil, fmt.Errorf("reader %q at %s: %w", reader.Name, endpoint, err)
 		}
 		h.log.Debugf("reader %q: endpoint %s did not answer: %v", reader.Name, endpoint, err)
@@ -63,7 +67,8 @@ func isFinalAnswer(err error) bool {
 	var mismatch *ports.ProtocolMismatchError
 	var refused *RefusedError
 	var pin *entities.PinMismatchError
-	return errors.As(err, &mismatch) || errors.As(err, &refused) || errors.As(err, &pin)
+	var closed *ClosedAtOnceError
+	return errors.As(err, &mismatch) || errors.As(err, &refused) || errors.As(err, &pin) || errors.As(err, &closed)
 }
 
 // dialOne opens one endpoint and completes the handshake over it.
@@ -108,6 +113,9 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 
 	var result wire.HelloResult
 	if err := client.call(wire.CommandHello, params, &result, DefaultCallTimeout); err != nil {
+		if errors.Is(err, ErrConnectionLost) {
+			return nil, &ClosedAtOnceError{Cause: err}
+		}
 		return nil, err
 	}
 

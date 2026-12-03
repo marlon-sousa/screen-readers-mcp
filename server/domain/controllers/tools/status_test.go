@@ -157,7 +157,7 @@ func TestARefusedPingStillLeavesTheSessionDescribed(t *testing.T) {
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 
-	call.Control.FailVerifyWith(errors.New("bridge refused ping: busy"))
+	call.Control.FailVerifyWith(errors.New("bridge refused ping: not now"))
 
 	answer := runStatus(t, call)
 	if answer.Session == nil {
@@ -220,7 +220,7 @@ func TestAFailedRoundTripReportsNoSuppressionState(t *testing.T) {
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 	call.Control.ReportSuppressing(true)
-	call.Control.FailVerifyWith(errors.New("bridge refused ping: busy"))
+	call.Control.FailVerifyWith(errors.New("bridge refused ping: not now"))
 
 	answer := runStatus(t, call)
 
