@@ -49,6 +49,34 @@
       ],
       "additionalProperties": true
     },
+    "AuthenticateRequest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "password"
+      ],
+      "additionalProperties": true
+    },
+    "Authenticated": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": true
+    },
     "BrailleEntry": {
       "type": "object",
       "properties": {
@@ -852,6 +880,26 @@
       ],
       "additionalProperties": true
     },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": true
+    },
     "Request": {
       "type": "object",
       "properties": {
@@ -1326,6 +1374,17 @@
     },
     "response": {
       "$ref": "#/$defs/Response"
+    }
+  },
+  "preamble": {
+    "authenticate": {
+      "$ref": "#/$defs/AuthenticateRequest"
+    },
+    "authenticated": {
+      "$ref": "#/$defs/Authenticated"
+    },
+    "refused": {
+      "$ref": "#/$defs/Refused"
     }
   },
   "commands": {

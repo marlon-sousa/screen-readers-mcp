@@ -57,6 +57,16 @@ def test_envelope_references_request_and_response() -> None:
 	assert doc["envelope"]["response"] == {"$ref": "#/$defs/Response"}
 
 
+def test_the_preamble_references_one_shape_per_line_type() -> None:
+	doc = s.build_wire_schema()
+	assert doc["preamble"] == {
+		"authenticate": {"$ref": "#/$defs/AuthenticateRequest"},
+		"authenticated": {"$ref": "#/$defs/Authenticated"},
+		"refused": {"$ref": "#/$defs/Refused"},
+	}
+	assert _defs(doc)["Refused"]["required"] == ["type", "reason", "message"]
+
+
 def test_closed_enum_becomes_a_string_enum() -> None:
 	mode = _defs(s.build_wire_schema())["HelloParams"]["properties"]["mode"]
 	assert mode == {"type": "string", "enum": ["silent", "live"]}

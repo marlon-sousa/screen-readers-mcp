@@ -157,6 +157,17 @@ type AskUserResult struct {
 	Ticket string `json:"ticket"`
 }
 
+// AuthenticateRequest is the wire shape of the same name.
+type AuthenticateRequest struct {
+	Type     string `json:"type"`
+	Password string `json:"password"`
+}
+
+// Authenticated is the wire shape of the same name.
+type Authenticated struct {
+	Type string `json:"type"`
+}
+
 // BrailleEntry is the wire shape of the same name.
 type BrailleEntry struct {
 	Text        string  `json:"text"`
@@ -356,6 +367,13 @@ type PressGestureParams struct {
 type ReaderInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+}
+
+// Refused is the wire shape of the same name.
+type Refused struct {
+	Type    string `json:"type"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
 }
 
 // Request is the wire shape of the same name.

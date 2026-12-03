@@ -498,3 +498,76 @@ def test_ping_answers_with_its_own_result_carrying_the_suppression_state() -> No
 	assert p.COMMAND_SHAPES[p.Command.PING].result is p.PingResult
 	assert p.to_dict(p.PingResult()) == {"ok": True, "suppressing": None}
 	assert p.to_dict(p.PingResult(suppressing=False)) == {"ok": True, "suppressing": False}
+
+
+def test_preamble_types_are_the_three_lines_before_hello() -> None:
+	assert {t.value for t in p.PreambleType} == {"authenticate", "authenticated", "refused"}
+
+
+def test_refusal_reasons_are_spelled_with_hyphens() -> None:
+	assert {r.value for r in p.RefusalReason} == {"wrong-password", "locked-out", "busy"}
+
+
+def test_preamble_shapes_cover_every_preamble_type() -> None:
+	assert set(p.PREAMBLE_SHAPES) == set(p.PreambleType)
+
+
+def test_authenticate_round_trips_through_a_json_line() -> None:
+	original = p.AuthenticateRequest(type=p.PreambleType.AUTHENTICATE, password="olá pw")
+	raw = p.encode_message(original)
+	assert p.decode_message(raw) == {"type": "authenticate", "password": "olá pw"}
+	assert p.from_dict(p.AuthenticateRequest, p.decode_message(raw)) == original
+
+
+def test_authenticated_is_its_type_alone() -> None:
+	assert p.to_dict(p.Authenticated(type=p.PreambleType.AUTHENTICATED)) == {"type": "authenticated"}
+	assert p.from_dict(p.Authenticated, {"type": "authenticated"}).type == "authenticated"
+
+
+def test_refused_carries_its_reason_and_message() -> None:
+	refused = p.from_dict(
+		p.Refused, {"type": "refused", "reason": "locked-out", "message": "try again at 14:05"}
+	)
+	assert refused.reason == p.RefusalReason.LOCKED_OUT
+	assert refused.message == "try again at 14:05"
+
+
+def test_an_unknown_refusal_reason_still_reads_as_a_refusal() -> None:
+	refused = p.from_dict(p.Refused, {"type": "refused", "reason": "maintenance", "message": "later"})
+	assert refused.reason == "maintenance"
+
+
+@pytest.mark.parametrize(
+	"cls,payload",
+	[
+		(p.AuthenticateRequest, {"type": "refused", "password": "pw"}),
+		(p.Authenticated, {"type": "refused"}),
+		(p.Refused, {"type": "authenticated", "reason": "busy", "message": "x"}),
+	],
+)
+def test_a_line_of_another_preamble_type_fails_validation(cls: type[Any], payload: dict[str, Any]) -> None:
+	with pytest.raises(p.ValidationError, match=r"\.type: expected"):
+		p.from_dict(cls, payload)
+
+
+def test_constructing_a_preamble_line_with_the_wrong_type_raises() -> None:
+	with pytest.raises(p.ValidationError, match=r"Authenticated\.type"):
+		p.Authenticated(type=p.PreambleType.REFUSED)
+
+
+def test_a_hello_request_is_not_an_authenticate_line() -> None:
+	with pytest.raises(p.ValidationError, match="missing required field 'type'"):
+		p.from_dict(p.AuthenticateRequest, {"id": 1, "cmd": "hello", "params": {}})
+
+
+@pytest.mark.parametrize(
+	"cls,payload,missing",
+	[
+		(p.AuthenticateRequest, {"type": "authenticate"}, "password"),
+		(p.Refused, {"type": "refused", "message": "x"}, "reason"),
+		(p.Refused, {"type": "refused", "reason": "busy"}, "message"),
+	],
+)
+def test_every_preamble_field_is_required(cls: type[Any], payload: dict[str, Any], missing: str) -> None:
+	with pytest.raises(p.ValidationError, match=missing):
+		p.from_dict(cls, payload)

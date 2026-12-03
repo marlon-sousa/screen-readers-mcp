@@ -1,0 +1,149 @@
+{
+  "description": "Test vectors for the TLS transport of protocol.md section 1.1, read by the Python and the Go tests so the two cannot drift on the encoding.",
+  "pins": {
+    "description": "A pin is 'sha256=' followed by the SHA-256 of the DER-encoded SubjectPublicKeyInfo, in unpadded base64url (RFC 4648 section 5): 43 characters after the prefix. 'spkiDerBase64' is the DER in standard, padded base64 (RFC 4648 section 4).",
+    "vectors": [
+      {
+        "description": "P-256, pin containing both '-' and '_'",
+        "spkiDerBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErXgxU072U/ewfmboqeHE0HUBjdSxSOHQ8l8p7gj4QcMvpRTrX4DbMNXWw5hgSQSA/SdP3o9s5iIJazQpnqU3AQ==",
+        "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
+      },
+      {
+        "description": "P-256",
+        "spkiDerBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESPKjgdq9euieNRvDYdtHHrtN4pLtNFEPleAxCUuRvYYM5Af4E7wRCQ2+w3s7RADJioN+2AKJGW4+kpGu/FzKhg==",
+        "pin": "sha256=3oMmYt-P9fEwXLEAUvmxZy-L6DJMbfulBm6WjrPOA2A"
+      },
+      {
+        "description": "Ed25519; the pin is over whatever SPKI the certificate carries",
+        "spkiDerBase64": "MCowBQYDK2VwAyEAbJh3JT8WFHLm1C8HqAG57okMMnv11cSvLhLmNCD6DAU=",
+        "pin": "sha256=1hHqIKTduO-7W2j-QTlWLDxI7VyK1P_SMtVojrH0-J4"
+      }
+    ]
+  },
+  "pairingStrings": {
+    "description": "'screenreader-pair:', then the endpoint 'tls:<host>:<port>', then '#' and the pin. 'host' is the host with any IPv6 brackets removed; 'endpoint' is spelled as the server's configuration spells it.",
+    "valid": [
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "endpoint": "tls:192.168.1.20:8765",
+        "host": "192.168.1.20",
+        "port": 8765,
+        "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:lab-pc.local:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "endpoint": "tls:lab-pc.local:8765",
+        "host": "lab-pc.local",
+        "port": 8765,
+        "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:[fd00::20]:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "endpoint": "tls:[fd00::20]:8765",
+        "host": "fd00::20",
+        "port": 8765,
+        "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:127.0.0.1:1024#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "endpoint": "tls:127.0.0.1:1024",
+        "host": "127.0.0.1",
+        "port": 1024,
+        "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:65535#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "endpoint": "tls:192.168.1.20:65535",
+        "host": "192.168.1.20",
+        "port": 65535,
+        "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
+      }
+    ],
+    "invalid": [
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765",
+        "reason": "no '#' and pin"
+      },
+      {
+        "pairingString": "tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "no 'screenreader-pair:' scheme"
+      },
+      {
+        "pairingString": "screenreader-pairing:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the scheme is not 'screenreader-pair'"
+      },
+      {
+        "pairingString": "screenreader-pair:tcp:127.0.0.1:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the endpoint kind is not 'tls'; plain TCP is not a transport"
+      },
+      {
+        "pairingString": "screenreader-pair:local:nvdaMcpBridge#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the endpoint kind is not 'tls'; a local endpoint is never paired"
+      },
+      {
+        "pairingString": "screenreader-pair:tls::8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the host is empty"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:0.0.0.0:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "0.0.0.0 is a bind address, not one a server can dial"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:fd00::20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "an IPv6 host must be in brackets"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "no port"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the port is empty"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:80#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the port is below 1024"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:65536#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the port is above 65535"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:87a5#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the port is not a number"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:+8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the port has a sign; only decimal digits are allowed"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8_765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the port has an underscore; only decimal digits are allowed"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765#ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the pin has no 'sha256=' prefix"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765#sha1=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the pin's algorithm is not sha256"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPb",
+        "reason": "the pin is 42 characters, not 43"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs=",
+        "reason": "the pin is padded; it must be unpadded"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd/+TD0Az2Rkdy0GO7l15yIUWGLtPbs",
+        "reason": "the pin uses the standard base64 alphabet ('+' or '/'), not base64url"
+      },
+      {
+        "pairingString": "screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbt",
+        "reason": "the pin's last character sets bits beyond the 32 bytes, so it is not the canonical encoding"
+      }
+    ]
+  }
+}

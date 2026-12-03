@@ -17,21 +17,30 @@ bridge depends on it, changes go through a version bump.
 
 ## 1. Transport and framing
 
-- The bridge **listens**; the server **dials**. The connection is always
-  local-machine-only — never a routable interface. (An Android TalkBack
-  bridge is the anticipated exception, reached over an `adb`-forwarded or
-  Wi-Fi socket; it is still the listener.) A bridge may offer either (or both,
-  config-selectable) of exactly **two** transports:
-  - a **TCP socket** bound to loopback (`127.0.0.1`) only. Default port:
-    **8765** (`DEFAULT_PORT`).
+- The bridge **listens**; the server **dials**. Three rules govern every
+  connection ([spec 0057](../../0057-a-reader-on-another-machine.md), Part 1):
+  1. **Any connection that leaves the machine is encrypted and authenticated.**
+     There is no "trusted network" exception.
+  2. **A local connection carries no password.** The operating system protects
+     it: the named pipe admits only its owner, and the Unix socket relies on its
+     file permissions.
+  3. **TCP always means TLS and a password**, on loopback too. Unprotected TCP
+     is not a transport.
+- A bridge may offer either (or both, config-selectable) of exactly **two**
+  transports:
   - the **local endpoint**: an endpoint that is not the network at all,
     reachable only from this machine and only by this user. It is a
     *requirement*, not a mechanism — **which mechanism it is, is the host's
     business** (spec 0044), and both sides resolve it from the same bare
     **name** rather than agreeing on a path.
+  - **TLS** over TCP, on an address and port a person chose, with the bridge
+    identified by a pinned public key and the caller proving a password before
+    `hello` (§1.1). An Android TalkBack bridge reached over an `adb`-forwarded
+    or Wi-Fi socket, anticipated in spec 0005, would use this transport and
+    still be the listener.
   Either way the framing and every command below are identical: the choice of
   transport is a connection-establishment detail, invisible once `hello` has
-  completed.
+  completed. Only TLS adds anything before `hello`: the preamble of §1.1.
 - **Resolving the local endpoint.** Given the endpoint name `<name>`:
   - **Windows** — a **named pipe** at `\\.\pipe\<name>` (spec 0010),
     rejecting remote clients (`PIPE_REJECT_REMOTE_CLIENTS`) and restricted by
@@ -76,6 +85,86 @@ bridge depends on it, changes go through a version bump.
 - One object per line. A line that is not a JSON object (a JSON array, scalar,
   or malformed text) is a protocol fault — see §2.
 
+### 1.1 TLS
+
+The transport for a bridge on another machine, and the only TCP transport
+(rule 3 above).
+
+**The connection.** TCP, then **TLS 1.3 only**, on both sides. The bridge
+presents a certificate over its own key pair, which it may sign itself; the
+dialer ignores every property of the certificate except its public key, so a
+certificate can be reissued over the same key without breaking anything. There
+is **no default address or port**: where a bridge listens on a network is a
+decision a person makes.
+
+**The pin.** A bridge is identified by the hash of its public key:
+
+- the pin is `sha256=` followed by the SHA-256 of the **DER-encoded
+  SubjectPublicKeyInfo**, in **unpadded base64url** (RFC 4648 §5) — always 43
+  characters after the prefix, and only the canonical encoding, whose last
+  character carries no bits beyond the 32 bytes;
+- the dialer compares the pin it was configured with against the key the bridge
+  presented, **before sending anything**. A mismatch ends the connection, so a
+  wrong bridge never receives the password.
+
+**The preamble.** After the handshake and the pin check, and before `hello`,
+the two sides exchange exactly two JSON lines, framed as everywhere else:
+
+1. The dialer sends `{"type": "authenticate", "password": "…"}`
+   (`AuthenticateRequest`).
+2. The bridge answers with either `{"type": "authenticated"}`
+   (`Authenticated`), after which the session proceeds exactly as on the local
+   endpoint from §3 on, or `{"type": "refused", "reason": "…", "message": "…"}`
+   (`Refused`), after which it **closes the connection**.
+
+The three shapes are in `schema.json` under `preamble`, keyed by `type`. Every
+field is required, and a line whose `type` is not the one expected is a fault.
+
+**Refusals.** `reason` is one of:
+
+| `reason` | When | What `message` says |
+|---|---|---|
+| `wrong-password` | The password does not match. | Only that. Never how many attempts remain. |
+| `locked-out` | This remote address failed too often. | When the address may try again. |
+| `busy` | Another session holds this bridge. | Who holds it, and since when. |
+
+- `busy` is sent **only after the password is accepted**, so an unauthenticated
+  caller learns nothing about who is using the machine.
+- **`busy` applies to the local endpoint too.** A bridge keeps accepting while a
+  session runs. Over TLS it answers a second caller's correct password with
+  `busy` in place of `authenticated`; on the local endpoint, which has no
+  preamble, it sends the same `refused` line **in place of the response to the
+  caller's `hello`**. Either way it then closes. A server must therefore
+  recognise a `refused` line wherever it expected a response.
+- `reason` travels as a plain string. A consumer that meets a reason it does not
+  know still treats the line as a refusal and shows its `message`.
+- How many failures lock an address out, and for how long, is the bridge's
+  policy, not the contract's; the NVDA bridge's is in spec 0057, Part 2.3.
+
+**The bound.** The TLS handshake and the `authenticate` line must **both arrive
+within 10 seconds** of the bridge accepting the connection, or the bridge closes
+it. A session's own lifetime is unchanged: §6 applies exactly as on the local
+endpoint.
+
+**The pairing string.** How a person carries a bridge's address and pin to a
+server, on one line:
+
+```text
+screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs
+```
+
+The scheme `screenreader-pair:`, then the endpoint exactly as a server's
+configuration spells it, `tls:<host>:<port>`, then `#` and the pin. The host is
+a name, an IPv4 address or a **bracketed** IPv6 address, and never `0.0.0.0`,
+which a bridge can bind but a server cannot dial; the port is decimal digits
+only, from 1024 to 65535. Nothing in the string is secret: it lets a server
+recognise a bridge, not impersonate it.
+
+**Test vectors.** [`tls-vectors.json`](tls-vectors.json) beside this document
+holds SPKI bytes with their pins, and pairing strings valid and invalid, each
+invalid one with the reason. Every implementation of the pin or the pairing
+string is tested against it.
+
 ## 2. Envelope
 
 Two frame types cross the wire.
@@ -109,6 +198,10 @@ Fault handling, all of which keep the session alive once established (§3):
 
 1. The server sends `hello` **first**. It is the only command accepted before the
    handshake completes; any other command pre-handshake ends the connection.
+   Over TLS, the preamble of §1.1 comes before it. A bridge whose session is
+   already held refuses a second caller `busy` (§1.1): over TLS in place of
+   `authenticated`, and on the local endpoint in place of the response to
+   `hello`.
 2. `hello` params carry the server's `protocolVersion` and the requested capture
    `mode` (§4). The bridge requires `protocolVersion` to **equal** its own; a
    mismatch fails the handshake with an error response and the session ends.

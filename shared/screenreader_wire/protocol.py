@@ -33,11 +33,14 @@ __all__ = [
 	"DEFAULT_PIPE_NAME",
 	"DEFAULT_PORT",
 	"DEFAULT_TYPE_GRACE_MS",
+	"PREAMBLE_SHAPES",
 	"PROTOCOL_VERSION",
 	"AckResult",
 	"AnnounceParams",
 	"AskUserParams",
 	"AskUserResult",
+	"AuthenticateRequest",
+	"Authenticated",
 	"BrailleResult",
 	"BrowseMode",
 	"Capability",
@@ -67,8 +70,11 @@ __all__ = [
 	"NextIndexResult",
 	"NormalizedSetting",
 	"PingResult",
+	"PreambleType",
 	"PressGestureParams",
 	"ReaderInfo",
+	"RefusalReason",
+	"Refused",
 	"Request",
 	"Response",
 	"SetConfigParams",
@@ -155,6 +161,22 @@ class TruncatedBy(StrEnum):
 	NONE = "none"
 	MAX_LINES = "maxLines"
 	MAX_CHARS = "maxChars"
+
+
+class PreambleType(StrEnum):
+	"""The ``type`` of each line a TLS connection exchanges before ``hello``."""
+
+	AUTHENTICATE = "authenticate"
+	AUTHENTICATED = "authenticated"
+	REFUSED = "refused"
+
+
+class RefusalReason(StrEnum):
+	WRONG_PASSWORD = "wrong-password"
+	#: The message says when this address may try again.
+	LOCKED_OUT = "locked-out"
+	#: Sent only to a caller whose password was accepted; the message names who holds the session.
+	BUSY = "busy"
 
 
 class Command(StrEnum):
@@ -337,6 +359,47 @@ class Response:
 	id: int
 	result: Any = None
 	error: ErrorInfo | None = None
+
+
+def _require_preamble_type(name: str, actual: str, expected: PreambleType) -> None:
+	if actual != expected:
+		raise ValidationError(f"{name}.type: expected {expected.value!r}, got {actual!r}")
+
+
+@dataclass
+class AuthenticateRequest:
+	"""The dialer's first line over TLS, sent only after the bridge's key matched the pin."""
+
+	#: Always :attr:`PreambleType.AUTHENTICATE`; any other value fails validation.
+	type: str
+	password: str
+
+	def __post_init__(self) -> None:
+		_require_preamble_type("AuthenticateRequest", self.type, PreambleType.AUTHENTICATE)
+
+
+@dataclass
+class Authenticated:
+	#: Always :attr:`PreambleType.AUTHENTICATED`; any other value fails validation.
+	type: str
+
+	def __post_init__(self) -> None:
+		_require_preamble_type("Authenticated", self.type, PreambleType.AUTHENTICATED)
+
+
+@dataclass
+class Refused:
+	"""The bridge closes the connection after sending this."""
+
+	#: Always :attr:`PreambleType.REFUSED`; any other value fails validation.
+	type: str
+	#: A :class:`RefusalReason` value, as a plain ``str`` so an unknown reason still reads as a refusal.
+	reason: str
+	#: For a person to read; never says how many attempts remain.
+	message: str
+
+	def __post_init__(self) -> None:
+		_require_preamble_type("Refused", self.type, PreambleType.REFUSED)
 
 
 @dataclass
@@ -842,4 +905,11 @@ COMMAND_SHAPES: Final[Mapping[Command, CommandShape]] = {
 	Command.GET_GUIDANCE: CommandShape(None, GetGuidanceResult),
 	Command.GET_DOCUMENT_SNAPSHOT: CommandShape(DocumentSnapshotParams, DocumentSnapshotResult),
 	Command.BYE: CommandShape(None, AckResult),
+}
+
+#: The shape of each preamble line, keyed by its ``type``; the JSON Schema is generated from this too.
+PREAMBLE_SHAPES: Final[Mapping[PreambleType, type]] = {
+	PreambleType.AUTHENTICATE: AuthenticateRequest,
+	PreambleType.AUTHENTICATED: Authenticated,
+	PreambleType.REFUSED: Refused,
 }

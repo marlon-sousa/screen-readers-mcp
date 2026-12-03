@@ -18,8 +18,10 @@ from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
 from .protocol import (
 	COMMAND_SHAPES,
+	PREAMBLE_SHAPES,
 	PROTOCOL_VERSION,
 	Command,
+	PreambleType,
 	Request,
 	Response,
 )
@@ -139,6 +141,7 @@ def build_wire_schema() -> dict[str, Any]:
 		"request": _schema_for(Request, defs),
 		"response": _schema_for(Response, defs),
 	}
+	preamble = {kind.value: _schema_for(PREAMBLE_SHAPES[kind], defs) for kind in PreambleType}
 	commands: dict[str, Any] = {}
 	for command in Command:
 		shape = COMMAND_SHAPES[command]
@@ -152,6 +155,7 @@ def build_wire_schema() -> dict[str, Any]:
 		"protocolVersion": PROTOCOL_VERSION,
 		"$defs": {name: defs[name] for name in sorted(defs)},
 		"envelope": envelope,
+		"preamble": preamble,
 		"commands": commands,
 	}
 
