@@ -19,14 +19,6 @@ type netTransport struct {
 
 var _ adapterports.Transport = (*netTransport)(nil)
 
-func dialNet(network, address string, connectTimeout time.Duration) (adapterports.Transport, error) {
-	conn, err := net.DialTimeout(network, address, connectTimeout)
-	if err != nil {
-		return nil, err
-	}
-	return &netTransport{conn: conn}, nil
-}
-
 // Read applies the seam's poll deadline; net.Conn already reports it as os.ErrDeadlineExceeded.
 func (t *netTransport) Read(p []byte) (int, error) {
 	if err := t.conn.SetReadDeadline(time.Now().Add(adapterports.PollInterval)); err != nil {
