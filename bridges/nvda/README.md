@@ -14,7 +14,7 @@ The first use case is **functional testing of NVDA add-ons** — replacing the m
 * NVDA's own account of which of its commands an agent of a given kind should use
 * a bounded limit on how long an agent may keep you unable to hear
 * per-session NVDA log capture at a requested verbosity
-* named pipe or loopback TCP, chosen from a dialog in NVDA's Tools menu
+* a named pipe for an agent on this computer, or TLS with a password for one on another computer, chosen from a dialog in NVDA's Tools menu
 * a panic gesture that stops everything and gives you your speech back
 
 - Minimum NVDA version: 2026.1.0
@@ -23,12 +23,12 @@ The first use case is **functional testing of NVDA add-ons** — replacing the m
 
 ## This add-on is only half of the system
 
-The add-on does not talk to your AI agent directly. It listens on a local endpoint and speaks a small JSON-lines protocol. The other half — the **screenreader-mcp** server — is a separate program that your agent's MCP client launches. The server connects to this add-on and re-exposes NVDA to the agent as MCP tools.
+The add-on does not talk to your AI agent directly. It listens on a local endpoint, or on a network address you choose, and speaks a small JSON-lines protocol. The other half — the **screenreader-mcp** server — is a separate program that your agent's MCP client launches. The server connects to this add-on and re-exposes NVDA to the agent as MCP tools.
 
 The chain, top to bottom — each link talks only to the next:
 
 1. Your AI agent speaks MCP over stdio to the server.
-2. The `screenreader-mcp` server speaks JSON lines over a local endpoint to this add-on.
+2. The `screenreader-mcp` server speaks JSON lines to this add-on, over a local endpoint when both run on one computer, or over TLS when they do not.
 3. This add-on drives NVDA itself.
 
 The two halves share one versioned wire contract. What has to match is the **protocol version**, not the version numbers of the two programs: the handshake compares protocol versions and rejects a mismatch with a clear error rather than misbehaving. So any server build that speaks the same protocol version as this add-on will work with it, whatever its own version number happens to be. Each release states the protocol version it speaks.
@@ -77,13 +77,15 @@ The dialog shows what the bridge is doing right now, and it stays live: if a cli
 
 The dialog holds these controls, in this order:
 
-* **Connection mode** — a combo box, `Named pipe` or `TCP`. It is enabled only while the bridge is stopped; once it is listening, the mode is locked. To change it: Stop, choose, Start.
+* **Connection mode** — a combo box, `Named pipe` or `TLS`. It is enabled only while the bridge is stopped; once it is listening, the mode is locked. To change it: Stop, choose, Start.
+* With `TLS` selected, the controls described in [Connection modes](#connection-modes) appear next: Address, Port, Password, the Set password button, the address for the pairing string when you bind every interface, Key fingerprint, and Copy pairing string.
 * **Start bridge automatically when NVDA loads** — a checkbox. Off by default. Saved as soon as you toggle it.
 * **This machine is unattended (no speech time limit)** — a checkbox, off by default. Ticking it turns off the silence cap, and tells a connecting agent that nobody is here to be kept from hearing. See [The silence cap](#the-silence-cap).
 * **Warn after (seconds)** — how long a silence runs before you are warned. 45 by default.
 * **Restore speech after (seconds)** — how long a silence runs before suppression ends by itself. 90 by default.
-* **Start** and **Stop** buttons. Exactly one of the two is enabled at a time, depending on whether the bridge is running.
-* A status bar, which NVDA reads with NVDA+End. It shows `Stopped`, `Listening on <endpoint>`, or `Client connected`.
+* **Readiness** — with `TLS` selected only: a read-only field saying what TLS mode still needs, or "Ready to start".
+* **Start** and **Stop** buttons. Exactly one of the two is enabled at a time, depending on whether the bridge is running. In TLS mode, Start also stays disabled until the readiness field says "Ready to start".
+* A status bar, which NVDA reads with NVDA+End. It shows `Stopped`, `Listening on <endpoint>`, or `Client connected from <who>`, where who is "this machine" or the other computer's address.
 
 The two second counts are disabled while the machine is marked unattended, because there is then no cap for them to configure.
 
@@ -93,16 +95,37 @@ State changes are announced as they happen — "Bridge started", "Bridge stopped
 
 ### Connection modes
 
-Two transports are offered, and both are local only.
+Two transports are offered.
 
-* **Named pipe** (the default): `\\.\pipe\nvdaMcpBridge`.
-* **TCP**: `127.0.0.1:8765`. Loopback only — the bridge never binds a routable address.
+* **Named pipe** (the default): `\\.\pipe\nvdaMcpBridge`. Reachable only from this computer, and only by your own Windows account. No password, because Windows already enforces who may open it.
+* **TLS**: on an address and port you choose, for an agent on another computer. The connection is encrypted with TLS 1.3, the server recognises this add-on by its key, and the server must prove a password before it can send a single command.
 
-One session at a time, in either mode. A second client waits.
+One session at a time, in either mode. Anyone else who connects while a session is running is turned away at once with a message saying who holds the bridge and since when; a caller over TLS hears that only after giving the right password.
 
 #### How it works?
 
-Choose the mode in the dialog and press Start; the choice is remembered for next time. The status bar shows the endpoint the bridge is actually listening on. The server tries both endpoints in turn, so you do not have to tell it which one you chose.
+Choose the mode in the dialog and press Start; the choice is remembered for next time. The status bar shows the endpoint the bridge is actually listening on.
+
+The named pipe needs nothing else. The server on the same computer finds it by itself.
+
+TLS needs three things from you, and none of them has a default, because where your computer listens on a network is your decision:
+
+1. **Address** — the address to listen on. It must be an IP address that belongs to this computer, or `0.0.0.0` for every network interface. A computer name is refused, because a name can point somewhere else tomorrow.
+2. **Port** — a number from 1024 to 65535.
+3. **A password** — press **Set password…**, type it twice, and press OK. Only a one-way hash of it is stored; the password itself is never written anywhere. You are not asked for the old one when changing it: anyone at this keyboard could delete the stored hash anyway. A new password applies to the next connection; a session already running carries on.
+
+The **Readiness** field, just before the buttons, says what is still missing, and Start stays disabled until it says "Ready to start". A disabled button is skipped by Tab, so if you cannot find Start, read the readiness field. Nothing is saved to the configuration until it is valid. If this copy of NVDA cannot check passwords at all, the field says "This NVDA cannot verify passwords" and TLS cannot be used.
+
+The first time you choose TLS, the add-on creates its own key and certificate. The **Key fingerprint** field shows the key's fingerprint, which you can read character by character. **Copy pairing string** puts one line on the clipboard, such as `screenreader-pair:tls:192.168.1.20:8765#sha256=…`, holding this computer's address, the port and the fingerprint. Nothing in it is secret, so you may send it by chat or email to whoever runs the server; they run `screenreader-mcp pair` with it and type the password there. When you listen on `0.0.0.0`, an extra choice, **Address in the pairing string**, picks which of this computer's addresses, or its name, goes into that line.
+
+What to know before turning TLS on:
+
+* **Windows asks about the firewall once.** The first time NVDA listens on a network address, Windows shows its "allow access" prompt for `nvda.exe`. Answering it needs administrator rights.
+* **You are told when another computer connects.** NVDA says "Remote connection from" and the address when a session from another computer starts, and "Remote connection ended" when it ends, even during a silent session.
+* **Wrong passwords are slowed down.** Five wrong passwords in a row from one address block that address for a minute, and each further block doubles, up to an hour. NVDA tells you when it blocks an address. Restarting NVDA forgets every block.
+* **A dropped network gives you your speech back.** Losing the connection ends the session, and the bridge's own timers restore speech without waiting for a server it can no longer reach.
+* **Stop the bridge when you are not testing**, and keep it off the open internet. To reach this computer from far away, a private network such as Tailscale or WireGuard is the recommended route. Forwarding a router port works, but limit it to the addresses you expect at the router or firewall; the add-on itself does not filter by address.
+* **The key lives in `nvdaMcpBridge\tls\`** in your NVDA user configuration directory. Deleting that folder makes a new key the next time TLS is used, and every server paired with the old one will then refuse to connect until it is paired again. That is the way to reset it; there is no button for it.
 
 ### Speech capture
 
@@ -260,13 +283,17 @@ The gesture can be reassigned in NVDA's Input Gestures dialog, under the **NVDA 
 
 ## Settings storage
 
-All five preferences — connection mode, auto-start, unattended, and the two silence-cap second counts — live in `nvdaMcpBridge\config\config.ini` inside your NVDA user configuration directory, under a `[nvdaMcpBridge]` section.
+Every preference — connection mode, auto-start, unattended, the two silence-cap second counts, and TLS mode's address (`tlsAddress`), port (`tlsPort`) and password hash (`passwordHash`) — lives in `nvdaMcpBridge\config\config.ini` inside your NVDA user configuration directory, under a `[nvdaMcpBridge]` section. The hash is an Argon2id string; the password itself is stored nowhere. TLS mode's key and certificate are the two files in `nvdaMcpBridge\tls\`.
+
+A bridge set to start automatically in TLS mode, with any of the three TLS settings missing or invalid, writes the reason to NVDA's log and stays stopped.
 
 They are deliberately **not** NVDA configuration profile settings. Whether the bridge is listening, and whether anyone is sitting at this computer, are properties of the machine you are testing on, not of the application you happen to be focused on.
 
 ## What is not here yet
 
-Remote (non-loopback) TCP is defined in the protocol but is deliberately not reachable from the interface, pending its security design.
+* Listening on IPv6. `0.0.0.0` means every IPv4 interface; an IPv6 address of this computer is accepted, but nothing is promised for it yet.
+* A way for the server to ask the bridge to stop listening. Only a person at this computer can stop it.
+* Restricting TLS connections by the caller's address. Do that at your router or firewall.
 
 ## Contributing and translating
 
