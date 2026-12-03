@@ -4189,7 +4189,7 @@ rather than before it.
     Spec: [0029-connecting-as-somebody.md](specs/0029-connecting-as-somebody.md)
     (agreed 2026-08-17; shared with 11.19, which is Done — this is the half that
     remains).
-11.38. **In progress** (11.38a Done, 11.38b open) — **A reader on another machine** (both lanes). The server
+11.38. **Done** — **A reader on another machine** (both lanes). The server
     reaches a bridge on another machine over TLS 1.3, pinning the bridge's public
     key and proving a password before `hello`; plain TCP stops being a transport.
     Part 1 of the spec also records the rules every deployment flavor obeys, agreed
@@ -4202,7 +4202,7 @@ rather than before it.
       announcements of every connection and every failed attempt, and closing a
       second caller's connection before TLS while a session runs. Before any code, Argon2id
       and certificate generation are measured inside a running NVDA (spec Part 9).
-    - **11.38b** (lane 2) — the server dials `tls:` endpoints: the user
+    - **11.38b** (lane 2, **Done**) — the server dials `tls:` endpoints: the user
       configuration file, credentials from the environment or a credentials file,
       and the `pair` and `unpair` commands. Carries the live checklist.
     Spec: [0057-a-reader-on-another-machine.md](specs/0057-a-reader-on-another-machine.md)

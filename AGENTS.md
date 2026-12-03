@@ -71,10 +71,10 @@ The chain, top to bottom — each item talks only to the next:
 
 1. An MCP client (Claude Code, …) speaks MCP over stdio to the server.
 2. `server/` — `screenreader-mcp`, a statically linked **Go** binary — speaks
-   JSON lines to the bridge over a **local endpoint** by default, or loopback
-   TCP (`127.0.0.1:8765`), chosen in the bridge's control dialog
+   JSON lines to the bridge over a **local endpoint** by default, or pinned
+   TLS to another host, password proved before `hello`
    ([spec 0010](specs/0010-named-pipe-transport.md),
-   [0011](specs/0011-bridge-control-ui.md)). The local endpoint is a
+   [0057](specs/0057-a-reader-on-another-machine.md)). The local endpoint is a
    *requirement*, not a mechanism: it is addressed by a bare **name**
    (`local:nvdaMcpBridge`) which resolves to a named pipe on Windows and to a
    Unix domain socket under `$XDG_RUNTIME_DIR` or `~` on POSIX, so one shipped
