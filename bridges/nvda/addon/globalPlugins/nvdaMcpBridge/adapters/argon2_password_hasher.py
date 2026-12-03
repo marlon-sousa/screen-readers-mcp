@@ -27,9 +27,9 @@ def _find_argon2id() -> Any:
 	except Exception:
 		pass
 	try:
-		from cryptography.hazmat.bindings._rust import openssl as rust_openssl  # pyright: ignore[reportPrivateUsage]
+		from cryptography.hazmat.bindings._rust import openssl  # pyright: ignore[reportPrivateUsage]
 
-		return rust_openssl.kdf.Argon2id
+		return openssl.kdf.Argon2id
 	except Exception:
 		return None
 
