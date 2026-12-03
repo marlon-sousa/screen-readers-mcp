@@ -49,15 +49,21 @@ func (h *Handshake) Dial(reader entities.ConfiguredReader, opts ports.SessionOpt
 			return connection, nil
 		}
 
-		var mismatch *ports.ProtocolMismatchError
-		if errors.As(err, &mismatch) {
-			// A bridge answered with a version mismatch; trying its other transport would bury that answer.
-			return nil, err
+		if isFinalAnswer(err) {
+			// A bridge answered, or the wrong one did; trying another endpoint would bury that answer.
+			return nil, fmt.Errorf("reader %q at %s: %w", reader.Name, endpoint, err)
 		}
 		h.log.Debugf("reader %q: endpoint %s did not answer: %v", reader.Name, endpoint, err)
 		failures = append(failures, fmt.Errorf("%s: %w", endpoint, err))
 	}
 	return nil, fmt.Errorf("reader %q: no endpoint answered: %w", reader.Name, errors.Join(failures...))
+}
+
+func isFinalAnswer(err error) bool {
+	var mismatch *ports.ProtocolMismatchError
+	var refused *RefusedError
+	var pin *entities.PinMismatchError
+	return errors.As(err, &mismatch) || errors.As(err, &refused) || errors.As(err, &pin)
 }
 
 // dialOne opens one endpoint and completes the handshake over it.

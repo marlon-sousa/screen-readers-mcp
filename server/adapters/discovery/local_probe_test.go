@@ -53,10 +53,10 @@ func TestLiveMatchesEndpointNamesCaseInsensitively(t *testing.T) {
 	}
 }
 
-func TestLiveIgnoresTCPEndpoints(t *testing.T) {
+func TestLiveIgnoresTLSEndpoints(t *testing.T) {
 	probe := discovery.NewLocalProbe(fakes.NewFakeLocalDirectory("nvdaMcpBridge"))
 
-	got := probe.Live([]entities.Endpoint{testsupport.Endpoint(t, "tcp:127.0.0.1:8765")})
+	got := probe.Live([]entities.Endpoint{testsupport.Endpoint(t, "tls:127.0.0.1:8765")})
 
 	if len(got) != 0 {
 		t.Errorf("live = %v, want nothing: a socket cannot be probed", got)

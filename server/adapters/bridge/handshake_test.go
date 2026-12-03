@@ -99,15 +99,15 @@ func TestDialHandsOverOnlyTheAnnouncedCapabilities(t *testing.T) {
 
 func TestDialFallsThroughToTheNextEndpointInDeclaredOrder(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
-	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"tcp:127.0.0.1:8765": fake})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"tls:127.0.0.1:8765": fake})
 
-	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 	connection, err := handshake.Dial(reader, silent())
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
 
-	if connection.Endpoint.String() != "tcp:127.0.0.1:8765" {
+	if connection.Endpoint.String() != "tls:127.0.0.1:8765" {
 		t.Errorf("answered by %s, want the second declared endpoint", connection.Endpoint)
 	}
 }
@@ -115,13 +115,13 @@ func TestDialFallsThroughToTheNextEndpointInDeclaredOrder(t *testing.T) {
 func TestDialReportsEveryEndpointThatFailed(t *testing.T) {
 	handshake := newHandshake(t, nil)
 
-	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 	_, err := handshake.Dial(reader, silent())
 
 	if err == nil {
 		t.Fatal("Dial succeeded with nothing listening")
 	}
-	for _, endpoint := range []string{"local:nvdaMcpBridge", "tcp:127.0.0.1:8765"} {
+	for _, endpoint := range []string{"local:nvdaMcpBridge", "tls:127.0.0.1:8765"} {
 		if !strings.Contains(err.Error(), endpoint) {
 			t.Errorf("error %q does not name the failed endpoint %s", err, endpoint)
 		}
@@ -133,10 +133,10 @@ func TestDialReportsAProtocolMismatchAndStopsTrying(t *testing.T) {
 	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{
 		"local:nvdaMcpBridge": fake,
-		"tcp:127.0.0.1:8765":  other,
+		"tls:127.0.0.1:8765":  other,
 	})
 
-	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 	_, err := handshake.Dial(reader, silent())
 
 	var mismatch *ports.ProtocolMismatchError
@@ -277,5 +277,58 @@ func TestABridgeThatSendsNoCapLeavesItNil(t *testing.T) {
 	if connection.Session.SilenceCap != nil {
 		t.Errorf("silence cap = %+v, want nil for a bridge that did not say",
 			*connection.Session.SilenceCap)
+	}
+}
+
+// busyThenOther dials a bridge that answers `hello` with `refused`, as a busy bridge does on the local endpoint.
+func busyThenOther(other *testsupport.FakeBridge) bridge.DialerFactory {
+	return func(endpoint entities.Endpoint) (adapterports.Dialer, error) {
+		if endpoint.Kind == entities.TransportLocal {
+			return func() (adapterports.Transport, error) {
+				transport := fakes.NewFakeTransport(fakes.NewFakeClock())
+				transport.QueueLine(`{"type": "refused", "reason": "busy", "message": "Held by this machine since 09:12."}`)
+				return transport, nil
+			}, nil
+		}
+		return func() (adapterports.Transport, error) { return other.Connect(), nil }, nil
+	}
+}
+
+func TestABusyAnswerToHelloIsReportedAndStopsTrying(t *testing.T) {
+	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+	handshake := bridge.NewHandshake(busyThenOther(other), fakes.NewFakeClock(), fakes.NewFakeLog())
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765"), silent())
+
+	var refused *bridge.RefusedError
+	if !errors.As(err, &refused) || refused.Reason != bridge.ReasonBusy {
+		t.Fatalf("err = %v, want the busy refusal", err)
+	}
+	if !strings.Contains(err.Error(), "Held by this machine since 09:12.") {
+		t.Errorf("error %q does not say who holds the bridge", err)
+	}
+	if len(other.Received()) != 0 {
+		t.Error("another endpoint was dialed after a bridge said it was busy")
+	}
+}
+
+func TestAPinMismatchStopsTrying(t *testing.T) {
+	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+	factory := func(endpoint entities.Endpoint) (adapterports.Dialer, error) {
+		if endpoint.Kind == entities.TransportTLS {
+			return func() (adapterports.Transport, error) { return nil, &entities.PinMismatchError{} }, nil
+		}
+		return func() (adapterports.Transport, error) { return other.Connect(), nil }, nil
+	}
+	handshake := bridge.NewHandshake(factory, fakes.NewFakeClock(), fakes.NewFakeLog())
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "tls:127.0.0.1:8765", "local:nvdaMcpBridge"), silent())
+
+	var mismatch *entities.PinMismatchError
+	if !errors.As(err, &mismatch) {
+		t.Fatalf("err = %v, want the pin mismatch", err)
+	}
+	if len(other.Received()) != 0 {
+		t.Error("another endpoint was dialed after the wrong bridge answered")
 	}
 }

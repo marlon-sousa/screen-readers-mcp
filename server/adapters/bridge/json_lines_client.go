@@ -610,13 +610,23 @@ func (c *JSONLinesClient) readResponse(deadline time.Time) (wire.Response, error
 	if err != nil {
 		return wire.Response{}, err
 	}
-	var response wire.Response
+	var response struct {
+		wire.Response
+		Type    string `json:"type"`
+		Reason  string `json:"reason"`
+		Message string `json:"message"`
+	}
 	if err := json.Unmarshal(line, &response); err != nil {
 		// A line that is not a JSON object is a protocol fault, fatal to the connection.
 		c.markLost()
 		return wire.Response{}, fmt.Errorf("bridge sent an unreadable line: %w", err)
 	}
-	return response, nil
+	// A bridge that is busy answers a request with `refused` and then closes.
+	if response.Type == preambleRefused {
+		c.markLost()
+		return wire.Response{}, &RefusedError{Reason: response.Reason, Message: response.Message}
+	}
+	return response.Response, nil
 }
 
 // readLine drains buffered frames before reading the transport, so a poll timeout never loses an arrived message.

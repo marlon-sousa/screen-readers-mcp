@@ -82,10 +82,6 @@ func (w capturedWindow) texts() []string {
 	return said
 }
 
-func TestAWholeSessionOverLoopbackTCP(t *testing.T) {
-	runWholeSession(t, "tcp")
-}
-
 func runWholeSession(t *testing.T, transport string) {
 	t.Helper()
 

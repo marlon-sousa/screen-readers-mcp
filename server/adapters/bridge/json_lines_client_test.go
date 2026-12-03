@@ -157,6 +157,23 @@ func TestABridgeErrorFailsTheCommandButNotTheConnection(t *testing.T) {
 	}
 }
 
+func TestARefusedLineInPlaceOfAResponseEndsTheConnection(t *testing.T) {
+	clock := fakes.NewFakeClock()
+	transport := fakes.NewFakeTransport(clock)
+	transport.QueueLine(`{"type": "refused", "reason": "busy", "message": "Held since 09:12."}`)
+	client := bridge.NewJSONLinesClient(transport, clock, fakes.NewFakeLog())
+
+	_, err := client.Ping()
+
+	var refused *bridge.RefusedError
+	if !errors.As(err, &refused) || refused.Reason != bridge.ReasonBusy || refused.Message != "Held since 09:12." {
+		t.Fatalf("err = %v, want the bridge's refusal", err)
+	}
+	if !transport.Closed() {
+		t.Error("the connection was kept after the bridge refused it")
+	}
+}
+
 func TestAPeerThatClosesIsReportedAsConnectionLost(t *testing.T) {
 	client, transport := newClient(t, nil)
 	transport.QueueEOF()

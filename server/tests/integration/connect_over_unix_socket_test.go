@@ -139,7 +139,7 @@ func TestTheListingReportsARealSocketAsListening(t *testing.T) {
 	runtimeDir(t)
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
 	name := listenSocket(t, fake, "screenreaderMcpListingTestBridge")
-	reader := testsupport.Reader(t, "nvda", "local:"+name, "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:"+name, "tls:127.0.0.1:8765")
 
 	probe := discovery.NewLocalProbe(discovery.NewLocalDirectory())
 	listing := entities.BuildListing([]entities.ConfiguredReader{reader}, probe.Live(reader.Endpoints))

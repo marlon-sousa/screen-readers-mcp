@@ -3,6 +3,8 @@
 package entities_test
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -15,7 +17,9 @@ func TestParseEndpointAcceptsTheTwoTransports(t *testing.T) {
 		want entities.Endpoint
 	}{
 		{"local:nvdaMcpBridge", entities.Endpoint{Kind: entities.TransportLocal, Address: "nvdaMcpBridge"}},
-		{"tcp:127.0.0.1:8765", entities.Endpoint{Kind: entities.TransportTCP, Address: "127.0.0.1:8765"}},
+		{"tls:192.168.1.20:8765", entities.Endpoint{Kind: entities.TransportTLS, Address: "192.168.1.20:8765"}},
+		{"tls:lab-pc.local:8765", entities.Endpoint{Kind: entities.TransportTLS, Address: "lab-pc.local:8765"}},
+		{"tls:[fd00::20]:8765", entities.Endpoint{Kind: entities.TransportTLS, Address: "[fd00::20]:8765"}},
 	}
 
 	for _, c := range cases {
@@ -32,7 +36,7 @@ func TestParseEndpointAcceptsTheTwoTransports(t *testing.T) {
 }
 
 func TestParseEndpointKeepsTheAddressColon(t *testing.T) {
-	got, err := entities.ParseEndpoint("tcp:127.0.0.1:8765")
+	got, err := entities.ParseEndpoint("tls:127.0.0.1:8765")
 	if err != nil {
 		t.Fatalf("ParseEndpoint: %v", err)
 	}
@@ -42,7 +46,12 @@ func TestParseEndpointKeepsTheAddressColon(t *testing.T) {
 }
 
 func TestParseEndpointRejectsMalformedSpecs(t *testing.T) {
-	for _, spec := range []string{"", "nvdaMcpBridge", "local:", "pipe:", "tcp:127.0.0.1", "smoke:signals"} {
+	for _, spec := range []string{
+		"", "nvdaMcpBridge", "local:", "pipe:", "smoke:signals",
+		"tls:127.0.0.1", "tls::8765", "tls:0.0.0.0:8765", "tls:[::]:8765", "tls:fd00::20:8765",
+		"tls:[lab-pc]:8765", "tls:192.168.1.20:80", "tls:192.168.1.20:65536", "tls:192.168.1.20:+8765",
+		"tls:192.168.1.20:87a5", "tls:192.168.1.20:",
+	} {
 		t.Run(spec, func(t *testing.T) {
 			if _, err := entities.ParseEndpoint(spec); err == nil {
 				t.Errorf("ParseEndpoint(%q) succeeded; want an error naming the spelling", spec)
@@ -52,7 +61,7 @@ func TestParseEndpointRejectsMalformedSpecs(t *testing.T) {
 }
 
 func TestEndpointStringRoundTrips(t *testing.T) {
-	for _, spec := range []string{"local:nvdaMcpBridge", "tcp:127.0.0.1:8765"} {
+	for _, spec := range []string{"local:nvdaMcpBridge", "tls:127.0.0.1:8765", "tls:[fd00::20]:8765"} {
 		t.Run(spec, func(t *testing.T) {
 			endpoint, err := entities.ParseEndpoint(spec)
 			if err != nil {
@@ -62,6 +71,18 @@ func TestEndpointStringRoundTrips(t *testing.T) {
 				t.Errorf("String() = %q, want %q", endpoint.String(), spec)
 			}
 		})
+	}
+}
+
+func TestParseEndpointRefusesPlainTCPAndSaysWhatReplacedIt(t *testing.T) {
+	_, err := entities.ParseEndpoint("tcp:127.0.0.1:8765")
+	if !errors.Is(err, entities.ErrPlainTCPRemoved) {
+		t.Fatalf("err = %v, want ErrPlainTCPRemoved", err)
+	}
+	for _, named := range []string{"tls:", "pair"} {
+		if !strings.Contains(err.Error(), named) {
+			t.Errorf("error %q does not name %s", err, named)
+		}
 	}
 }
 

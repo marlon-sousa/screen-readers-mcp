@@ -3,7 +3,7 @@
 // screenreader-mcp tests -- a whole session against the REAL Swift bridge.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 // ROLE: conformance scenario: the built server binary drives a session against the real VoiceOver bridge over a
-// real local socket and real loopback TCP.
+// real local socket.
 // VoiceOver is not involved; the harness fakes the reader at the bridge's AdapterFactory port.
 package conformance_test
 
@@ -114,15 +114,6 @@ func TestARealSwiftSessionOverTheLocalEndpoint(t *testing.T) {
 		t.Errorf("screenreader://reader-guidance did not carry the bridge's own text:\n%s", framed)
 	}
 
-	exerciseSwiftSpeech(t, harness, bridge)
-	disconnect(t, harness)
-}
-
-func TestARealSwiftSessionOverLoopbackTCP(t *testing.T) {
-	bridge := startSwiftBridge(t, "tcp")
-	harness := startServerAgainstSwift(t, bridge)
-
-	connectSwift(t, harness, bridge, "user")
 	exerciseSwiftSpeech(t, harness, bridge)
 	disconnect(t, harness)
 }

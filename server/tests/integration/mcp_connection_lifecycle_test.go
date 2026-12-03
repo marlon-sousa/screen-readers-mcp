@@ -119,7 +119,7 @@ func TestConnectingHandshakesAndDescribesTheSession(t *testing.T) {
 		t.Errorf("reader = %q %q, want what hello announced",
 			connected.Reader, connected.ReaderVersion)
 	}
-	if !strings.HasPrefix(connected.Endpoint, "tcp:") {
+	if !strings.HasPrefix(connected.Endpoint, "tls:") {
 		t.Errorf("endpoint = %q, want the one that answered", connected.Endpoint)
 	}
 	if connected.Mode != "silent" {

@@ -60,7 +60,7 @@ func (t *ListReaders) OutputSchema() json.RawMessage {
 								"liveness": {
 									"type": "string",
 									"enum": ["listening", "not listening", "unknown"],
-									"description": "Whether a bridge is listening there. \"unknown\" for TCP, which cannot be tested without connecting -- it is not a failure, and connect_reader will still try it."
+									"description": "Whether a bridge is listening there. \"unknown\" for a TLS endpoint, which cannot be tested without connecting -- it is not a failure, and connect_reader will still try it."
 								}
 							},
 							"required": ["endpoint", "liveness"]

@@ -27,7 +27,7 @@ func newHarness(t *testing.T, readers ...entities.ConfiguredReader) *harness {
 	t.Helper()
 	if len(readers) == 0 {
 		readers = []entities.ConfiguredReader{
-			testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765"),
+			testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765"),
 		}
 	}
 
@@ -333,7 +333,7 @@ func TestReconnectingAfterALossOpensAFreshSession(t *testing.T) {
 
 func TestListJoinsTheConfiguredReadersWithTheProbe(t *testing.T) {
 	pipe := testsupport.Endpoint(t, "local:nvdaMcpBridge")
-	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 
 	controller := controllers.NewConnection(
 		fakes.NewFakeEndpointSource(reader),
@@ -352,7 +352,7 @@ func TestListJoinsTheConfiguredReadersWithTheProbe(t *testing.T) {
 		t.Errorf("pipe = %q, want listening", listing.Readers[0].Endpoints[0].Liveness)
 	}
 	if listing.Readers[0].Endpoints[1].Liveness != entities.LivenessUnknown {
-		t.Errorf("tcp = %q, want unknown", listing.Readers[0].Endpoints[1].Liveness)
+		t.Errorf("tls = %q, want unknown", listing.Readers[0].Endpoints[1].Liveness)
 	}
 }
 
