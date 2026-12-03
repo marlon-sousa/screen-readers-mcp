@@ -26,7 +26,9 @@ ports `adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source
 `log_capture.py`, `bridge_config.py`, `event_bus.py`, plus `clock.py`,
 `message_channel.py`, `transcript.py`; adapters `json_lines_channel.py`,
 `file_transcript.py`, `text_file_writer.py`, `real_clock.py`, the `nvda_*.py`
-edge adapters, and the connection stack (`socket_transport.py`,
+edge adapters, `serial_cued_speech.py` (the one queue every cue-and-speak
+announcement goes through, behind the `cued_speech.py` seam and over the
+`cue_output.py` one, whose leaf is `nvda_cue_output.py`), and the connection stack (`socket_transport.py`,
 `named_pipe_transport.py`, `tls_listener.py` (behind the `arrivals.py` seam),
 `named_pipe_listener.py`,
 `authenticating_listener.py`, `build_listener.py`, `json_blocked_address_store.py`,

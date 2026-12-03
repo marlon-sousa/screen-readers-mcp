@@ -248,7 +248,8 @@ def test_five_wrong_passwords_block_the_address_even_from_the_right_password(bri
 		assert "unblock" in answer["message"]
 	finally:
 		agent.close()
-	# The bridge answers before it reports, so a report or a block can trail the answer the test has already read.
+	# The bridge answers before it reports, so a report or a block can trail the answer the test has
+	# already read.
 	wait_until(lambda: len(bridge.failures) == 6, awaiting="the locked-out attempt to be reported")
 	kinds = [kind for _, kind in bridge.failures]
 	assert kinds == [FailedAttempt.WRONG_PASSWORD] * 5 + [FailedAttempt.LOCKED_OUT]

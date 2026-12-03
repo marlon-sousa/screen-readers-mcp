@@ -25,16 +25,18 @@ from .adapters.ini_bridge_config import IniBridgeConfig
 from .adapters.json_blocked_address_store import JsonBlockedAddressStore
 from .adapters.nvda_adapter_factory import NvdaAdapterFactory
 from .adapters.nvda_announcer import NvdaAnnouncer
-from .adapters.nvda_cue import cue_and_speak
+from .adapters.nvda_cue_output import NvdaCueOutput
 from .adapters.nvda_gesture_resolver import NvdaGestureResolver
 from .adapters.nvda_log import NvdaLog
 from .adapters.nvda_log_capture import NvdaLogCapture
 from .adapters.nvda_main_thread import run_on_main
 from .adapters.nvda_session_signals import NvdaSessionSignals
 from .adapters.nvda_user_prompter import ACK_GESTURE, NvdaUserPrompter
+from .adapters.ports.cued_speech import Cue
 from .adapters.ports.listener import Listener
 from .adapters.ports.transport import LOCAL_PEER
 from .adapters.real_clock import RealClock
+from .adapters.serial_cued_speech import SerialCuedSpeech
 from .adapters.simple_event_bus import SimpleEventBus
 from .adapters.socket_local_addresses import SocketLocalAddresses
 from .adapters.text_config_file import TextConfigFile
@@ -69,13 +71,6 @@ _REMOTE_CUE_MS = 120
 _REMOTE_CUE_GAP_MS = 200
 
 
-def _say_to_the_person(text: str) -> None:
-	"""Heard in silent mode too: the live synth is spoken to directly."""
-	run_on_main(
-		lambda: cue_and_speak([text], hz=_REMOTE_CUE_HZ, ms=_REMOTE_CUE_MS, gap_ms=_REMOTE_CUE_GAP_MS)
-	)
-
-
 def _spoken_address(address: str) -> str:
 	# Translators: Names this computer in an announcement about a connection to the MCP bridge that came
 	# from a program on the same computer.
@@ -106,6 +101,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def __init__(self) -> None:
 		super().__init__()
 
+		self._cued_speech = SerialCuedSpeech(NvdaCueOutput())
 		config_path = os.path.join(_bridge_logs_dir(), "config", "config.ini")
 		self._log = NvdaLog()
 		self._config = IniBridgeConfig(TextConfigFile(config_path), self._log)
@@ -132,10 +128,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		logs_dir = _bridge_logs_dir()
 		nvda_version = buildVersion.version
 		bridge_version = _addon_version()
-		signals = NvdaSessionSignals()
-		announcer = NvdaAnnouncer()
+		signals = NvdaSessionSignals(self._cued_speech)
+		announcer = NvdaAnnouncer(self._cued_speech)
 		log_capture = NvdaLogCapture()
-		user_prompter = NvdaUserPrompter()
+		user_prompter = NvdaUserPrompter(self._cued_speech)
 		gesture_resolver = NvdaGestureResolver()
 		self._event_bus = SimpleEventBus()
 
@@ -187,6 +183,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				# A bind failure must not break add-on load.
 				log.error("nvdaMcpBridge: could not start the bridge server", exc_info=True)
 
+	def _say_to_the_person(self, text: str) -> None:
+		"""Heard in silent mode too: the live synth is spoken to directly."""
+		cue = Cue((text,), hz=_REMOTE_CUE_HZ, ms=_REMOTE_CUE_MS, gap_ms=_REMOTE_CUE_GAP_MS)
+		run_on_main(lambda: self._cued_speech.play(cue))
+
 	def _build_listener(self, mode: ConnectionMode) -> Listener:
 		return build_listener(mode, self._config, self._tls)
 
@@ -201,20 +202,20 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if remote is not None and remote != previous:
 			# Translators: Spoken when a computer elsewhere on the network starts controlling NVDA
 			# through the MCP bridge. {address} is that computer's IP address.
-			_say_to_the_person(_("Remote connection from {address}").format(address=remote))
+			self._say_to_the_person(_("Remote connection from {address}").format(address=remote))
 		elif previous is not None and remote is None:
 			# Translators: Spoken when the computer that was controlling NVDA over the network disconnects.
-			_say_to_the_person(_("Remote connection ended"))
+			self._say_to_the_person(_("Remote connection ended"))
 
 	def _on_failed_attempt(self, address: str, kind: FailedAttempt) -> None:
 		"""Runs on the accept thread; every report is logged, and spoken unless the throttle holds it back."""
 		log.info(f"nvdaMcpBridge: failed connection attempt from {address}: {kind.value}")
 		if self._throttle.admit(address):
-			_say_to_the_person(_failed_attempt_text(_spoken_address(address), kind))
+			self._say_to_the_person(_failed_attempt_text(_spoken_address(address), kind))
 
 	def _announce_block(self, address: str) -> None:
 		log.info(f"nvdaMcpBridge: blocked {address} after {WRONG_PASSWORDS_BEFORE_BLOCK} wrong passwords")
-		_say_to_the_person(
+		self._say_to_the_person(
 			# Translators: Spoken when the MCP bridge blocks an address that guessed the password wrong too
 			# many times in a row. {address} is that computer's IP address and {count} how many wrong
 			# passwords it sent.

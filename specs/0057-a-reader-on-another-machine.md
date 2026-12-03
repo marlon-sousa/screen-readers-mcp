@@ -243,6 +243,8 @@ a scan quiet.
 4. All of these are spoken whether or not the bridge dialog is open, and in
    silent mode too: they go through the same live channel the session-start
    tones and persona line already use.
+5. **They are spoken one at a time, in the order they happened** (3.6), with
+   every other announcement that plays a cue and then speaks.
 
 ---
 
@@ -462,6 +464,73 @@ A store that cannot be read is logged and treated as empty, so a damaged file
 never stops the bridge from starting; a store that cannot be written is
 logged, and the block still holds in memory until NVDA restarts.
 
+### 3.6 Announcements are spoken one at a time — **decided in conversation, 2026-12-03**
+
+Four announcements play a cue — a beep, a second beep after a gap — and then,
+after a second gap, speak straight to the synthesizer so that they are heard in
+a silent session: the remote-connection and failed-attempt sentences of 2.4
+(`plugin.py`, gap 200 ms), `announce` and the silence-cap notices
+(`NvdaAnnouncer`, 160 ms), the session-start persona line (`NvdaSessionSignals`,
+300 ms) and `askUser`'s question (`NvdaUserPrompter`, 160 ms). Each ran on timers
+of its own and assumed it was alone.
+
+**Measured on NVDA 2026.3.2:** an agent that connects from another machine and
+calls `askUser` at once starts all three of its cues within 10 ms of each other.
+The person heard the beeps overlap and the question **before** "Remote
+connection from …": whichever cue had the shortest gap spoke first.
+
+**The rule:** every cue-and-speak announcement goes through **one queue**, and
+each starts only after the one before it has been **spoken**, in the order they
+were triggered. The tones, gaps, words and the bypass of capture are unchanged.
+
+1. **Spoken means the synthesizer said so.** NVDA's `synthDoneSpeaking`
+   extension point is notified by every shipped driver when its queue drains
+   (`synthDrivers/espeak.py` `_onIndexReached(None)`, `oneCore.py` `_processQueue`,
+   `sapi5.py` `_onEndStream`), and it follows a direct `synth.speak()` as much as
+   one from NVDA's speech manager, because it is the driver that notifies.
+   **A cancelled utterance never reports done** — eSpeak's `stop()` makes its
+   callback abort synthesis before the end-of-speech call — so
+   `speech.extensions.speechCanceled`, which `cancelSpeech` notifies after it
+   has cancelled the synthesizer, ends the announcement too: the person pressing
+   Control to silence a long question has finished hearing it.
+2. **A bound releases a queue the synthesizer never releases**, for a
+   third-party driver that does not notify, or a signal lost any other way. It
+   starts at the first beep and is the two gaps plus `5 s + 100 ms per
+   character` of the words. A fixed bound would fire in the middle of a long
+   `askUser` question on a synthesizer that works, which is the defect again;
+   100 ms a character is slower than any speech rate a person is likely to use,
+   so on a working synthesizer the bound is never what ends an announcement.
+   Starting it at the first beep means a failure part-way through — a timer that
+   never fires, a synthesizer that raises — cannot hold the queue either.
+3. **No synthesizer means nothing to wait for**: the announcement ends when its
+   words would have been spoken.
+4. **Nothing is registered while the queue is empty**, which is hard invariant
+   3: the two extension-point handlers are registered just before the words are
+   handed to the synthesizer and unregistered when that announcement ends, by
+   whichever signal ends it, and its bound is stopped then. The queue is idle
+   whenever nothing is being announced, session or no session.
+5. **What is queued plays, even after the session that queued it has ended.**
+   The queue knows nothing of sessions: "Remote connection ended" and the failed
+   attempts of 2.4 are queued with no session at all, and each announcement was
+   true when it was made. A question queued behind another announcement by a
+   session that then ends is still spoken; the bound of rule 2 is what limits it.
+6. **A signal that arrives for an announcement that has already ended is
+   ignored.** The handlers are notified on the synthesizer's thread and
+   marshalled to NVDA's main thread, so one can arrive after the bound has
+   ended its announcement; it must not end the next one.
+7. **Everything runs on NVDA's main thread.** The callers already marshal with
+   `run_on_main`, the timers fire there, and the leaf marshals the two
+   notifications with `wx.CallAfter`, so the queue takes no lock.
+
+**Honest limit.** A `synthDoneSpeaking` that NVDA's own speech triggers can
+arrive just after this queue has handed its words over, and end the
+announcement early. The next one may then beep while these words are still
+being spoken — what happened before this rule, never worse — and its words
+still queue behind them in the synthesizer, so the order holds.
+
+The session-start and session-end tone pairs that speak nothing still play
+directly: they are not cue-and-speak announcements.
+
 ---
 
 ## Part 4 — the server (11.38b)
@@ -677,6 +746,10 @@ Paths under the bridge are relative to
 | `adapters/file_tls_identity.py` | leaf: generates the P-256 key and certificate with `cryptography`, writes and reads the two PEM files. | Built by `plugin.py`. |
 | `adapters/authenticating_listener.py` | adapter: implements `Listener` over the `Arrivals` seam. Closes an arrival untouched while the bridge is in use; otherwise completes the handshake, reads the `authenticate` line within the deadline, consults `AddressBlocks` and `PasswordHasher`, writes the answer, and returns the transport or closes it, reporting every failure (2.4). Every decision of Part 2 lives here. | Built by `build_listener`; holds `Clock`, `BridgeConfig` (for the hash, read per connection), `PasswordHasher`, `AddressBlocks`, a query for whether a session is active, and the two callbacks of 3.5. |
 | `views/password_dialog.py` | view: the New / Confirm password dialog. | Built by `BridgeDialog`; calls `PasswordHasher` and `BridgeConfig`. |
+| `adapters/ports/cued_speech.py` | seam: `CuedSpeech` (`play(cue)`, main thread only), and in the same file `Cue`, a frozen dataclass of the words, the first tone's pitch, the tone length, the gap and the optional second pitch (3.6). | Implemented by `SerialCuedSpeech`; used by `NvdaAnnouncer`, `NvdaSessionSignals`, `NvdaUserPrompter` and `plugin.py`. |
+| `adapters/serial_cued_speech.py` | adapter: implements `CuedSpeech` as the queue of 3.6 — plays one cue at a time, watches for the end of its speech only while its words are being spoken, ends it on that signal, on no synthesizer or on the bound, ignores a late signal, and starts the next. Every decision of 3.6 lives here. | Holds the `CueOutput` seam; built once by `plugin.py` and handed to all four callers. |
+| `adapters/ports/cue_output.py` | seam: `CueOutput` — `beep(hz, ms)`, `call_later(ms, action)` returning a function that stops the timer, `speak(words) -> bool` (false when there is no synthesizer), `watch_speech_end(callback)` and `stop_watching_speech_end()`. | Implemented by the leaf below and `tests/fakes/cue_output.py`, whose timers run on a virtual clock. |
+| `adapters/nvda_cue_output.py` | leaf: `tones.beep`, `wx.CallLater`, `getSynth().speak()`, and one handler registered on both `synthDriverHandler.synthDoneSpeaking` and `speech.extensions.speechCanceled`, marshalling to the main thread with `wx.CallAfter`. Holds the handler as a bound method, because extension points keep only weak references. | Built by `plugin.py`; used by `SerialCuedSpeech`. |
 
 **Amended**
 
@@ -695,10 +768,15 @@ Paths under the bridge are relative to
 | `buildVars.py` | Nothing to bundle: `cryptography` ships with NVDA. |
 | `pyproject.toml` (bridge) | `cryptography==46.0.5` as a dev dependency, matching NVDA 2026.1, so the leaves run in tests. NVDA 2026.3.2 ships 50.0.2; both expose `Argon2id` under the binding name of 3.2. |
 | `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS: what to give whoever runs the server. |
+| `adapters/nvda_cue.py` | Deleted: its `cue_and_speak` becomes `SerialCuedSpeech` over `NvdaCueOutput` (3.6). |
+| `adapters/nvda_announcer.py`, `adapters/nvda_session_signals.py`, `adapters/nvda_user_prompter.py` | Each takes the shared `CuedSpeech` in its constructor and plays its cue through it; tones, gaps and words unchanged. The tone pairs that speak nothing stay direct. |
+| `plugin.py` (3.6) | Builds `SerialCuedSpeech(NvdaCueOutput())` once and hands it to the three adapters above and to its own announcements of 2.4. |
 
 **Tests**: one unit test module per added or amended file, mirrored as usual;
-`tests/fakes/password_hasher.py`, `tests/fakes/tls_identity.py` and
-`tests/fakes/arrivals.py`; and
+`tests/fakes/password_hasher.py`, `tests/fakes/tls_identity.py`,
+`tests/fakes/arrivals.py` and `tests/fakes/cue_output.py`;
+`tests/unit/adapters/test_serial_cued_speech.py`, which drives the queue on the
+fake's virtual clock — no leaf, so no test for `nvda_cue_output.py`; and
 `tests/integration/test_tls_session_roundtrip.py` (replacing
 `test_socket_session_roundtrip.py`), which runs the **real** `TlsListener`,
 `AuthenticatingListener`, Argon2 hasher and session stack over loopback with a
