@@ -1,0 +1,720 @@
+# 0057 — A reader on another machine
+
+Status: **agreed in conversation 2026-12-03.** Board entry **11.38**, both lanes, in two PRs:
+**11.38a** (lane 1, the NVDA bridge) and **11.38b** (lane 2, the server). The
+first release, **0.1.0** of the server and of the NVDA bridge, is tagged after
+11.38b merges.
+
+The one-line summary:
+
+> **A screen reader may now be driven from another machine, and the price of
+> that is paid once, at the door: the connection is TLS, the bridge is known by
+> the hash of its public key, and the caller proves a password before a single
+> wire message is read.**
+
+Part 1 records the rules for every way this system can be deployed, which were
+agreed in conversation on 2026-12-03 and bind every later entry. Parts 2 to 6
+are what 11.38 builds: TLS on the hop from the server to a bridge, end to end,
+for the NVDA bridge only.
+
+---
+
+## Part 1 — the rules, for every deployment — **agreed in conversation, 2026-12-03**
+
+### 1.1 Two hops, chosen independently
+
+The system has two hops, and a deployment chooses each one separately:
+
+- the **front hop**, from the agent's MCP client to the server;
+- the **back hop**, from the server to a bridge.
+
+The back hop is chosen **per bridge, not per server**: one server can hold its
+own machine's reader over the local endpoint and another machine's over TLS.
+
+| Flavor | Front hop | Back hop | Built by |
+|---|---|---|---|
+| Local | stdio | local endpoint | already built |
+| Remote bridge | stdio | TLS | **this spec** |
+| Remote server | remote (see 1.4) | local endpoint | a later entry |
+| Remote hub | remote (see 1.4) | TLS | a later entry |
+
+"Hub" means one server holding **several** machines at once. Until the entry
+that builds it, a server holds one reader at a time, as it does today; the
+remote bridge flavor is that one reader being on another machine.
+
+```mermaid
+---
+accTitle: The two hops and how each may be carried
+accDescr: The MCP client reaches the server over stdio today, or over a remote front hop that a later entry builds. The server reaches each bridge either over the local endpoint, on the same machine, or over TLS with a password, on another machine. Each bridge then drives its own screen reader.
+---
+flowchart LR
+	client[MCP client] -->|stdio, or a remote front hop later| server[screenreader-mcp]
+	server -->|local endpoint, same machine| local[Bridge on this machine]
+	server -->|TLS and a password, another machine| remote[Bridge on another machine]
+	local --> readerA[Screen reader]
+	remote --> readerB[Screen reader]
+```
+
+### 1.2 Security
+
+1. **Any hop that leaves the machine is encrypted and authenticated.** There is
+   no "trusted network" switch.
+2. **A local hop carries no password.** The operating system protects it: the
+   named pipe admits only its owner, and the Unix socket relies on its file
+   permissions.
+3. **TCP always means TLS and a password**, on loopback too. Unprotected TCP is
+   no longer a transport.
+4. **A bridge is identified by the hash of its public key, pinned by whoever
+   dials it.** Not a certificate authority, and not the certificate's own
+   fingerprint, so a certificate can be reissued over the same key without
+   breaking a pin.
+5. **Secrets never pass through the agent.** Passwords live in the environment
+   or in a credentials file kept apart from the reader configuration. Tools
+   name readers; no tool parameter or result ever carries a password or a key.
+6. **The network is off by default, and only a human turns it on.** No tool can
+   start a listener, set a password or trust a key.
+
+### 1.3 Connections and the person at the machine
+
+7. **One connection per machine.** A bridge serves one session at a time and
+   **refuses** a second caller with a reason naming who holds it, rather than
+   leaving the caller waiting.
+8. **One agent session may hold several machines, and several sessions may run
+   at once**, as long as no two hold the same machine. (The hub entry builds
+   this; 11.38 only has to avoid contradicting it.)
+9. **When a session holds more than one machine, every call names its target.**
+   A call without one is refused, never guessed. (Also the hub entry's.)
+10. **The person at a machine is told when a connection from another machine
+    starts and ends**, out loud, because someone elsewhere now controls their
+    keyboard.
+11. **A broken network never leaves anyone mute.** A dropped connection is a
+    teardown, and it is the bridge's own timers that restore speech, never an
+    instruction from a server the network can no longer reach.
+
+### 1.4 Contract
+
+12. **The wire contract carries the same JSON lines on every transport.**
+    Authentication happens **before `hello`**, in a preamble that only the TLS
+    transport has. `PROTOCOL_VERSION` does not move for it (shared/AGENTS.md:
+    nothing at version 1 has been released).
+13. **The rules describe behaviour, never a language or a library**, so they
+    hold whether the server stays in Go or not.
+14. **A session lives exactly as long as its connection.** No transport may let
+    a session outlive its connection without a bounded timeout and a defined
+    teardown. This is why the remote front hop is a later entry with a spec of
+    its own: the preferred shape is a relay that carries stdio over TLS, and
+    Streamable HTTP is parked until a client that cannot start a local process
+    needs it.
+
+---
+
+## Part 2 — the connection, step by step
+
+This is the sequence a TLS connection goes through. Steps 1 to 4 are new; from
+step 5 on, everything is exactly what the local endpoint does today.
+
+```mermaid
+---
+accTitle: How a server connects to a bridge over TLS
+accDescr: The server opens TCP to the bridge and completes a TLS 1.3 handshake. It compares the hash of the bridge's public key with the pinned hash and hangs up if they differ. It sends one line carrying the password. The bridge checks the password against its stored hash and the lockout, and replies either refused with a reason, then closes, or authenticated. Only then does the ordinary hello begin.
+---
+sequenceDiagram
+	participant S as Server
+	participant B as Bridge
+	S->>B: TCP connect, then TLS 1.3 handshake
+	Note over S: Compare the bridge's public key hash with the pin. Hang up if different.
+	S->>B: authenticate, with the password
+	Note over B: Check the lockout, then the password against the stored hash
+	alt refused
+		B->>S: refused, with a reason
+		B--xS: close
+	else accepted
+		B->>S: authenticated
+		S->>B: hello, and the session as today
+	end
+```
+
+1. **TCP and TLS.** TLS 1.3 only, on both sides. The bridge presents a
+   self-signed certificate; the server ignores every property of it except the
+   public key.
+2. **The pin.** The server hashes the bridge's public key (SHA-256 over the
+   DER-encoded SubjectPublicKeyInfo) and compares it with the pin configured for
+   that endpoint. A mismatch ends the connection before anything is sent, so a
+   wrong bridge never receives the password.
+3. **The password.** The server sends one JSON line:
+   `{"type": "authenticate", "password": "…"}`.
+4. **The answer.** The bridge replies with one JSON line, either
+   `{"type": "authenticated"}` or `{"type": "refused", "reason": "…",
+   "message": "…"}`, and on a refusal it closes the connection.
+
+### 2.1 Refusals
+
+| `reason` | When | What `message` says |
+|---|---|---|
+| `wrong-password` | The password does not match. | Only that. Never how many attempts remain. |
+| `locked-out` | This address failed too often (2.3). | When the address may try again. |
+| `busy` | Another session holds this bridge (rule 7). | Who holds it, and since when. |
+
+`busy` is sent **only after the password is accepted**, so an unauthenticated
+caller learns nothing about who is using the machine.
+
+**`busy` applies to the local endpoint too.** Today a second local caller either
+fails to connect at all (the pipe has no free instance) or waits. From 11.38a
+the bridge keeps accepting while a session runs and answers any second caller
+with the same `refused` line, `busy`, in place of a reply to its `hello`. The
+server recognises that line wherever a response was expected.
+
+### 2.2 Timing
+
+- **The TLS handshake and the `authenticate` line must both arrive within 10
+  seconds of accepting**, or the bridge closes the connection. This bounds how
+  long one silent caller can occupy the accept loop.
+- **A session's lifetime is unchanged.** The heartbeat, the inactivity watchdog
+  and the silence cap all apply exactly as over the pipe, and they are what
+  rule 11 relies on.
+
+### 2.3 Lockout
+
+Kept per remote address, in the bridge's memory, and forgotten when NVDA
+restarts:
+
+1. **Five consecutive failures from one address lock it out for 60 seconds.**
+2. **Each further lockout of the same address doubles**, up to one hour.
+3. **A success clears that address's record.**
+4. **A lockout is announced to the person at the machine**: "Blocked
+   connections from 192.168.1.20 after repeated wrong passwords." Individual
+   failures are not announced, so a scan cannot make the machine chatter.
+
+### 2.4 Announcements
+
+When a session from another machine starts, NVDA says "Remote connection from
+192.168.1.20", and when it ends, "Remote connection ended". These are spoken
+whether or not the bridge dialog is open, and in silent mode too: they go
+through the same live channel the session-start tones and persona line already
+use. A session over the local endpoint announces exactly what it does today.
+
+---
+
+## Part 3 — the bridge (11.38a)
+
+### 3.1 Connection modes
+
+`ConnectionMode` keeps two members:
+
+| Mode | Value in `config.ini` | Listens on |
+|---|---|---|
+| Named pipe (default) | `namedPipe` | `\\.\pipe\nvdaMcpBridge`, unchanged |
+| TLS | `tls` | the configured address and port, TLS and a password |
+
+`loopbackTcp` and `remoteTcp` are deleted. A `config.ini` that still says either
+falls back to the named pipe through the path an unrecognised value already
+takes: a warning in NVDA's log, and the dialog showing the mode it is now in.
+Nobody had a password, so there is nothing to carry over.
+
+### 3.2 What `config.ini` holds
+
+The same file and section as today, `[nvdaMcpBridge]`, gains:
+
+| Key | Meaning |
+|---|---|
+| `tlsAddress` | The address to bind. |
+| `tlsPort` | The port to bind. |
+| `passwordHash` | The Argon2id hash, as a PHC string. |
+
+**None of the three has a default — agreed in conversation, 2026-12-03.** Where
+the bridge listens on a network is a decision a person makes, so it is never
+made for them. A key that is absent or invalid means TLS mode cannot start
+(3.4), and `build_listener` refuses to build a TLS listener rather than
+guessing. `protocol.DEFAULT_PORT` stops being a default for anything the NVDA
+bridge listens on.
+
+The hash is written by `cryptography`'s `Argon2id.derive_phc_encoded` and
+checked by `verify_phc_encoded`, with **memory 19,456 KiB, 2 passes, 1 lane,
+a 16-byte random salt and a 32-byte output**. The parameters travel inside the
+PHC string, so changing them later breaks no stored hash.
+
+**The password itself is never stored, logged or kept in memory** past the
+moment it is hashed or checked.
+
+### 3.3 The bridge's identity
+
+- **Generated on first need**: when the dialog first shows TLS mode, or when
+  the bridge first starts in it, whichever comes first.
+- **An ECDSA P-256 key and a self-signed certificate over it**, valid for 20
+  years. Expiry is irrelevant to the server, which checks only the key, so
+  there is no renewal and the pin never changes on its own.
+- **Stored as `key.pem` and `cert.pem` in `nvdaMcpBridge\tls\`**, beside
+  `config.ini`, in the user's own NVDA configuration folder.
+- **The pin** is `sha256=` followed by the SHA-256 of the DER-encoded
+  SubjectPublicKeyInfo, in unpadded base64url: 43 characters after the prefix.
+- **Deleting the folder makes a new identity**, which every paired server will
+  then refuse, by design. There is no button for this in 11.38 (see Part 7).
+
+### 3.4 The dialog
+
+The connection mode choice offers **Named pipe** and **TLS**. With TLS
+selected, these controls appear below it, in this tab order:
+
+1. **Address** — an edit field, from `tlsAddress`, empty until a person fills
+   it.
+2. **Port** — an edit field, from `tlsPort`, empty until a person fills it. An
+   edit field rather than a spin control, because a spin control always holds
+   some number and so would be a default by another name.
+3. **Password** — a read-only field saying "set" or "not set". Read-only rather
+   than a label so that Tab reaches it.
+4. **Set password… / Change password…** — a button, labelled by whether one is
+   set. It opens a small dialog with *New password* and *Confirm password*, then
+   OK and Cancel. On OK, if the two match and are not empty, the bridge hashes
+   the password, stores the hash and discards the text. It never asks for the
+   current password, because anyone at the keyboard can already delete the hash
+   from `config.ini`. A new password applies to the **next** connection; a
+   session already running continues.
+5. **Address in the pairing string** — shown only when the bind address is
+   `0.0.0.0`, because then the bridge cannot know which of its addresses the
+   server will reach. A choice of this machine's IPv4 addresses and its host
+   name.
+6. **Key fingerprint** — a read-only field holding the pin, so a screen reader
+   can review it character by character.
+7. **Copy pairing string** — copies one line to the clipboard (Part 5).
+   Disabled until the address and port are valid, since the string contains
+   them.
+8. **Readiness** — a read-only field, last before the buttons, saying what is
+   still missing, for example "Before starting: enter a bind address; set a
+   password", or "Ready to start" when nothing is.
+
+#### Validation — **agreed in conversation, 2026-12-03**
+
+Each field is checked as it changes, and **a value is stored in `config.ini`
+only once it is valid**, so the file never holds an address the bridge cannot
+bind.
+
+| Field | Valid when | Otherwise the readiness field says |
+|---|---|---|
+| Address | An IPv4 or IPv6 literal (a host name is refused: a bind needs one exact address, and a name can resolve differently tomorrow) that is either `0.0.0.0` or one of this machine's own addresses, loopback included. | "not an IP address", or "this machine has no address …" |
+| Port | A whole number from 1024 to 65535; lower numbers belong to well-known services. | "the port must be a number from 1024 to 65535" |
+| Password | A hash is stored. | "set a password" |
+
+The address check is a pure function over the machine's address list, which a
+small leaf reads, so every rule above is unit-tested against a fake list.
+
+**In TLS mode, Start is disabled until all three are valid.** That is rule 3,
+and the absence of defaults, enforced where the person meets them. A disabled
+button is skipped by Tab, so a screen reader user could otherwise tab through
+the dialog and never learn that Start exists or why it is unavailable; the
+readiness field is what tells them, and it is reachable by Tab in every state.
+The auto-start setting obeys the same rule: a bridge set to start with NVDA in
+TLS mode, with any of the three invalid, logs why and stays stopped.
+
+**The password fields are never pre-filled.** There is nothing to fill them
+with, and fake characters would be read aloud as content.
+
+### 3.5 Accepting while a session runs
+
+`BridgeServer` today runs each session on its accept thread, so nothing is
+accepted until the session ends. From 11.38a:
+
+- **The accept loop keeps running** and hands each established session to a
+  session thread of its own.
+- **A connection that arrives while a session is active** is authenticated (on
+  TLS), answered `busy` (2.1) and closed.
+- **`ServerStatus` gains the peer**: who holds the session, as "this machine" or
+  the remote address. That is what `busy` names and what the dialog's status bar
+  shows.
+
+---
+
+## Part 4 — the server (11.38b)
+
+### 4.1 Endpoints
+
+- **`tls:<host>:<port>` is a new endpoint kind.** The host may be a name, an
+  IPv4 address or a bracketed IPv6 address.
+- **`tcp:` is no longer an endpoint kind.** A configuration that uses it fails to
+  load with a message saying that plain TCP was removed and naming `tls:` and
+  the `pair` command. `requireLoopback` is deleted with it: a `tls:` endpoint may
+  name any host, because the pin and the password are now what protect it.
+- **A `tls:` endpoint must carry a pin and a credential name.** One without
+  either is a configuration error, reported when the configuration loads rather
+  than when an agent connects.
+- **`--reader` cannot declare a `tls:` endpoint.** The flag lives in the MCP
+  client's configuration and in process listings, and it has no room for a pin
+  or a credential. It says so and points at `pair`.
+- **The shipped defaults lose `tcp:127.0.0.1:8765`** for both readers.
+
+### 4.2 The configuration file
+
+A reader's `endpoints` may now hold objects as well as strings:
+
+```json
+{
+	"readers": [
+		{
+			"name": "lab-nvda",
+			"endpoints": [
+				{
+					"address": "tls:192.168.1.20:8765",
+					"pin": "sha256=Wq3h0Rk9…",
+					"credential": "lab-nvda"
+				}
+			]
+		}
+	]
+}
+```
+
+A string is shorthand for `{"address": "…"}` and stays valid for `local:`
+endpoints.
+
+### 4.3 The user configuration file
+
+A new layer, loaded on every start when it exists, from the operating system's
+own user configuration directory (Go's `os.UserConfigDir`):
+
+| Host | Path |
+|---|---|
+| Windows | `%APPDATA%\screenreader-mcp\readers.json` |
+| macOS | `~/Library/Application Support/screenreader-mcp/readers.json` |
+| Linux | `$XDG_CONFIG_HOME/screenreader-mcp/readers.json`, or `~/.config/…` |
+
+The layers, lowest to highest, each replacing whole readers by name exactly as
+today:
+
+1. the embedded defaults;
+2. **the user configuration file** (new; absent is not an error);
+3. the `--config` file;
+4. `--reader` flags.
+
+### 4.4 Credentials — **agreed in conversation, 2026-12-03**
+
+The `credential` field is a **name**. The password is looked up, at connect
+time, in this order:
+
+1. **The environment variable `SCREENREADER_MCP_CREDENTIAL_<NAME>`**, with the
+   name upper-cased and every character outside `A-Z0-9` turned into `_`. On a
+   cloud or CI machine this is the primary route: the person puts the password
+   into the platform's secret settings, the way an API key is provided, and the
+   agent never sees it.
+2. **The credentials file**, `credentials.json`, in the same directory as the
+   user configuration file (4.3) and **separate from it**, mapping credential
+   names to passwords. On POSIX the server refuses to read it when anyone but
+   its owner can read it, and says how to fix that, as SSH does with a private
+   key; on Windows it inherits `%APPDATA%`'s per-user permissions.
+
+A credential found in neither fails the connection with a message naming the
+credential, the variable that would supply it, and `pair`. **The password is
+never logged**, and no error message contains it. The server reads it at the
+moment of connecting and does not keep it for the session.
+
+**Why the reader and its password live in different files.** `readers.json`,
+holding the address and the pin, is not secret: it can be committed to a
+repository and passed with `--config`, which is what an ephemeral cloud machine
+needs, since its user configuration directory disappears with it. Only the
+password needs handling, and it is kept where a copied or committed reader file
+cannot carry it.
+
+**The operating system's credential vault is not used.** It was considered and
+set aside for 0.1.0, because it fails in exactly the setting this spec is for: a
+headless Linux machine usually has no Secret Service, and a key-based SSH login
+to Windows cannot reach Credential Manager (DPAPI needs the logon's password;
+recalled rather than measured). A file readable only by its owner is the same
+bar `~/.aws/credentials`, `~/.pgpass` and an unencrypted SSH key meet every day.
+The vault may return later as an optional third source if a desktop user asks
+for it.
+
+### 4.5 The `pair` command
+
+`screenreader-mcp pair "<pairing string>"`, run by a person in a terminal:
+
+1. **Parses the pairing string** and refuses anything malformed.
+2. **Connects and checks the pin** from the string. Pinning is in force from
+   the very first connection, so there is no trust-on-first-use step to
+   intercept.
+3. **Asks for the password**, without echoing it.
+4. **Authenticates for real**, so a wrong password fails now rather than in an
+   agent's session. A `busy` answer counts as success: the password was
+   accepted.
+5. **Asks for a reader name**, offering the bridge's reader identity (`nvda`)
+   as the default, and refuses a name that would silently replace a reader it
+   did not write without asking first.
+6. **Writes the password** into the credentials file under that name, and
+   **writes the reader** into the user configuration file, creating each if
+   needed with owner-only permissions and preserving every other entry.
+
+Two options adapt it to machines with nobody at a terminal:
+
+- **`--password-stdin`** reads the password from standard input instead of
+  asking, for provisioning scripts. Never from an argument: an argument shows up
+  in process listings and shell history.
+- **`--no-store`** verifies the password and writes the reader, but stores no
+  password; it prints the name of the environment variable to set instead. Run
+  on a person's own machine, it produces a `readers.json` that can be committed
+  for a cloud machine whose password comes from the environment.
+
+**`screenreader-mcp unpair <name>`** removes a reader from the user
+configuration file and its password from the credentials file together, so a
+removed reader never leaves its password behind.
+
+After `pair`, the agent connects with `connect_reader("lab-nvda")` and never
+sees the password. `pair` and `unpair` are terminal commands and nothing else:
+no MCP tool reaches them (rule 6).
+
+### 4.6 Errors an agent sees
+
+`connect_reader` on a TLS endpoint can now fail in new ways, each with a
+message that names the cause and the human's remedy:
+
+| Cause | The message says |
+|---|---|
+| The pin does not match | The bridge's key changed or this is not the bridge that was paired; pair again only if the change is expected. |
+| `wrong-password` | The stored password is wrong; run `pair` again. |
+| `locked-out` | The bridge is refusing this machine until the time it gave. |
+| `busy` | Who holds the bridge and since when. |
+| No credential | Which credential is missing, the environment variable that would supply it, and `pair`. |
+| Credentials file readable by others | The file and the command that restricts it. |
+
+---
+
+## Part 5 — the pairing string, and where the contract records it
+
+```text
+screenreader-pair:tls:192.168.1.20:8765#sha256=Wq3h0Rk9…
+```
+
+The scheme, then the endpoint exactly as the server's configuration spells it,
+then `#` and the pin. Nothing in it is secret: it lets a server recognise the
+bridge, not impersonate it, so it may be sent by chat or email.
+
+**`specs/wire/v1/protocol.md` gains a TLS section** carrying: the transport, the
+pin's definition, the preamble of Part 2, the refusal reasons, the 10-second
+bound, and the pairing string. The preamble's two messages and the refusal are
+added to `protocol.py` as dataclasses, so they reach `schema.json` and the
+generated Go binding like every other wire shape, and the drift gate covers
+them. The pairing string and the pin get **shared test vectors** in
+`specs/wire/v1/`, read by both the Python and the Go tests, so the two
+implementations cannot drift on the encoding.
+
+---
+
+## Part 6 — class/file layout
+
+Paths under the bridge are relative to
+`bridges/nvda/addon/globalPlugins/nvdaMcpBridge/`; under the server, to
+`server/`.
+
+### 6.1 Shared contract
+
+| File | Change | Role and collaborators |
+|---|---|---|
+| `shared/screenreader_wire/protocol.py` | amended | Adds `AuthenticateRequest`, `Authenticated` and `Refused` (with `RefusalReason`, a `StrEnum`) and their `from_dict` validation. Stays stdlib-only. |
+| `specs/wire/v1/schema.json` | regenerated | From the above. |
+| `bridges/voiceover/Sources/ScreenReaderWire/` | amended | The three shapes as hand-written Swift value types, with no behaviour, because `scripts/drift.py --swift` fails while any schema shape is missing from the Swift binding. The VoiceOver bridge does not use them until it implements TLS. |
+| `specs/wire/v1/protocol.md` | amended | The TLS section of Part 5; the transport list becomes local endpoint and TLS; "never a routable interface" becomes rules 1 to 3. |
+| `specs/wire/v1/tls-vectors.json` | added | Test vectors: SPKI bytes to pin, and pairing strings to their parts, valid and invalid. |
+
+### 6.2 The NVDA bridge (11.38a)
+
+**Added**
+
+| File | Role | Collaborators |
+|---|---|---|
+| `domain/entities/key_pin.py` | entity: the `sha256=` pin, from SPKI DER bytes, formatting and comparing. Pure (hashlib, base64). | Built by the identity adapter; read by the dialog. |
+| `domain/entities/pairing_string.py` | entity: formats the pairing string from an endpoint and a pin. | Used by the dialog. |
+| `domain/entities/auth_lockout.py` | entity: per-address failure counts and lockout deadlines (2.3). | Holds a `Clock` reading; used by the authenticating listener. |
+| `domain/entities/tls_settings.py` | entity: validates an address, a port and the presence of a hash against a list of this machine's addresses, and answers what is still missing (3.4). Pure (`ipaddress`). | Used by the dialog, `build_listener` and auto-start. |
+| `adapters/ports/local_addresses.py` | seam: `addresses() -> list[str]`, this machine's own IP addresses. | Implemented by the leaf below and a fake. |
+| `adapters/socket_local_addresses.py` | leaf: reads the machine's addresses through `socket`. | Built by `plugin.py`. |
+| `adapters/ports/password_hasher.py` | seam: `hash(password) -> str`, `verify(phc, password) -> bool`. | Implemented by the Argon2 leaf and a fake. |
+| `adapters/argon2_password_hasher.py` | leaf: `cryptography`'s Argon2id, PHC-encoded, with the parameters of 3.2. | Built by `plugin.py`. |
+| `adapters/ports/tls_identity.py` | seam: `load_or_create() -> TlsIdentityFiles` (key path, cert path, SPKI DER). | Implemented by the leaf below and a fake. |
+| `adapters/file_tls_identity.py` | leaf: generates the P-256 key and certificate with `cryptography`, writes and reads the two PEM files. | Built by `plugin.py`. |
+| `adapters/authenticating_listener.py` | adapter: implements `Listener` over an inner `Listener` seam. Reads the `authenticate` line within the deadline, consults `AuthLockout` and `PasswordHasher`, writes the answer, and returns the transport or closes it. Every decision of Part 2 lives here. | Built by `build_listener`; holds `Clock`, `BridgeConfig` (for the hash, read per connection), `PasswordHasher`, `AuthLockout`, and a callback for the lockout announcement. |
+| `views/password_dialog.py` | view: the New / Confirm password dialog. | Built by `BridgeDialog`; calls `PasswordHasher` and `BridgeConfig`. |
+
+**Amended**
+
+| File | Change |
+|---|---|
+| `domain/entities/connection_mode.py` | `LOOPBACK_TCP` and `REMOTE_TCP` deleted; `TLS = "tls"` added. |
+| `domain/ports/bridge_config.py` | Gains get/set for `tlsAddress`, `tlsPort` and `passwordHash`, each `None` when absent, since none has a default. |
+| `adapters/ini_bridge_config.py` | Implements them. |
+| `adapters/tcp_listener.py` → `adapters/tls_listener.py` | Renamed; the leaf now wraps its socket in an `ssl.SSLContext` (TLS 1.3 minimum, the identity's two files) and performs the handshake within the deadline. Still a leaf: every decision is in the context it is handed or the layer above. |
+| `adapters/socket_transport.py` | Unchanged behaviour; now also wraps an `SSLSocket`, which raises the same timeout. |
+| `adapters/ports/transport.py` | Gains `peer: str`, "this machine" for the local endpoint or the remote address. Every `Transport` and fake implements it. |
+| `adapters/build_listener.py` | Builds `AuthenticatingListener` over `TlsListener` for `TLS`; refuses, naming what is missing, unless `TlsSettings` says the address, port and hash are all valid. |
+| `adapters/bridge_server.py` | Accept loop and session thread separated (3.5); `busy` refusal; `ServerStatus.peer`. |
+| `plugin.py` | Builds the hasher and identity leaves; subscribes to server status for the announcements of 2.4. |
+| `views/bridge_dialog.py` | The controls of 3.4, validated through `TlsSettings` as they change; Start enabled only when it says ready. |
+| `buildVars.py` | Nothing to bundle: `cryptography` ships with NVDA. |
+| `pyproject.toml` (bridge) | `cryptography==46.0.5` as a dev dependency, matching NVDA 2026.1, so the leaves run in tests. |
+| `README.tpl.md`, `README.md` | "Connection modes" rewritten for TLS and pairing. |
+
+**Tests**: one unit test module per added or amended file, mirrored as usual;
+`tests/fakes/password_hasher.py` and `tests/fakes/tls_identity.py`; and
+`tests/integration/test_tls_session_roundtrip.py` (replacing
+`test_socket_session_roundtrip.py`), which runs the **real** `TlsListener`,
+`AuthenticatingListener`, Argon2 hasher and session stack over loopback with a
+Python TLS client and a fake NVDA. It needs no NVDA, so it runs in CI, and it is
+how 11.38a is tested before any server can dial it.
+`tests/support/conformance_bridge.py` gains `--transport tls`, generating a
+throwaway identity and password and printing the pin and password on its one
+stdout line, and loses `--transport tcp`. It binds `127.0.0.1` on a port the
+system chooses, which only test scaffolding may do: it builds `TlsListener`
+directly and never goes through the dialog's validation.
+
+### 6.3 The server (11.38b)
+
+**Added**
+
+| File | Role | Collaborators |
+|---|---|---|
+| `domain/entities/key_pin.go` | entity: the pin, parsed and compared against SPKI DER. | Used by the TLS leaf's verification callback and by `pair`. |
+| `domain/entities/pairing_string.go` | entity: parses a pairing string into an endpoint and a pin. | Used by `pair`. |
+| `domain/ports/credential_store.go` | port: `Lookup(name) (string, error)`, `Store(name, secret) error`, `Delete(name) error`. | Implemented by the adapter below and a fake; used by the authenticator, `pair` and `unpair`. |
+| `adapters/credentials/store.go` | adapter: the environment-then-file order of 4.4, the variable-name mangling, the permission check and the JSON shape of the file. | Holds the environment and file seams. |
+| `adapters/credentials/ports/secret_file.go` | seam: read and atomically write one file, and report whether anyone but its owner can read it. | Implemented by the leaf below and a fake. |
+| `adapters/credentials/os_secret_file.go` | leaf: the real file, written with owner-only permissions and renamed into place. | Built by wiring. |
+| `adapters/bridge/tls_transport.go` | leaf: `crypto/tls` dial, TLS 1.3 minimum, standard verification off and replaced by one callback that checks the pin. | Built by `endpoint.go`. |
+| `adapters/bridge/authenticator.go` | adapter: sends `authenticate` and reads the answer over the `Transport` seam, turning each refusal into the error of 4.6. | Holds `CredentialStore`; used by the TLS dialer. |
+| `config/user_file.go` | adapter: locates, reads and atomically rewrites the user configuration file, preserving other readers. | Used by `Load` and by `pair`. |
+| `domain/controllers/pair.go` | controller: the `pair` use case of 4.5, including `--password-stdin` and `--no-store`. | Ports: a `Terminal` (prompt, read secret, read standard input, confirm), `CredentialStore`, a probe that dials and authenticates, and a `ReaderConfigWriter`. |
+| `domain/controllers/unpair.go` | controller: removes a reader and its credential together. | Ports: `CredentialStore`, `ReaderConfigWriter`. |
+| `domain/ports/terminal.go`, `domain/ports/reader_config_writer.go` | ports for the above. | Terminal leaf in `adapters/terminal/`, using `golang.org/x/term` to read without echo. |
+| `cmd/screenreader-mcp/pair.go` | edge: the `pair` and `unpair` subcommands' flag parsing and wiring. | Builds the controllers. |
+
+**Amended**
+
+| File | Change |
+|---|---|
+| `domain/entities/endpoint.go` | `TransportTLS` added, `TransportTCP` deleted; `Endpoint` gains an optional `Pin` and `Credential`. |
+| `adapters/bridge/endpoint.go` | `DialerFor` builds the TLS dialer; `requireLoopback` and the TCP branch deleted. |
+| `adapters/bridge/handshake.go` | Recognises a `refused` line where a `hello` response was expected (the `busy` of 2.1 on the local endpoint). |
+| `config/loader.go` | Object-form endpoints; the user file layer; the `tls:` validation of 4.1. |
+| `config/defaults.json` | `tcp:` endpoints removed. |
+| `cmd/screenreader-mcp/main.go` | Subcommand dispatch for `pair` and `unpair`; the `--reader` help text loses its `tcp:` example. |
+| `wiring/wiring.go` | Builds the `CredentialStore` adapter over the environment and the credentials file, and passes it to the dialer factory. |
+| `adapters/wire/wire.gen.go` | Regenerated. |
+| `README.md` (server) | The shipped endpoints, the user file, credentials and `pair`. |
+
+**Tests**: mirrored unit tests for each file; `tests/integration/connect_over_loopback_test.go`
+becomes `connect_over_tls_test.go`, against a Go test bridge with a throwaway
+identity; `tests/conformance/real_bridge_session_test.go` runs its whole session
+over **`tls`** instead of `tcp`, against the real Python bridge, on every host —
+so TLS and the preamble are conformance-tested everywhere CI runs, including
+the Linux job that had only TCP;
+`tests/conformance/real_swift_bridge_session_test.go` drops its TCP run and keeps
+the local endpoint.
+
+### 6.4 Elsewhere
+
+| File | Change |
+|---|---|
+| `AGENTS.md` | "What this is" describes the TLS hop; the transport sentence in the chain changes. |
+| `ROADMAP.md` | Entry 11.38, and a lane 3 entry for the VoiceOver bridge (below). |
+
+**The VoiceOver bridge keeps its loopback TCP listener until a lane 3 entry
+removes it.** After 11.38b no server dials it, so it is harmless meanwhile, and
+lane 3 has a PR open. The lane 3 entry deletes `TCPListener`, its tests and the
+`ConnectionMode` member; TLS for VoiceOver is a later entry of its own.
+
+---
+
+## Part 7 — what is deliberately not built
+
+- **A "reset identity" button.** Deleting `nvdaMcpBridge\tls\` does it, and the
+  README says so. A button would be one more way to break every pairing by
+  accident.
+- **A CLI to hash a password for hand-written `config.ini` files.** The dialog
+  sets it. Unattended lab machines provisioned by script are a later need.
+- **More than one reader held at a time**, `wait_for_event`, and the remote
+  front hop: later entries, under the rules of Part 1.
+- **TLS for the VoiceOver bridge**, and any change to how it is released.
+- **IPv6 binding on the bridge.** `0.0.0.0` is IPv4. The validation of 3.4
+  accepts an IPv6 literal that belongs to the machine, but `::` is not offered
+  as "all interfaces", and nothing is tested or promised for IPv6 in 11.38.
+- **The operating system's credential vault**, as an optional third source
+  (4.4).
+- **A command for the server to ask the bridge to stop listening** — agreed in
+  conversation, 2026-12-03, as later work. Today only a person at the machine
+  can stop the bridge. Together with the next item, it is what makes an exposed
+  port tolerable: a bridge listens only while someone is actually testing.
+- **Exposing a bridge to the internet.** Reaching a machine on a home network
+  from a cloud machine needs a route there. A private network such as Tailscale
+  or WireGuard is the recommendation. Forwarding a router port works and is
+  defensible with TLS, the password and the lockout, if it is limited by source
+  address at the router or firewall and the bridge is stopped when not in use;
+  the setup documentation says so. Nothing in 11.38 restricts by source address
+  itself.
+
+## Part 8 — honest limits
+
+- **The pin protects the password only if the pairing string was right.** The
+  string is copied from the bridge's own dialog, usually over RDP or NVDA
+  Remote's clipboard. If that copy is tampered with, the attacker's key is
+  pinned. That is the same trust every SSH `known_hosts` entry rests on.
+- **A password is only as strong as the human chose.** Argon2id slows guessing
+  against a stolen `config.ini`, and the lockout slows guessing over the
+  network; neither rescues `password`.
+- **On the server's side the password is protected only by file permissions**
+  or by the environment it was put in. Any program running as the same user can
+  read it, and a stolen disk or backup carries it. That is the bar SSH keys meet,
+  and the reason the vault may return as an option.
+- **The person at the machine is told, not asked.** Rule 10 announces a remote
+  connection; it does not let them veto it. Being asked would make unattended
+  use impossible, and the password is the consent.
+- **Windows asks about the firewall once.** The first time NVDA listens on a
+  network address, Windows shows its "allow access" prompt for `nvda.exe`, which
+  needs administrator rights to answer. The README says so before the user
+  meets it.
+
+## Part 9 — before any code: one measurement
+
+**`cryptography`'s Argon2id must work inside a running NVDA 2026.1**, not only in
+the dev environment: it depends on the OpenSSL that NVDA's build links. The
+first commit of 11.38a runs `derive_phc_encoded`, `verify_phc_encoded` and the
+P-256 certificate generation from NVDA's Python console, and records the result
+here. If Argon2id is unavailable there, this spec comes back to conversation
+before anything else is written; it does not silently fall back to another
+algorithm.
+
+## Part 10 — live checklist (11.38b's PR body)
+
+Run with NVDA 2026.1 on one machine and the server on another; if only one
+machine is available, the server dials the bridge's own LAN address, which
+still crosses the network stack, and the PR body says which was used.
+
+- [ ] Selecting TLS in the dialog shows an empty address, an empty port,
+      "Password: not set", the fingerprint and the readiness field, and each is
+      reachable by Tab.
+- [ ] With nothing filled, Start is disabled and the readiness field lists the
+      address, the port and the password as missing.
+- [ ] A host name, an address this machine does not have, and port 80 are each
+      refused by name in the readiness field, and none of them reaches
+      `config.ini`.
+- [ ] Setting a password changes the status to "set" and the button to Change
+      password; `config.ini` holds a PHC string and no password.
+- [ ] With all three valid, the readiness field says "Ready to start" and Start
+      is enabled.
+- [ ] `pair` with the copied string, the right password and a reader name
+      succeeds, and writes `readers.json` and `credentials.json`, the latter
+      readable only by its owner.
+- [ ] With `credentials.json` removed and the environment variable set instead,
+      `connect_reader` still connects.
+- [ ] `unpair` removes the reader and its credential together.
+- [ ] `connect_reader` with that name connects; NVDA says "Remote connection
+      from …"; `disconnect_reader` makes it say "Remote connection ended".
+- [ ] A second server connecting while the first holds the bridge is refused
+      `busy`, naming the first.
+- [ ] Five wrong passwords lock the address out, and NVDA announces it.
+- [ ] Pulling the network cable during a silent session restores speech within
+      the watchdog's bound.
+- [ ] Deleting `nvdaMcpBridge\tls\` and restarting the bridge makes the server
+      refuse with the pin-mismatch message.
+- [ ] Windows Firewall's prompt appeared on first listen, as the README warns.
+
+## Open questions
+
+None. The two this draft first carried were settled in conversation on
+2026-12-03: the bind address and port have **no default** (3.2, 3.4), and the
+server keeps passwords in the **environment or a credentials file** rather than
+the operating system's vault (4.4), so it gains `golang.org/x/term` and no
+credential library.

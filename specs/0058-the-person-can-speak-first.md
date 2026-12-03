@@ -1,0 +1,352 @@
+# 0058 — The person can speak first
+
+Status: **agreed in conversation 2026-12-03.** Board entry **11.39**, both lanes, in two PRs:
+**11.39a** (lane 1, the NVDA bridge) and **11.39b** (lane 2, the server). Both
+ship in 0.1.0, after 11.38a and 11.38b respectively.
+
+The one-line summary:
+
+> **The person at the machine can stop the agent and tell it something, at any
+> moment, with one gesture, without ending the session and without losing their
+> speech; and the agent cannot carry on until it has listened.**
+
+Everything under "Decided" below was agreed in conversation on 2026-12-03.
+
+---
+
+## Part 1 — why
+
+Today the only way for the person to interrupt an agent is the panic gesture.
+It ends the session, restores speech and leaves the agent with a dead
+connection; only then can the person say anything, through some other channel.
+The one reply channel that exists, `askUser`'s acknowledgement, answers only a
+question the agent asked, and carries no words:
+`WaitForUserReplyResult.text` is documented as "always empty while the
+acknowledgement is a gesture, which carries no text".
+
+So the person can neither start a conversation nor say anything in one.
+
+---
+
+## Part 2 — what the person does — **Decided**
+
+### 2.1 One gesture, one dialog
+
+**NVDA+Control+Shift+A**, the gesture that acknowledged a prompt, now always
+opens the **message dialog**. The single-press acknowledgement is discontinued:
+acknowledging becomes choosing a quick reply, so there is no single press to
+tell apart from a double press, and no timer.
+
+Its input help becomes "Talk to the agent". The spoken hint after `askUser`
+becomes "Press NVDA control shift A to answer".
+
+| When the gesture is pressed | What happens |
+|---|---|
+| No session | NVDA says "No agent is connected", and nothing opens. |
+| A session, no question outstanding | The dialog opens with focus in the **message** field: the person starts the conversation. |
+| A session, the agent's question outstanding | The dialog opens with focus on the **quick replies** list, **Agree** selected: the gesture and Enter answer it. |
+| The dialog already open | Focus returns to it. |
+
+The panic gesture is unchanged.
+
+### 2.2 The dialog
+
+In tab order:
+
+1. **The question** — a read-only field holding the agent's question, present
+   only when one is outstanding, so the person can review what they are
+   answering.
+2. **Quick replies** — a list. Enter sends the selected reply. Defaults, in
+   order: *Agree*, *Yes*, *No*, *Done*, *Wait, I'm checking something*, *Stop
+   what you're doing*. They reach the agent as plain text, with no special
+   meaning.
+3. **Message** — a single-line edit field. Enter sends what is typed; an empty
+   field sends nothing.
+4. **Cancel.**
+
+The quick replies are edited from the bridge dialog's new **Quick replies…**
+button: a multi-line edit field, one reply per line, stored in `config.ini`.
+
+### 2.3 What the bridge does around the dialog
+
+In this order, on NVDA's main thread:
+
+1. **Takes the floor**: the conversation state becomes **typing** (Part 3), so
+   every command but the exempt ones is refused from this instant. A
+   `runSequence` already running stops before its next step.
+2. **Notes where focus is**, for the note of step 7.
+3. **Makes sure the person can hear**: suspends silent-mode suppression, as
+   `askUser` already does; and if NVDA's speech mode is not *talk*, sets it to
+   talk, remembering what it was.
+4. **Pauses recording**: nothing spoken while the dialog is open enters the
+   speech buffer, so the agent never reads the person's half-typed drafts as the
+   application's speech.
+5. **Opens the dialog**, and waits for Send or Cancel.
+6. **Restores exactly what step 3 changed and nothing else**, and resumes
+   recording. If the session was suppressing, it suppresses again, marked
+   audibly as every re-suppression already is (protocol §6.1 rule 4).
+7. **Records the outcome**: on Send, the message joins the queue and the state
+   becomes **sent**; on Cancel, a cancellation is queued and the state returns to
+   **idle**. Either carries a focus note when focus did not return to where step
+   2 found it, naming both.
+8. **If a question was outstanding and the person sent something**, the message
+   is also that question's answer: `UserPrompt.answer(text)` with the real text.
+
+Focus returning is not the same as nothing having changed: losing focus can
+close a menu, dismiss a popup or commit an edit. The note exists so the agent
+blames the dialog, not the application, and checks the state again.
+
+---
+
+## Part 3 — what the agent meets — **Decided**
+
+### 3.1 The floor
+
+The bridge holds one **conversation state**:
+
+| State | Meaning | Any non-exempt command returns |
+|---|---|---|
+| `idle` | Nothing pending. | its normal result |
+| `typing` | The dialog is open. | error `userIsTyping`: "The user is typing a message to you. Wait for it with listen_to_user." |
+| `sent` | At least one message is unread. | error `listenFirst`: "First, listen to the message the user has sent, with listen_to_user." |
+
+**Exempt**, and always answered:
+
+- `ping` — the server's heartbeat; refusing it would tear the session down.
+- `bye` — leaving is always possible.
+- `listenToUser` — the way out of `sent`.
+- `waitForUserReply` — an agent that asked a question and waits for its answer
+  is already listening; when it returns a reply, that message counts as read.
+
+**Reading the queue returns the state to `idle`**, and everything works again.
+
+### 3.2 The wire
+
+`ErrorInfo` gains an optional `code`, a new `ErrorCode` `StrEnum` whose first
+members are `userIsTyping` and `listenFirst`. The `message` stays the
+human-readable text; the `code` is what a server acts on, so no server ever
+parses English. An absent `code` means what every error meant until now.
+
+`PingResult` gains `conversation`: `idle`, `typing` or `sent`, so a server
+learns the state from the heartbeat it already sends, and from the faster polls
+of 4.2, without a new round trip and without the bridge pushing anything.
+
+New command **`listenToUser`** `{}` → `{ state, messages }`:
+
+- `state` is the conversation state **after** the call.
+- `messages` is every unread entry, oldest first, each with:
+  - `text` — what was sent; empty for a cancellation;
+  - `cancelled` — true when the person opened the dialog and sent nothing;
+  - `sentAt` — on the same clock as `emittedAt` (protocol §7.1), so it can be
+    placed among the speech entries;
+  - `replyTo` — the `askUser` ticket it answered, when it answered one;
+  - `focusNote` — present only when focus did not return where it was.
+- It **never blocks on the bridge**: while `typing`, it returns
+  `{ state: "typing", messages: [] }` at once. Waiting is the server's job (4.2),
+  because the bridge serves one request at a time and a held request would block
+  everything else.
+
+`WaitForUserReplyResult.text` now carries the real reply, and its docstring
+loses "always empty".
+
+A new capability, **`converse`**, covers `listenToUser`. Only the NVDA bridge
+announces it, so an agent driving a reader without the dialog never sees a tool
+it cannot use. `interact` is unchanged, and the VoiceOver bridge keeps
+answering `waitForUserReply` as it does today.
+
+`PROTOCOL_VERSION` does not move: nothing at version 1 has been released
+(shared/AGENTS.md).
+
+---
+
+## Part 4 — the server (11.39b) — **Decided**
+
+### 4.1 The tool
+
+**`listen_to_user`** `{ timeout? }`, gated on `converse`:
+
+- If messages are waiting, it returns them at once.
+- Otherwise it **waits** — through `typing` and through `idle` — until a message
+  arrives or `timeout` passes, and then returns what is there, with the state.
+- The timeout defaults to 60 seconds and may be up to 3,600: long enough to be
+  the background listen of 4.3.
+
+Every other tool, refused with `userIsTyping` or `listenFirst`, returns that
+text to the agent as its error, naming `listen_to_user`.
+
+### 4.2 How the server waits without the bridge pushing
+
+While a `listen_to_user` call waits, the server sends `ping` every **0.5
+seconds**, reads `PingResult.conversation`, and calls `listenToUser` the moment
+it says `sent`. The 20-second heartbeat is untouched; the fast poll runs only
+while a listen call is waiting.
+
+**Measured fact this relies on**: the Go MCP SDK v1.6.1 handles every request but
+`initialize` asynchronously (`mcp/server.go`, lines 1441 to 1446, which call
+`jsonrpc2.Async` for every call), so a waiting `listen_to_user` does not block
+other tool calls at the SDK level. The server's own bridge client must allow a
+`ping` to interleave with other commands; 11.39b verifies it and adds an
+integration test that runs `listen_to_user` and `press_gesture` concurrently.
+
+### 4.3 The background listen — what agents are told
+
+The agent guidance and the tool description recommend one pattern for an agent
+that wants to be reachable while it works on other things:
+
+1. After connecting, start `listen_to_user` with a long timeout.
+2. In Claude Code, a call still running after the auto-background threshold
+   moves to the background; when the person presses Send, the call returns and
+   the agent is notified at once, even in the middle of other work.
+3. Handle the message, then start a new background listen.
+
+The threshold defaults to two minutes and is set by
+`CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`; the README recommends a few seconds for
+this use. It is the user's setting, documented, never set by us.
+
+Every client gets the floor of Part 3 regardless: an agent that never listens
+in the background is still stopped at its next action on the reader.
+
+---
+
+## Part 5 — class/file layout
+
+Bridge paths are relative to `bridges/nvda/addon/globalPlugins/nvdaMcpBridge/`;
+server paths to `server/`.
+
+### 5.1 Shared contract
+
+| File | Change |
+|---|---|
+| `shared/screenreader_wire/protocol.py` | `ErrorCode` and `ErrorInfo.code`; `ConversationState`; `PingResult.conversation`; `ListenToUserParams`, `ListenToUserResult`, `UserMessage`; `Command.LISTEN_TO_USER`; `Capability.CONVERSE`; the `WaitForUserReplyResult.text` docstring. |
+| `specs/wire/v1/schema.json` | Regenerated. |
+| `specs/wire/v1/protocol.md` | The conversation state, the refusals, `listenToUser`, `converse`; `askUser`'s text loses "there is no reply channel". |
+| `bridges/voiceover/Sources/ScreenReaderWire/` | The new shapes and command as Swift value types, no behaviour, so `scripts/drift.py --swift` stays green. |
+
+### 5.2 The NVDA bridge (11.39a)
+
+**Added**
+
+| File | Role | Collaborators |
+|---|---|---|
+| `domain/entities/conversation.py` | entity: the conversation state and the unread queue. Thread-safe: NVDA's main thread writes, the session thread reads. | Held by `SessionContext`; written by `TalkToAgent`; read by the dispatcher, `PingHandler`, `ListenToUserHandler` and `WaitForUserReplyHandler`. |
+| `domain/controllers/talk_to_agent.py` | controller: the sequence of 2.3, from the floor to the recorded outcome, with every restore in a `finally`. | Ports: `MessageDialog`, the session's speech source (suspend, recording), `StateInspector` and `StateSetter` (speech mode), `FocusInspector` (the note), `Clock`; entities: `Conversation`, `UserPrompt`. Built per gesture by `plugin.py` from the current `SessionContext`. |
+| `domain/ports/message_dialog.py` | port: `show(question, quick_replies, focus_replies) -> DialogOutcome` (sent text, or cancelled), and `close()`. `DialogOutcome` lives in this file. | Implemented by the adapter below and a fake. |
+| `adapters/nvda_message_dialog.py` | adapter: shows `views/message_dialog.py` on the main thread and returns its outcome; `close()` dismisses it from teardown. | Built by `plugin.py`. |
+| `views/message_dialog.py` | view: the dialog of 2.2. | Built by the adapter above. |
+| `views/quick_replies_dialog.py` | view: edits the quick replies. | Built by `BridgeDialog`; uses `BridgeConfig`. |
+| `domain/controllers/commands/listen_to_user.py` | handler for `listenToUser`. | `Conversation`. |
+
+**Amended**
+
+| File | Change |
+|---|---|
+| `domain/controllers/commands/command_handler.py` | Adds the dispatch policy `allowed_while_floor_held`, false by default; true for `ping`, `bye`, `listenToUser` and `waitForUserReply`. |
+| `domain/controllers/session.py` | The dispatcher consults `Conversation` before a handler without that policy runs, and answers with the error and code of 3.1. The inactivity watchdog is paused while the state is `typing`. Teardown closes an open dialog through `MessageDialog.close()` and lets `TalkToAgent`'s `finally` restore. |
+| `domain/controllers/commands/session_context.py` | Holds the `Conversation`. |
+| `domain/controllers/commands/ping.py` | Reports `conversation`. |
+| `domain/controllers/commands/wait_for_user_reply.py` | Returns the real text, and marks the matching queued message read. |
+| `domain/controllers/commands/run_sequence.py` | Checks the floor before each step. |
+| `domain/controllers/commands/registry.py` | Registers `listenToUser`. |
+| `domain/ports/speech_source.py` and its adapters and fake | `pause_recording()` and `resume_recording()`, idempotent. |
+| `domain/ports/bridge_config.py`, `adapters/ini_bridge_config.py` | `get/set_quick_replies`, defaulting to the list of 2.2. |
+| `adapters/nvda_user_prompter.py` | The spoken hint; `ACK_GESTURE` becomes `TALK_GESTURE`, same keys. |
+| `plugin.py` | `script_acknowledge` becomes `script_talk_to_agent`, which builds `TalkToAgent` for the current session or says no agent is connected. |
+| `views/bridge_dialog.py` | The Quick replies… button. |
+| Capabilities announced in `hello` | Add `converse`. |
+| `README.tpl.md`, `README.md` | The gesture, the dialog and quick replies replace the acknowledgement section. |
+
+**Tests**: mirrored unit tests for every added and amended file, with fakes for
+`MessageDialog`; and `tests/integration/test_talk_to_agent_roundtrip.py`, which
+drives the real dispatcher: a gesture while a `typeText` is about to run, the
+refusals in each state, `listenToUser`, and a question answered through the
+dialog.
+
+### 5.3 The server (11.39b)
+
+**Added**
+
+| File | Role | Collaborators |
+|---|---|---|
+| `domain/controllers/tools/listen_to_user.go` | tool controller: the wait of 4.1 and 4.2. | Ports: the reader lifecycle (ping, `listenToUser`), `Clock`. |
+
+**Amended**
+
+| File | Change |
+|---|---|
+| `domain/entities/capability.go` | `CapabilityConverse`. |
+| `domain/ports/` (the ping report) | Carries the conversation state. |
+| The tool registry and catalog | Register and describe `listen_to_user`. |
+| `domain/controllers/tools/wait_for_user_reply.go` | Description: the reply now carries text. |
+| The error mapping from bridge to tool result | Passes `userIsTyping` and `listenFirst` through as their text. |
+| `adapters/wire/wire.gen.go` | Regenerated. |
+| The guidance documents (`documents/*.md`) | The floor, the refusals, and the background listen of 4.3. |
+| `README.md` (server) | `listen_to_user` and the auto-background threshold. |
+
+Adding a tool changes the server's surface, so after redeploying 11.39b an
+already-connected MCP client must be reconnected (AGENTS.md, the redeploy rule).
+
+---
+
+## Part 6 — what is deliberately not built
+
+- **True push into the agent's conversation.** Claude Code's channels can do it,
+  but they are a research preview limited to allow-listed plugins, and a custom
+  server needs a development flag. A later, optional layer that other clients
+  ignore.
+- **`wait_for_event`.** The background listen is its first instance; the general
+  tool is a later entry.
+- **The dialog for VoiceOver.** `converse` is absent there until lane 3 builds
+  its own.
+- **Folding `waitForUserReply` into `listenToUser`.** Once VoiceOver has
+  `converse`, the two can merge.
+- **A time limit on the dialog.** The floor is the person's for as long as they
+  want it; the agent can always `bye`.
+
+## Part 7 — honest limits
+
+- **The floor is not instantaneous.** A `pressGesture` already being executed
+  when the person presses the gesture completes; the refusal applies from the
+  next command, and `runSequence` from its next step.
+- **The focus note says focus left and returned; it cannot say what changed.**
+  Whether a menu closed is for the agent to check.
+- **The background listen depends on the client.** Clients without
+  auto-backgrounding block on a long listen; the guidance tells agents to use a
+  short timeout there.
+
+## Part 8 — live checklist (11.39b's PR body)
+
+- [ ] The gesture with no session says "No agent is connected".
+- [ ] The gesture during a session, with nothing asked, opens the dialog in the
+      message field.
+- [ ] After `ask_user`, the gesture opens the dialog on the quick replies with
+      Agree selected, the question readable in its field, and Enter answers it:
+      `wait_for_user_reply` returns "Agree".
+- [ ] In a silent session the dialog is heard, and suppression returns
+      afterwards with its sound.
+- [ ] With NVDA's speech mode set to off by `set_state`, the dialog is heard,
+      and the mode is off again afterwards.
+- [ ] While the dialog is open, `type_text` is refused with "the user is typing"
+      and nothing reaches the dialog.
+- [ ] After Send, `press_gesture` is refused with "first, listen"; after
+      `listen_to_user`, it works.
+- [ ] The typed message is not in `get_speech`.
+- [ ] Cancel lets commands through again, and `listen_to_user` reports the
+      cancellation.
+- [ ] A background `listen_to_user` returns, and the agent is notified, while it
+      is doing something else.
+- [ ] Quick replies edited in the bridge dialog appear in the message dialog.
+
+## The inactivity watchdog during a background listen — **agreed in conversation, 2026-12-03**
+
+`ping` deliberately does not reset the inactivity watchdog, so an agent whose
+only contact with the reader is a waiting `listen_to_user` would lose its
+session after 120 seconds, which would defeat 4.3. So:
+
+- **`listenToUser` resets inactivity**, as an ordinary command does.
+- **While a `listen_to_user` call waits, the server calls `listenToUser` every
+  30 seconds**, and uses `ping` only for the fast poll of 4.2.
+
+An agent waiting for the person is attending, not abandoned. In a silent session
+the silence cap still bounds how long the person cannot hear, so this extends
+no silence. When the wait ends, so do the calls, and the watchdog is back to
+measuring the agent itself.

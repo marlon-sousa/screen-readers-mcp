@@ -285,8 +285,11 @@ it (11.11–11.13, specs 0024–0026). They had precedence, so the external-run
 entries were renumbered to 11.14–11.17 on 2026-08-16 rather than the other way
 round, and #51 could not merge at all until that was untangled. Nearly every PR
 edits this file, so **a number that is free on main is not necessarily free**.
-The next free board number is **11.38** in the convergence series and **13.34**
-in lane 3, and the next free spec number is **0056**. Board numbers **13.32** and
+The next free board number is **11.40** in the convergence series and **13.35**
+in lane 3, and the next free spec number is **0059**. Spec **0056** is PR #101's;
+specs **0057** and **0058** and board numbers **11.38**, **11.39** and **13.34** were
+spent on 2026-12-03 by the conversation that planned 0.1.0, and this line moved in
+the same commit. Board numbers **13.32** and
 **13.33** were spent on 2026-09-03 by 13.31's own live checklist -- a restore
 script that does not restore, and a launcher that dies when it asks a human a
 question -- and neither took a spec number of its own, the 13.11 precedent. Spec **0055** and board
@@ -2275,6 +2278,15 @@ rule intends.
     an `NSApplication` of its own, or `UserPrompter` is not reachable from it and says
     so by name rather than crashing. Spec: none yet.
 
+13.34. **Not started** -- **The VoiceOver bridge drops plain TCP** (lane 3). Opened
+    by [spec 0057](specs/0057-a-reader-on-another-machine.md), which makes TCP mean
+    TLS and a password for every bridge and stops the server dialing plain `tcp:`
+    (11.38b). From then on nothing dials this bridge's loopback TCP listener, so it
+    is harmless but dead: this entry deletes `TCPListener`, its tests and the
+    `ConnectionMode` member, leaving the local socket as the bridge's only
+    transport. TLS for VoiceOver is a later entry of its own. Spec: none needed
+    beyond 0057 Part 6.4.
+
 ## Convergence (requires C and D both Done)
 
 **Entry 11 was resequenced on 2026-07-23** (agreed in conversation). It
@@ -4177,6 +4189,33 @@ rather than before it.
     Spec: [0029-connecting-as-somebody.md](specs/0029-connecting-as-somebody.md)
     (agreed 2026-08-17; shared with 11.19, which is Done — this is the half that
     remains).
+11.38. **Not started** — **A reader on another machine** (both lanes). The server
+    reaches a bridge on another machine over TLS 1.3, pinning the bridge's public
+    key and proving a password before `hello`; plain TCP stops being a transport.
+    Part 1 of the spec also records the rules every deployment flavor obeys, agreed
+    on 2026-12-03, so later entries (the hub, the remote front hop) build on them.
+    Two PRs, one spec:
+    - **11.38a** (lane 1) — the NVDA bridge's TLS mode: no default bind address or
+      port, validated fields, the password set by a dialog and stored as an
+      Argon2id hash, the key fingerprint and pairing string, the lockout, the
+      announcements, and refusing a second caller `busy`. Before any code, Argon2id
+      and certificate generation are measured inside a running NVDA (spec Part 9).
+    - **11.38b** (lane 2) — the server dials `tls:` endpoints: the user
+      configuration file, credentials from the environment or a credentials file,
+      and the `pair` and `unpair` commands. Carries the live checklist.
+    Spec: [0057-a-reader-on-another-machine.md](specs/0057-a-reader-on-another-machine.md)
+    (agreed 2026-12-03).
+11.39. **Not started** — **The person can speak first** (both lanes). The
+    acknowledgement gesture always opens a message dialog with quick replies and a
+    message field, so the person can interrupt the agent at any moment without
+    ending the session or losing speech; until the agent calls `listen_to_user`,
+    every other command is refused with the reason. Two PRs, one spec: **11.39a**
+    (lane 1, after 11.38a) — the dialog, the floor and the wire additions; **11.39b**
+    (lane 2, after 11.38b) — `listen_to_user`, its server-side wait, and the
+    background-listen guidance. Carries the live checklist. Both 11.38 and 11.39
+    ship in **0.1.0**, the first release of the server and the NVDA bridge.
+    Spec: [0058-the-person-can-speak-first.md](specs/0058-the-person-can-speak-first.md)
+    (agreed 2026-12-03).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).
