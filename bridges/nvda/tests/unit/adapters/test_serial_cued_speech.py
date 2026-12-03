@@ -209,3 +209,84 @@ def test_a_queue_released_by_the_bound_leaves_nothing_watched(
 
 	assert output.watcher is None
 	assert output.pending_timers() == 0
+
+
+_END_PAIR = Cue((), hz=660, second_hz=440, ms=180, gap_ms=300)
+
+
+def test_a_cue_with_no_words_beeps_twice_and_ends_when_its_second_beep_has_finished(
+	cued: SerialCuedSpeech, output: FakeCueOutput
+) -> None:
+	cued.play(_END_PAIR)
+	cued.play(_REMOTE)
+	output.advance(479)
+
+	assert output.events == [(0, "beep 660"), (300, "beep 440")]
+
+	output.advance(1)
+
+	assert output.events[-1] == (480, "beep 523")
+
+
+def test_a_cue_with_no_words_registers_no_watcher(cued: SerialCuedSpeech, output: FakeCueOutput) -> None:
+	cued.play(_END_PAIR)
+	output.advance(480)
+
+	assert output.watchers_given == []
+	assert output.said() == []
+	assert output.pending_timers() == 0
+
+
+def test_a_wordless_pair_and_a_spoken_cue_play_in_the_order_triggered(
+	cued: SerialCuedSpeech, output: FakeCueOutput
+) -> None:
+	cued.play(_REMOTE)
+	cued.play(_END_PAIR)
+	output.advance(1000)
+
+	assert [event for _, event in output.events] == [
+		"beep 523",
+		"beep 523",
+		"say Remote connection from 192.168.1.20",
+	]
+
+	output.finish_speaking()
+	output.advance(480)
+
+	assert output.events[3:] == [(1000, "beep 660"), (1300, "beep 440")]
+
+
+def test_close_drops_the_waiting_cues_and_stops_the_playing_one(
+	cued: SerialCuedSpeech, output: FakeCueOutput
+) -> None:
+	cued.play(_REMOTE)
+	cued.play(_QUESTION)
+	output.advance(400)
+
+	cued.close()
+	output.advance(60_000)
+
+	assert output.said() == ["say Remote connection from 192.168.1.20"]
+	assert output.events[-1][0] == 400
+	assert output.watcher is None
+	assert output.pending_timers() == 0
+
+
+def test_close_during_the_beeps_stops_the_second_beep_and_the_words(
+	cued: SerialCuedSpeech, output: FakeCueOutput
+) -> None:
+	cued.play(_REMOTE)
+	output.advance(100)
+
+	cued.close()
+	output.advance(60_000)
+
+	assert output.events == [(0, "beep 523")]
+	assert output.pending_timers() == 0
+
+
+def test_close_on_an_idle_queue_does_nothing(cued: SerialCuedSpeech, output: FakeCueOutput) -> None:
+	cued.close()
+
+	assert output.events == []
+	assert output.watcher is None

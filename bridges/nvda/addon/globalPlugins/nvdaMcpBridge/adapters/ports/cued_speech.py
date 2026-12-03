@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Cue:
+	#: Empty for a cue that only beeps.
 	words: tuple[str, ...]
 	hz: int
 	ms: int
@@ -24,3 +25,7 @@ class CuedSpeech(ABC):
 	@abstractmethod
 	def play(self, cue: Cue) -> None:
 		"""Call only on NVDA's main thread."""
+
+	@abstractmethod
+	def close(self) -> None:
+		"""Drops the waiting cues and stops the playing one. Call only on NVDA's main thread."""

@@ -302,4 +302,5 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._event_bus.unsubscribe(self._status_token)
 		self._server.stop()
 		self._remove_tools_menu_item()
+		self._cued_speech.close()
 		super().terminate()

@@ -1,14 +1,12 @@
 # nvdaMcpBridge adapters -- NvdaSessionSignals: the start/end session beeps.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-# ROLE: adapter implementing SessionSignals: ascending tones and the persona on start, descending at teardown.
+# ROLE: adapter implementing SessionSignals: ascending tones and the persona on start, descending at teardown,
+# all played through the shared CuedSpeech.
 # BUILT BY: plugin.py, with the shared CuedSpeech.
 # USED BY: the Session.
 # Marshalled to NVDA's main thread.
 
 from __future__ import annotations
-
-import tones
-import wx
 
 from ..domain.ports.session_signals import SessionSignals
 from .nvda_main_thread import run_on_main
@@ -40,7 +38,5 @@ class NvdaSessionSignals(SessionSignals):
 		spoken = _("MCP session open, as {persona}").format(persona=persona)
 		self._cued_speech.play(Cue((spoken,), hz=_LOW_HZ, second_hz=_HIGH_HZ, ms=_TONE_MS, gap_ms=_GAP_MS))
 
-	@staticmethod
-	def _pair(first_hz: int, second_hz: int) -> None:
-		tones.beep(first_hz, _TONE_MS)
-		wx.CallLater(_GAP_MS, tones.beep, second_hz, _TONE_MS)
+	def _pair(self, first_hz: int, second_hz: int) -> None:
+		self._cued_speech.play(Cue((), hz=first_hz, second_hz=second_hz, ms=_TONE_MS, gap_ms=_GAP_MS))
