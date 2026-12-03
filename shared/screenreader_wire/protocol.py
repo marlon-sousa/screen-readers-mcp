@@ -175,8 +175,6 @@ class RefusalReason(StrEnum):
 	WRONG_PASSWORD = "wrong-password"
 	#: The message says when this address may try again.
 	LOCKED_OUT = "locked-out"
-	#: Sent only to a caller whose password was accepted; the message names who holds the session.
-	BUSY = "busy"
 
 
 class Command(StrEnum):

@@ -129,20 +129,22 @@ field is required, and a line whose `type` is not the one expected is a fault.
 |---|---|---|
 | `wrong-password` | The password does not match. | Only that. Never how many attempts remain. |
 | `locked-out` | This remote address failed too often. | When the address may try again. |
-| `busy` | Another session holds this bridge. | Who holds it, and since when. |
 
-- `busy` is sent **only after the password is accepted**, so an unauthenticated
-  caller learns nothing about who is using the machine.
-- **`busy` applies to the local endpoint too.** A bridge keeps accepting while a
-  session runs. Over TLS it answers a second caller's correct password with
-  `busy` in place of `authenticated`; on the local endpoint, which has no
-  preamble, it sends the same `refused` line **in place of the response to the
-  caller's `hello`**. Either way it then closes. A server must therefore
-  recognise a `refused` line wherever it expected a response.
 - `reason` travels as a plain string. A consumer that meets a reason it does not
   know still treats the line as a refusal and shows its `message`.
 - How many failures lock an address out, and for how long, is the bridge's
   policy, not the contract's; the NVDA bridge's is in spec 0057, Part 2.3.
+
+**A bridge in use closes the door.** A bridge serves one session at a time. While
+one is active it accepts each new connection only to **close it at once**: over
+TLS **before the handshake**, and on the local endpoint before reading anything.
+No password is read and no line is written, so nothing counts towards a lockout
+and the caller learns only that the endpoint answered and hung up. A server
+therefore reads a TLS handshake ended by the bridge closing the connection, or a
+local connection closed before any response to `hello`, as "the bridge closed
+the connection at once: it is most likely in use by another session", and does
+not try another endpoint for the same reader. A pin mismatch is never reported
+that way: it fails the handshake on the dialer's side.
 
 **The bound.** The TLS handshake and the `authenticate` line must **both arrive
 within 10 seconds** of the bridge accepting the connection, or the bridge closes
@@ -187,9 +189,8 @@ Fault handling, all of which keep the session alive once established (§3):
 1. The server sends `hello` **first**. It is the only command accepted before the
    handshake completes; any other command pre-handshake ends the connection.
    Over TLS, the preamble of §1.1 comes before it. A bridge whose session is
-   already held refuses a second caller `busy` (§1.1): over TLS in place of
-   `authenticated`, and on the local endpoint in place of the response to
-   `hello`.
+   already held closes a second caller's connection at once (§1.1): over TLS
+   before the handshake, and on the local endpoint before reading its `hello`.
 2. `hello` params carry the server's `protocolVersion` and the requested capture
    `mode` (§4). The bridge requires `protocolVersion` to **equal** its own; a
    mismatch fails the handshake with an error response and the session ends.

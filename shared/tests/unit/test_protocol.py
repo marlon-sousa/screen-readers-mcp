@@ -505,7 +505,7 @@ def test_preamble_types_are_the_three_lines_before_hello() -> None:
 
 
 def test_refusal_reasons_are_spelled_with_hyphens() -> None:
-	assert {r.value for r in p.RefusalReason} == {"wrong-password", "locked-out", "busy"}
+	assert {r.value for r in p.RefusalReason} == {"wrong-password", "locked-out"}
 
 
 def test_preamble_shapes_cover_every_preamble_type() -> None:
@@ -542,7 +542,7 @@ def test_an_unknown_refusal_reason_still_reads_as_a_refusal() -> None:
 	[
 		(p.AuthenticateRequest, {"type": "refused", "password": "pw"}),
 		(p.Authenticated, {"type": "refused"}),
-		(p.Refused, {"type": "authenticated", "reason": "busy", "message": "x"}),
+		(p.Refused, {"type": "authenticated", "reason": "locked-out", "message": "x"}),
 	],
 )
 def test_a_line_of_another_preamble_type_fails_validation(cls: type[Any], payload: dict[str, Any]) -> None:
@@ -565,7 +565,7 @@ def test_a_hello_request_is_not_an_authenticate_line() -> None:
 	[
 		(p.AuthenticateRequest, {"type": "authenticate"}, "password"),
 		(p.Refused, {"type": "refused", "message": "x"}, "reason"),
-		(p.Refused, {"type": "refused", "reason": "busy"}, "message"),
+		(p.Refused, {"type": "refused", "reason": "locked-out"}, "message"),
 	],
 )
 def test_every_preamble_field_is_required(cls: type[Any], payload: dict[str, Any], missing: str) -> None:

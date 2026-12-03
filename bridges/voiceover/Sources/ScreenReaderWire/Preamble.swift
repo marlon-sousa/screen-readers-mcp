@@ -1,6 +1,6 @@
 // ROLE: entity, the lines a TLS connection exchanges before `hello`: the password, and the bridge's answer.
-// `type` is "authenticate", "authenticated" or "refused" respectively; `reason` is "wrong-password",
-// "locked-out" or "busy", carried as a string so an unknown reason still reads as a refusal.
+// `type` is "authenticate", "authenticated" or "refused" respectively; `reason` is "wrong-password"
+// or "locked-out", carried as a string so an unknown reason still reads as a refusal.
 
 public struct AuthenticateRequest: Codable, Equatable, Sendable {
 	public var type: String

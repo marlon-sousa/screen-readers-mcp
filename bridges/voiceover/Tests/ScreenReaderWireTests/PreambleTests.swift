@@ -16,10 +16,10 @@ struct PreambleTests {
 	func refusedDecodes() throws {
 		let line = try WireJSON.decode(
 			Refused.self,
-			#"{"type":"refused","reason":"busy","message":"held by 192.168.1.20"}"#
+			#"{"type":"refused","reason":"locked-out","message":"try again at 14:05"}"#
 		)
-		#expect(line.reason == "busy")
-		#expect(line.message == "held by 192.168.1.20")
+		#expect(line.reason == "locked-out")
+		#expect(line.message == "try again at 14:05")
 	}
 
 	@Test("every field is required")
@@ -31,7 +31,7 @@ struct PreambleTests {
 			try WireJSON.decode(Authenticated.self, "{}")
 		}
 		#expect(throws: (any Error).self) {
-			try WireJSON.decode(Refused.self, #"{"type":"refused","reason":"busy"}"#)
+			try WireJSON.decode(Refused.self, #"{"type":"refused","reason":"locked-out"}"#)
 		}
 	}
 }
