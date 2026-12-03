@@ -35,15 +35,15 @@ Three links, each talking only to the next:
 ```mermaid
 flowchart LR
     accTitle: The chain from an AI agent to NVDA
-    accDescr: An MCP client speaks MCP over stdio to the screenreader-mcp server. The server speaks JSON lines over a local named pipe or loopback TCP to the NVDA MCP Bridge add-on. The add-on drives NVDA.
+    accDescr: An MCP client speaks MCP over stdio to the screenreader-mcp server. The server speaks JSON lines to the NVDA MCP Bridge add-on, over a local named pipe on the same computer or over TLS from another one. The add-on drives NVDA.
     A["Your MCP client<br/>(Claude Code, …)"] -->|MCP over stdio| B["screenreader-mcp<br/>the server"]
-    B -->|JSON lines over a local<br/>pipe or loopback TCP| C["NVDA MCP Bridge<br/>the add-on"]
+    B -->|JSON lines over a local<br/>pipe, or TLS from<br/>another computer| C["NVDA MCP Bridge<br/>the add-on"]
     C --> D["NVDA"]
 ```
 
 1. **Your MCP client** — Claude Code, or any MCP client — launches the server
    and calls its tools.
-2. **`screenreader-mcp`**, a single Windows executable, translates those tool
+2. **`screenreader-mcp`**, a single executable, translates those tool
    calls into commands for one connected reader. It never connects on its own:
    the agent asks it to.
 3. **NVDA MCP Bridge**, an NVDA add-on, does the work inside NVDA — captures
@@ -52,32 +52,36 @@ flowchart LR
 The two halves are separate programs on purpose. Restarting NVDA is itself
 something a test may want to do, and the server has to survive it.
 
-Everything stays on your machine. The bridge listens on a Windows named pipe, or
-on loopback TCP — never on a routable address.
+By default everything stays on your computer: the bridge listens on a Windows
+named pipe that only your own account can open. To let an agent on another
+computer drive your NVDA, you switch the bridge to TLS in its dialog and choose a
+password; the agent's side then needs the address, the port and the bridge's key
+fingerprint. The add-on's README covers your side, and the server's README,
+under "A reader on another machine", covers theirs.
 
 ## Getting started
 
-There are no published downloads yet; you build both halves from a checkout. You
-need [Go](https://go.dev/dl/) 1.25+, [uv](https://docs.astral.sh/uv/), and NVDA
-2026.1 or later installed.
+You need NVDA 2026.1 or later. Both halves are on the project's
+[Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases), and each has its own version number. They do not need to
+match: what has to match is the **wire protocol version**, which every release
+names in its notes. A server and an add-on that speak the same protocol version
+work together.
 
-### 1. Build the server
+### 1. Download the server
 
-```sh
-uv run poe build-server
-```
+From the newest `screenreader-mcp` release, download
+`screenreader-mcp-<version>-windows-amd64.exe` and keep it anywhere you like. It
+is one file with no runtime to install.
 
-You get `server/screenreader-mcp` — `server/screenreader-mcp.exe` on Windows —
-one statically linked file with no runtime to install.
+On macOS or Linux, for an agent there that drives NVDA on another computer over
+TLS, build the server from source as [CONTRIBUTING.md](CONTRIBUTING.md#building-from-source)
+describes.
 
-### 2. Build and install the add-on
+### 2. Install the add-on
 
-```sh
-uv run poe build-bridge
-```
-
-Open the resulting `nvdaMcpBridge-<version>.nvda-addon` with NVDA and restart
-when prompted.
+From the newest NVDA MCP Bridge release, download
+`nvdaMcpBridge-<version>.nvda-addon`, open it with NVDA, and restart NVDA when
+prompted.
 
 ### 3. Start the bridge
 
@@ -85,9 +89,9 @@ Nothing listens until you say so. Open **NVDA menu (NVDA+n) → Tools → NVDA M
 Bridge…**, and press **Start**. Tick **Start bridge automatically when NVDA
 loads** if you would rather not do this again after every restart.
 
-The same dialog chooses the connection mode — named pipe (the default) or
-loopback TCP — sets what happens when an agent keeps you silent for too long,
-and shows what the bridge is doing right now.
+The same dialog chooses the connection mode — named pipe (the default), or TLS
+for an agent on another computer — sets what happens when an agent keeps you
+silent for too long, and shows what the bridge is doing right now.
 
 ### 4. Register the server with your MCP client
 
@@ -95,9 +99,9 @@ For Claude Code:
 
 ```sh
 # Windows
-claude mcp add --scope user screenreader -- C:\path\to\screen-readers-mcp\server\screenreader-mcp.exe
-# macOS / Linux
-claude mcp add --scope user screenreader -- /path/to/screen-readers-mcp/server/screenreader-mcp
+claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
+# macOS / Linux, built from source
+claude mcp add --scope user screenreader -- /path/to/screenreader-mcp
 ```
 
 No arguments are needed: the binary ships knowing where our bridges listen.
@@ -189,7 +193,7 @@ they can do.
 
 | Tool | What it does |
 |---|---|
-| `list_readers` | The readers this server can reach, their endpoints in the order they will be tried, and whether something is listening. Liveness is `listening` or `not listening` for a local endpoint, and `unknown` for TCP, which cannot be tested without connecting. |
+| `list_readers` | The readers this server can reach, their endpoints in the order they will be tried, and whether something is listening. Liveness is `listening` or `not listening` for a local endpoint, and `unknown` for TLS, which cannot be tested without connecting. |
 | `connect_reader` | Opens the session. Takes the reader name, a **capture mode** and a **persona** — all three required — and optionally `normalize` and a reader log level. |
 | `disconnect_reader` | Ends the session. The reader restores everything it changed. |
 | `status` | The connection right now — and with a session live it makes a real round trip, so the answer is proof rather than a cached guess. |
@@ -386,7 +390,7 @@ Besides tools, the server publishes five documents an MCP client can fetch:
 | `screenreader://info` | Which reader is connected, its version, the capture mode, the persona, what it can do — **and whether a human is expected at that machine**. Re-readable at any time: an agent that has lost its context recovers these facts here instead of throwing the session away to ask for them again. |
 | `screenreader://session-record` | What this session has done so far, from the server's own traffic. |
 
-The split between the first two is deliberate and is the whole of spec 0029: the
+The split between the first two is deliberate: the
 server states the **rule** — *a command that re-reads what is already there is
 available to everyone; a command that reaches what focus cannot is not* — and the
 bridge states the **instances**, because they are keystrokes on NVDA and touch
@@ -423,7 +427,9 @@ disconnect, error, timeout, NVDA shutdown, add-on unload, and the panic key.
 Because NVDA holds speech filters by weak reference, even an add-on that dies
 outright lifts its own suppression.
 
-One session at a time, in either transport. A second client waits.
+One session at a time, in either transport. While a session runs, the bridge
+hangs up on any other connection at once, and that caller is told the bridge is
+most likely in use.
 
 This is a development tool. It injects keystrokes and reads back what the reader
 says, and it is not designed for — and should not be relied on in — secure
@@ -436,8 +442,7 @@ added.
   and what to do when something does not work.
 - [bridges/nvda/README.md](bridges/nvda/README.md) — the NVDA add-on, feature by
   feature.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — building, testing and developing this
-  project, including how it is developed with an agent.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — building from source and contributing.
 
 ## License
 

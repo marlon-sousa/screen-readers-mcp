@@ -18,7 +18,7 @@ The first use case is **functional testing of NVDA add-ons** — replacing the m
 * one command, the agent layer, from which you acknowledge, write to the agent, open the settings, start or stop the bridge, or stop everything and get your speech back
 
 - Minimum NVDA version: 2026.1.0
-- Last tested NVDA version: 2026.1.0
+- Last tested NVDA version: 2026.3.2
 - Source and issues: https://github.com/marlon-sousa/screen-readers-mcp
 
 ## This add-on is only half of the system
@@ -39,12 +39,10 @@ The split exists for a reason: the server must survive NVDA restarts, since rest
 
 1. Install this add-on.
 2. Open **NVDA menu → Tools → NVDA MCP Bridge…** and press **Start**. Nothing listens until you do this — see [Starting and stopping the bridge](#starting-and-stopping-the-bridge).
-3. Build the `screenreader-mcp` server from the project repository and register it with your MCP client. For Claude Code, this is:
+3. Download the `screenreader-mcp` server from the newest `screenreader-mcp` release on the project's [Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases), and register it with your MCP client. For Claude Code, this is:
 
    ```
-   uv run poe build-server
-   claude mcp add --scope user screenreader -- <checkout>\server\screenreader-mcp.exe
-   (on macOS or Linux the binary has no .exe suffix)
+   claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
    ```
 
    The server takes no arguments: it ships knowing where this add-on listens. Ask the agent to list readers, then to connect to one.
@@ -100,7 +98,7 @@ Two transports are offered.
 * **Named pipe** (the default): `\\.\pipe\nvdaMcpBridge`. Reachable only from this computer, and only by your own Windows account. No password, because Windows already enforces who may open it.
 * **TLS**: on an address and port you choose, for an agent on another computer. The connection is encrypted with TLS 1.3, the server recognises this add-on by its key, and the server must prove a password before it can send a single command.
 
-One session at a time, in either mode. Anyone else who connects while a session is running is turned away at once with a message saying who holds the bridge and since when; a caller over TLS hears that only after giving the right password.
+One session at a time, in either mode. While a session is running, the bridge hangs up at once on anyone else who connects, before any password, and NVDA tells you who it refused.
 
 #### How it works?
 

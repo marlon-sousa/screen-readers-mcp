@@ -13,24 +13,12 @@ branch in it. Which reader answered, what version it is, and what it can do all
 arrive in the `hello` handshake. A second reader ships as a bridge, not as a
 change here.
 
-## Build
+## Get it
 
-```sh
-uv run poe build-server
-```
-
-or directly:
-
-```sh
-go -C server build -o screenreader-mcp ./cmd/screenreader-mcp      # macOS, Linux
-go -C server build -o screenreader-mcp.exe ./cmd/screenreader-mcp  # Windows
-```
-
-The `poe` task computes that suffix from the host, which is why it is a script
-rather than a one-liner (`scripts/build_server.py`, spec 0042).
-
-Statically linked (`CGO_ENABLED=0`, no cgo dependencies), so the artifact is one
-file that runs with no runtime installed.
+Download `screenreader-mcp-<version>-windows-amd64.exe` from the newest
+`screenreader-mcp` release on the [Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases). It is statically linked:
+one file, with no runtime to install. On macOS or Linux, build it from source as
+[CONTRIBUTING.md](../CONTRIBUTING.md#building-from-source) describes.
 
 ## Register it with a client
 
@@ -38,9 +26,9 @@ For Claude Code, user-wide:
 
 ```sh
 # Windows
-claude mcp add --scope user screenreader -- C:\path\to\screen-readers-mcp\server\screenreader-mcp.exe
+claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
 # macOS / Linux
-claude mcp add --scope user screenreader -- /path/to/screen-readers-mcp/server/screenreader-mcp
+claude mcp add --scope user screenreader -- /path/to/screenreader-mcp
 ```
 
 Any MCP client works the same way: it launches this executable and talks to it
@@ -48,9 +36,6 @@ over stdio. **No arguments are needed** — the binary ships knowing where our
 bridges listen.
 
 ## The tool list is a constant; what the tools can DO is not
-
-This is the thing to get right about the server, and it is the opposite of what
-it used to be, so it is worth stating plainly.
 
 **Every tool is advertised from the moment the process starts.** Twenty-seven of
 them, the same twenty-seven before a session, during one and after it. Connecting
@@ -66,15 +51,8 @@ that" are different answers rather than the same silence. Every gated tool's
 description opens with the precondition, so an agent reading the list learns
 what a tool needs before it calls it.
 
-This replaced a design (spec 0013) in which a gated tool was simply **absent**
-until its capability arrived, and the absence was the message. Spec 0022 retired
-that, because a surface that depends on a notification is a surface that breaks
-whenever a client misses one — and a client that had cached the ungated four
-went on calling `connect_reader` successfully while every other tool answered
-"No such tool available", with nothing in the failure pointing at the cause.
-
 A constant list is correct across a session; what it cannot do is stay correct
-across a **rebuild**. The names do not change, but a tool's **schema** can, and a
+across an **upgrade**. The names do not change, but a tool's **schema** can, and a
 client holding yesterday's copy will not send a parameter it does not know about
 — which fails typed, or does not fail at all. When you suspect that, read
 `screenreader://tools`: a resource is served live and is never cached, so it
@@ -193,8 +171,8 @@ answered. A bridge that answers with a refusal, a protocol mismatch or the wrong
 key ends the attempt there, because trying the next endpoint would bury that
 answer.
 
-Plain `tcp:` endpoints were removed: a configuration that still has one fails to
-load, and the message points at `tls:` and `pair`.
+There is no plain `tcp:` endpoint: a configuration that has one fails to load,
+and the message points at `tls:` and `pair`.
 
 ## Where the readers come from
 
@@ -320,7 +298,7 @@ and ask you to approve them — restart the client and approve this one. Check t
 path you registered actually exists.
 
 **The client shows only a handful of tools.** It is holding a list from an older
-build, before every tool was advertised. Reconnect the server in your client.
+build. Reconnect the server in your client.
 
 **`list_readers` says nothing is listening.** The bridge is not started. In
 NVDA: **NVDA+n → Tools → NVDA MCP Bridge…** and press **Start**. TLS endpoints
@@ -345,13 +323,14 @@ it is most likely in use.
 
 **`connect_reader` reports a protocol mismatch.** The bridge and the server
 speak different wire protocol versions. Their own version numbers are unrelated
-and need not match; the protocol version must. Rebuild or reinstall whichever
-half is older.
+and need not match; the protocol version must. Each release's notes name the
+protocol version it speaks: install the release of the other half that speaks
+the same one.
 
 **A call fails with an unmarshalling error about JSON and Go structs.** The
 client is sending a schema this build no longer has, or omitting a parameter
-this build added — it is holding a cached copy of the surface from before your
-last rebuild. Read `screenreader://tools` to see what the running build actually
+this build added — it is holding a cached copy of the surface from before you
+upgraded. Read `screenreader://tools` to see what the running build actually
 takes, then reconnect the server in your client so it lists again. The quiet
 version of this failure is worse and looks like nothing: a parameter the client
 does not know about is simply never sent, and the server applies its default.
@@ -361,14 +340,13 @@ its own inactivity watchdog. `status` makes a real round trip to the reader when
 a session is live, so it tells you what is true now rather than what was true
 when you connected; `connect_reader` again to start fresh.
 
-**You rebuilt the binary.** stdio MCP gives every client its own process, so a
+**You replaced the binary with a newer one.** stdio MCP gives every client its own process, so a
 running client keeps the old one until it respawns it. The tool *names* it
 cached are still right — the list is a constant — so this alone is not something
 to repair. Reconnect only if this build changed the surface: a tool added or
 removed, **or a tool's parameters or result changed**.
 
-## Developing the server
+## Contributing
 
-Layout, the test tiers, the wire binding generator, and the release process are
-in [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](AGENTS.md) (this package's
-manual) and the root [AGENTS.md](../AGENTS.md).
+Building from source and developing the server are in
+[CONTRIBUTING.md](../CONTRIBUTING.md).

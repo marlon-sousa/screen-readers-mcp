@@ -23,7 +23,7 @@ The add-on is inert until a session connects: it never swaps your synthesizer or
 	addon_docFileName="readme.html",
 	# 2026.1 is an addon API compat break point; nothing older can load this.
 	addon_minimumNVDAVersion="2026.1.0",
-	addon_lastTestedNVDAVersion="2026.1.0",
+	addon_lastTestedNVDAVersion="2026.3.2",
 	addon_updateChannel=None,
 	# GPL v2 or later: the spy synth driver is adapted from NVDA's own GPL-2
 	# system tests, and the addon loads into NVDA (GPL-2).

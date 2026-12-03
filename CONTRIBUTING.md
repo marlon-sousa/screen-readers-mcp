@@ -115,6 +115,27 @@ A healthy macOS doctor reports **0 warnings and 2 skips** — `pwsh`, and the NV
 bridge's `live` tier — each naming its own reason. `poe live` refuses here rather
 than running pytest and matching nothing.
 
+## Building from source
+
+With the prerequisites above, from the repository root:
+
+```sh
+uv run poe build-server   # server/screenreader-mcp, with .exe on Windows
+uv run poe build-bridge   # each bridge this host can build; for NVDA, bridges/nvda/nvdaMcpBridge-<version>.nvda-addon
+```
+
+The server is one statically linked file with no runtime to install. Without
+`poe`, build it with Go directly:
+
+```sh
+go -C server build -o screenreader-mcp ./cmd/screenreader-mcp      # macOS, Linux
+go -C server build -o screenreader-mcp.exe ./cmd/screenreader-mcp  # Windows
+```
+
+Open the `.nvda-addon` with NVDA to install it, and register the server with
+your MCP client as the [README](README.md#4-register-the-server-with-your-mcp-client)
+describes, using the path of the binary you built.
+
 ## The NVDA source checkout
 
 Clone NVDA **beside this repo**, in a directory named exactly `nvda`, so that
@@ -270,7 +291,7 @@ uv run --directory bridges/nvda pyright
 
 One tier is Windows-only and opts in explicitly — the cross-language
 **conformance** run: the built server binary against the *real* Python bridge,
-over a real named pipe and real loopback TCP.
+over a real named pipe and real TLS on loopback.
 
 ```sh
 go -C server test -tags conformance -count=1 ./tests/conformance/

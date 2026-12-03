@@ -4327,6 +4327,24 @@ incomplete:
   were the blocker: the `shared` job installs uv and nothing else, so the
   required `go` and `rg` aborted it before a single test ran.
 
+- **2026-12-03** — the READMEs, made ready for the first release. Decided in
+  conversation: **a README is written for the person using the tool**, and is
+  what the project site will be built from. Specs, design history and building
+  from source go to `CONTRIBUTING.md` and the AGENTS files, which stay off the
+  site.
+  - **Stale text fixed.** Loopback TCP, which spec 0057 removed, still appeared
+    in the root README, in its diagram and in the server's release notes. The
+    root README also said the bridge was never on a routable address and that a
+    second client waits. Spec 0057 made it refuse that client instead, and the
+    add-on README still described the `busy` refusal that 0057 also removed.
+  - **Getting started is now downloads.** Both READMEs used to start by building
+    from a checkout. Building moved to a new "Building from source" section in
+    `CONTRIBUTING.md`.
+  - **Smaller fixes.** Spec citations and design history left the READMEs. The
+    add-on's release notes called the server `nvda-mcp`. Its last-tested NVDA
+    version is now 2026.3.2, the version the live checklists of 11.38 and 11.39
+    ran on.
+
 ## Principles — **Decided**
 
 - PRs are short: one component + its port(s) + unit tests; nothing lands

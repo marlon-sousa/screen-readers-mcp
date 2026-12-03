@@ -139,7 +139,7 @@ jobs:
           NOTES="$RUNNER_TEMP/notes.md"
           {
             printf '# screenreader-mcp %s\n\n' "$VERSION"
-            printf 'The MCP server half of this repository: an MCP client speaks MCP over stdio to this binary, and this binary speaks JSON lines to one screen-reader bridge over a named pipe or loopback TCP.\n\n'
+            printf 'The MCP server half of this repository: an MCP client speaks MCP over stdio to this binary, and this binary speaks JSON lines to one screen-reader bridge, over a local named pipe on the same computer or over TLS to a bridge on another one.\n\n'
             printf 'Statically linked, no runtime required. Point your MCP host at it with no arguments -- it ships knowing where our bridges listen.\n\n'
             printf -- '---\n\n'
             printf 'Speaks **wire protocol version %s**. Pair this server with any bridge that speaks the same protocol version — the component version numbers do not need to match.\n' "$PROTOCOL"
