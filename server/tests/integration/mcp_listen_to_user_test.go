@@ -194,6 +194,30 @@ func TestListenToUserAndPressGestureRunConcurrently(t *testing.T) {
 	}
 }
 
+func TestAWaitingListenEndsWithItsClient(t *testing.T) {
+	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireCapability()...))
+	seatPerson(h.Bridge)
+	if got := h.Connect(t); got.IsError {
+		t.Fatalf("connect_reader: %s", got.Text)
+	}
+
+	go func() {
+		_, _ = h.Session.CallTool(context.Background(), &sdk.CallToolParams{
+			Name: "listen_to_user", Arguments: map[string]any{"timeout": 3600},
+		})
+	}()
+	eventually(t, "the listen is polling", func() bool { return count(h.Bridge.Received(), wire.CommandPing) >= 2 })
+
+	h.DropClient()
+	ended := make(chan error, 1)
+	go func() { ended <- h.ServerSession.Wait() }()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server session outlived its client while a listen waited, holding the reader")
+	}
+}
+
 func TestTheFloorRefusesOtherToolsUntilTheAgentListens(t *testing.T) {
 	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireCapability()...))
 	someone := seatPerson(h.Bridge)

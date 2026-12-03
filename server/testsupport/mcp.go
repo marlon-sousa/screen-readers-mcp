@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,7 +23,12 @@ type MCPHarness struct {
 	Session *sdk.ClientSession
 
 	// Nil when the server under test is a separate process, as in the conformance tier.
-	Server *wiring.Server
+	Server        *wiring.Server
+	ServerSession *sdk.ServerSession
+
+	// DropClient ends the client's stream at once, as a client process dying does, with calls still in flight; nil
+	// when the server under test is a separate process.
+	DropClient func()
 
 	// Nil when the bridge is real.
 	Bridge *FakeBridge
@@ -51,8 +57,11 @@ func StartMCP(t *testing.T, options BridgeOptions) *MCPHarness {
 	}
 	t.Cleanup(func() { _ = serverSession.Close() })
 
-	harness := AttachMCP(t, clientTransport)
+	droppable := &droppableTransport{Transport: clientTransport}
+	harness := AttachMCP(t, droppable)
 	harness.Server = server
+	harness.ServerSession = serverSession
+	harness.DropClient = droppable.drop
 	harness.Bridge = bridge
 	return harness
 }
@@ -248,5 +257,28 @@ func (h *MCPHarness) AssertNoToolsChanged(t *testing.T) {
 	case <-h.ToolsChanged:
 		t.Error("the server emitted tools/list_changed; the advertised list must be a constant")
 	case <-time.After(250 * time.Millisecond):
+	}
+}
+
+type droppableTransport struct {
+	sdk.Transport
+
+	mu   sync.Mutex
+	conn sdk.Connection
+}
+
+func (t *droppableTransport) Connect(ctx context.Context) (sdk.Connection, error) {
+	conn, err := t.Transport.Connect(ctx)
+	t.mu.Lock()
+	t.conn = conn
+	t.mu.Unlock()
+	return conn, err
+}
+
+func (t *droppableTransport) drop() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.conn != nil {
+		_ = t.conn.Close()
 	}
 }

@@ -312,6 +312,8 @@ dialog.
 | `adapters/bridge/json_lines_client.go`, `adapters/bridge/handshake.go` | `ListenToUser`, the ping's `conversation`, and the `UserListener` handed out on `converse`. |
 | `domain/controllers/tools/tool_context.go` | `Listener()`, and `Done`, closed when the client abandons the call. |
 | `domain/controllers/tools/dispatcher.go`, `adapters/mcp/tool_binding.go` | `ExecuteUntil` carries the SDK context's `Done` onto the `ToolContext`. |
+| `adapters/mcp/sdk_server.go`, `adapters/mcp/tool_binding.go` | The stdio transport is wrapped so that a failed read closes the server's `gone` channel, and each call's `Done` also closes on `gone`; `Run` treats the failed write of an abandoned call's answer after EOF as the same clean exit. |
+| `testsupport/mcp.go`, `tests/integration/mcp_listen_to_user_test.go` | The harness exposes the server session and `DropClient`, and a test shows a 3600 s listen ending with its client. |
 | `adapters/wire/wire.gen.go` | Regenerated. |
 | The guidance documents (`documents/*.md`) | The floor, the refusals, and the background listen of 4.3. |
 | `README.md` (server) | `listen_to_user` and the auto-background threshold. |
@@ -322,6 +324,15 @@ reaches the bridge through a port that is nil when unannounced, and the
 lifecycle is ungated. And the tool needed the call's cancellation, which no tool
 had before: a read marks messages read, so a listen the client abandoned must
 stop before its next read, or the person's message goes to nobody.
+
+**Amended after the first live run.** go-sdk 1.6.1 cancels nothing in flight when
+the client's stream ends, and strips cancellation from the context `Run` is given,
+so a client that died during a `listen_to_user` left the server running, and the
+bridge session open, for the rest of the listen's timeout: measured, a dead
+client's 300 s listen held NVDA's session until the server was killed two minutes
+later. In a silent session that is the person left mute until the silence cap.
+The server now watches its own stream; the same client's session ended within a
+second, and the server exits 0.
 
 Adding a tool changes the server's surface, so after redeploying 11.39b an
 already-connected MCP client must be reconnected (AGENTS.md, the redeploy rule).

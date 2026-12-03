@@ -67,9 +67,19 @@ func validateObjectSchema(tool, which string, declared json.RawMessage) error {
 	return nil
 }
 
-func handlerFor(dispatch *tools.Dispatcher, name string) sdk.ToolHandler {
+// handlerFor abandons the call when the agent cancels it or when the client is gone.
+func handlerFor(dispatch *tools.Dispatcher, name string, gone <-chan struct{}) sdk.ToolHandler {
 	return func(ctx context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-		return callResult(dispatch.ExecuteUntil(ctx.Done(), name, request.Params.Arguments))
+		call, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			select {
+			case <-gone:
+				cancel()
+			case <-call.Done():
+			}
+		}()
+		return callResult(dispatch.ExecuteUntil(call.Done(), name, request.Params.Arguments))
 	}
 }
 
