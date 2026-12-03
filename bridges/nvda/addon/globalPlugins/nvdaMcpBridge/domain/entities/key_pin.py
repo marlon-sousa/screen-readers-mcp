@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: entity, the sha256= pin of a SubjectPublicKeyInfo, formatted and compared; pure.
 # BUILT BY: the bridge dialog, from the TlsIdentity seam's SPKI bytes.
-# USED BY: the bridge dialog and PairingString.
+# USED BY: the bridge dialog.
 
 from __future__ import annotations
 

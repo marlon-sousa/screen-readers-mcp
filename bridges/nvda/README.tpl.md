@@ -78,7 +78,7 @@ The dialog shows what the bridge is doing right now, and it stays live: if a cli
 The dialog holds these controls, in this order:
 
 * **Connection mode** — a combo box, `Named pipe` or `TLS`. It is enabled only while the bridge is stopped; once it is listening, the mode is locked. To change it: Stop, choose, Start.
-* With `TLS` selected, the controls described in [Connection modes](#connection-modes) appear next: Address, Port, Password, the Set password button, the address for the pairing string when you bind every interface, Key fingerprint, and Copy pairing string.
+* With `TLS` selected, the controls described in [Connection modes](#connection-modes) appear next: Address, Port, Password, the Set password button, Key fingerprint, and Copy fingerprint.
 * **Start bridge automatically when NVDA loads** — a checkbox. Off by default. Saved as soon as you toggle it.
 * **This machine is unattended (no speech time limit)** — a checkbox, off by default. Ticking it turns off the silence cap, and tells a connecting agent that nobody is here to be kept from hearing. See [The silence cap](#the-silence-cap).
 * **Warn after (seconds)** — how long a silence runs before you are warned. 45 by default.
@@ -115,7 +115,9 @@ TLS needs three things from you, and none of them has a default, because where y
 
 Press **Start** when you are done. If anything is still missing or wrong, a message lists all of it, and when you close it, focus is on the control that fixes the first item — the address, the port or the Set password button — so you can correct it and press Start again. Nothing is saved to the configuration until it is valid. If this copy of NVDA cannot check passwords at all, Start and Set password both say "This NVDA cannot verify passwords", and TLS cannot be used.
 
-The first time you choose TLS, the add-on creates its own key and certificate. The **Key fingerprint** field shows the key's fingerprint; Tab reaches it, and you can read it character by character or copy it with Control+A and Control+C. **Copy pairing string** puts one line on the clipboard, such as `screenreader-pair:tls:192.168.1.20:8765#sha256=…`, holding this computer's address, the port and the fingerprint. Nothing in it is secret, so you may send it by chat or email to whoever runs the server; they run `screenreader-mcp pair` with it and type the password there. When you listen on `0.0.0.0`, an extra choice, **Address in the pairing string**, picks which of this computer's addresses, or its name, goes into that line.
+The first time you choose TLS, the add-on creates its own key and certificate. The **Key fingerprint** field shows the key's fingerprint, which begins `sha256=`; Tab reaches it, and you can read it character by character. **Copy fingerprint**, right after it, puts the fingerprint on the clipboard. If the key could not be read or made, the field says `unavailable` and Copy fingerprint says so.
+
+Whoever runs the server needs three things from you to reach this computer: its address, the port, and the fingerprint. Nothing in them is secret, so you may send them by chat or email; how to enter them is described in the server's own README. If you listen on `0.0.0.0`, give them the address of this computer on the network they will reach it through, since `0.0.0.0` itself cannot be dialled. They also need the password, which they type when the server asks for it.
 
 What to know before turning TLS on:
 
@@ -124,7 +126,7 @@ What to know before turning TLS on:
 * **Wrong passwords are slowed down.** Five wrong passwords in a row from one address block that address for a minute, and each further block doubles, up to an hour. NVDA tells you when it blocks an address. Restarting NVDA forgets every block.
 * **A dropped network gives you your speech back.** Losing the connection ends the session, and the bridge's own timers restore speech without waiting for a server it can no longer reach.
 * **Stop the bridge when you are not testing**, and keep it off the open internet. To reach this computer from far away, a private network such as Tailscale or WireGuard is the recommended route. Forwarding a router port works, but limit it to the addresses you expect at the router or firewall; the add-on itself does not filter by address.
-* **The key lives in `nvdaMcpBridge\tls\`** in your NVDA user configuration directory. Deleting that folder makes a new key the next time TLS is used, and every server paired with the old one will then refuse to connect until it is paired again. That is the way to reset it; there is no button for it.
+* **The key lives in `nvdaMcpBridge\tls\`** in your NVDA user configuration directory. Deleting that folder makes a new key the next time TLS is used, and every server that knew the old fingerprint will then refuse to connect until it is given the new one. That is the way to reset it; there is no button for it.
 
 ### Speech capture
 

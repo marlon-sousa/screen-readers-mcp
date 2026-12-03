@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import socket
 from typing import TYPE_CHECKING
 
 import api
@@ -24,8 +23,7 @@ from ..adapters.ports.transport import LOCAL_PEER
 from ..domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from ..domain.entities.connection_mode import ConnectionMode
 from ..domain.entities.key_pin import KeyPin
-from ..domain.entities.pairing_string import PairingString
-from ..domain.entities.tls_settings import ALL_INTERFACES, TlsProblem, TlsSettings
+from ..domain.entities.tls_settings import TlsProblem, TlsSettings
 from ..domain.ports.bridge_config import BridgeConfig
 from ..domain.ports.event_bus import EventBus
 from .password_dialog import PasswordDialog
@@ -81,17 +79,6 @@ def _problem_text(problem: TlsProblem, address: str) -> str:
 		return _("set a password")
 	# Translators: Shown when this NVDA's cryptography library has no Argon2id, so no password can be checked.
 	return _("This NVDA cannot verify passwords")
-
-
-_ENDPOINT_PROBLEMS = frozenset(
-	{
-		TlsProblem.NO_ADDRESS,
-		TlsProblem.NOT_AN_IP,
-		TlsProblem.NOT_THIS_MACHINE,
-		TlsProblem.NO_PORT,
-		TlsProblem.BAD_PORT,
-	}
-)
 
 
 def _control_for(
@@ -170,18 +157,13 @@ class BridgeDialog(wx.Dialog):
 		)
 		self._password_btn = main_helper.addItem(wx.Button(self))
 		self._password_btn.Bind(wx.EVT_BUTTON, self._on_set_password)
-		# Translators: Label of the choice of which of this machine's addresses goes in the pairing
-		# string, shown only when the bridge listens on every interface.
-		self._pairing_host_choice = main_helper.addLabeledControl(
-			_("Address in the pairing &string:"), wx.Choice, choices=[]
-		)
 		# Translators: Label of the read-only field holding the bridge's key fingerprint.
 		self._fingerprint = main_helper.addLabeledControl(
 			_("Key &fingerprint:"), ExpandoTextCtrl, style=wx.TE_READONLY
 		)
-		# Translators: Button in the bridge dialog copying the pairing string to the clipboard.
-		self._copy_btn = main_helper.addItem(wx.Button(self, label=_("&Copy pairing string")))
-		self._copy_btn.Bind(wx.EVT_BUTTON, self._on_copy_pairing_string)
+		# Translators: Button in the bridge dialog copying the key fingerprint to the clipboard.
+		self._copy_btn = main_helper.addItem(wx.Button(self, label=_("Cop&y fingerprint")))
+		self._copy_btn.Bind(wx.EVT_BUTTON, self._on_copy_fingerprint)
 
 		# Translators: Checkbox in the bridge dialog to start the bridge automatically when NVDA loads.
 		self._auto_start_cb = main_helper.addItem(
@@ -246,7 +228,6 @@ class BridgeDialog(wx.Dialog):
 			self._port_edit,
 			self._password_status,
 			self._password_btn,
-			self._pairing_host_choice,
 			self._fingerprint,
 			self._copy_btn,
 		)
@@ -295,8 +276,7 @@ class BridgeDialog(wx.Dialog):
 		)
 
 	def _update_tls(self) -> None:
-		"""Re-derives every TLS control from the typed fields and the stored hash."""
-		settings = self._settings()
+		"""Re-derives the password and fingerprint controls from the stored hash and the pin."""
 		has_password = bool(self._config.get_password_hash())
 		self._password_status.ChangeValue(
 			# Translators: The password field's value in the bridge dialog when a password is stored.
@@ -314,37 +294,7 @@ class BridgeDialog(wx.Dialog):
 		)
 		# Translators: The fingerprint field's value when the bridge's key could not be read or made.
 		self._fingerprint.ChangeValue(str(self._pin) if self._pin is not None else _("unavailable"))
-
-		tls_shown = self._selected_mode() is ConnectionMode.TLS
-		all_interfaces = settings.bind_address == ALL_INTERFACES
-		self._pairing_host_choice.Show(tls_shown and all_interfaces)
-		if all_interfaces and self._pairing_host_choice.GetCount() == 0:
-			self._pairing_host_choice.SetItems(self._pairing_hosts())
-			self._pairing_host_choice.SetSelection(0)
 		self._update_start_button()
-
-	def _pairing_hosts(self) -> list[str]:
-		"""This machine's IPv4 addresses other than loopback, then its host name."""
-		hosts = [
-			a for a in self._local_addresses if "." in a and not a.startswith("127.") and a != ALL_INTERFACES
-		]
-		hosts.append(socket.gethostname())
-		return hosts
-
-	def _pairing_string(self, settings: TlsSettings) -> PairingString | None:
-		address, port = settings.bind_address, settings.bind_port
-		if self._pin is None or address is None or port is None:
-			return None
-		host = address
-		if address == ALL_INTERFACES:
-			index = self._pairing_host_choice.GetSelection()
-			if index == wx.NOT_FOUND:
-				return None
-			host = self._pairing_host_choice.GetString(index)
-		try:
-			return PairingString(host=host, port=port, pin=self._pin)
-		except ValueError:
-			return None
 
 	def _update_start_button(self) -> None:
 		self._start_btn.Enable(self._server.status.state is ServerState.STOPPED)
@@ -458,16 +408,17 @@ class BridgeDialog(wx.Dialog):
 		self._update_tls()
 		self._password_btn.SetFocus()
 
-	def _on_copy_pairing_string(self, evt: wx.CommandEvent) -> None:
-		settings = self._settings()
-		pairing = self._pairing_string(settings)
-		if pairing is not None:
-			api.copyToClip(str(pairing), notify=True)
+	def _on_copy_fingerprint(self, evt: wx.CommandEvent) -> None:
+		if self._pin is not None:
+			api.copyToClip(str(self._pin), notify=True)
 			return
-		problems = [p for p in settings.problems() if p in _ENDPOINT_PROBLEMS]
-		if problems:
-			# Translators: First line of the message shown when Copy pairing string is pressed too early.
-			self._refuse(settings, problems, _("The pairing string needs:"))
+		gui.messageBox(
+			# Translators: Shown when Copy fingerprint is pressed and the bridge's key is unavailable.
+			_("The key fingerprint is unavailable: this bridge's key could not be read or made."),
+			self.GetTitle(),
+			wx.OK | wx.ICON_ERROR,
+			self,
+		)
 
 	def _on_auto_start_changed(self, evt: wx.CommandEvent) -> None:
 		self._config.set_auto_start(self._auto_start_cb.GetValue())

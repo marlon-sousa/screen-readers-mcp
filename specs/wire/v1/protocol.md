@@ -106,6 +106,9 @@ decision a person makes.
 - the dialer compares the pin it was configured with against the key the bridge
   presented, **before sending anything**. A mismatch ends the connection, so a
   wrong bridge never receives the password.
+- nothing in a pin is secret: it lets a dialer recognise a bridge, not
+  impersonate it. How a person carries a bridge's address, port and pin to a
+  server is the server's concern, not the contract's.
 
 **The preamble.** After the handshake and the pin check, and before `hello`,
 the two sides exchange exactly two JSON lines, framed as everywhere else:
@@ -146,24 +149,9 @@ within 10 seconds** of the bridge accepting the connection, or the bridge closes
 it. A session's own lifetime is unchanged: §6 applies exactly as on the local
 endpoint.
 
-**The pairing string.** How a person carries a bridge's address and pin to a
-server, on one line:
-
-```text
-screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs
-```
-
-The scheme `screenreader-pair:`, then the endpoint exactly as a server's
-configuration spells it, `tls:<host>:<port>`, then `#` and the pin. The host is
-a name, an IPv4 address or a **bracketed** IPv6 address, and never `0.0.0.0`,
-which a bridge can bind but a server cannot dial; the port is decimal digits
-only, from 1024 to 65535. Nothing in the string is secret: it lets a server
-recognise a bridge, not impersonate it.
-
 **Test vectors.** [`tls-vectors.json`](tls-vectors.json) beside this document
-holds SPKI bytes with their pins, and pairing strings valid and invalid, each
-invalid one with the reason. Every implementation of the pin or the pairing
-string is tested against it.
+holds SPKI bytes with their pins. Every implementation of the pin is tested
+against it.
 
 ## 2. Envelope
 

@@ -18,9 +18,8 @@ lifecycle in `domain/controllers/session.py` (+ `teardown_reason.py`), the
 per-command handlers under `domain/controllers/commands/` (see "Command
 handlers" below); entities `speech_buffer.py` / `braille_buffer.py` /
 `indexed_buffer.py` / `bridge_events.py` / `connection_mode.py`, and TLS
-mode's `key_pin.py` / `pairing_string.py` / `auth_lockout.py` /
-`tls_settings.py`; ports
-`adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source.py`,
+mode's `key_pin.py` / `auth_lockout.py` / `tls_settings.py`;
+ports `adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source.py`,
 `gesture_sender.py`, `announcer.py`, `session_signals.py`, `log.py`,
 `log_capture.py`, `bridge_config.py`, `event_bus.py`, plus `clock.py`,
 `message_channel.py`, `transcript.py`; adapters `json_lines_channel.py`,
