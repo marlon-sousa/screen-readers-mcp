@@ -77,7 +77,7 @@ jobs:
   # Cross-language conformance (entry 10c, spec 0013 deliverable 19). The one
   # job where BOTH implementations of specs/wire/v1/ are real: the Go server
   # (built, and driven over stdio like an MCP host would) against the real Python
-  # bridge (headless, no NVDA), over a real named pipe AND real loopback TCP.
+  # bridge (headless, no NVDA), over a real named pipe AND real TLS on loopback.
   #
   # WHY IT IS A SEPARATE JOB. Every test in the `server` job drives a Go fake
   # bridge that encodes with the same generated binding the server decodes with,
@@ -100,9 +100,9 @@ jobs:
         with:
           go-version: '1.25'
           cache-dependency-path: server/go.sum
-      # The bridge is stdlib-only, so a bare interpreter of the right version is
-      # the whole requirement. The tests probe for one by running it and fail
-      # loudly if there is none.
+      # The tests host the bridge in its own uv environment, which carries the
+      # cryptography the TLS session needs; they probe it by running it and fail
+      # loudly if it cannot. setup-python gives uv the 3.13 to build it on.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -184,9 +184,9 @@ jobs:
         with:
           go-version: '1.25'
           cache-dependency-path: server/go.sum
-      # The conformance tier inside `poe ci` probes for a real 3.13 to host the
-      # bridge, exactly as the conformance job above does; setup-python is what
-      # puts one on PATH.
+      # The conformance tier inside `poe ci` hosts the bridge in its own uv
+      # environment, exactly as the conformance job above does; setup-python
+      # gives uv the 3.13 to build it on.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

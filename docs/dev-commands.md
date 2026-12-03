@@ -305,11 +305,12 @@ go -C server generate ./adapters/wire         # regenerate the binding from the 
 # Cross-language conformance: the built binary against EVERY real bridge that can
 # exist on this host.
 #
-#   * the REAL Python bridge, over real loopback TCP -- and, on Windows only, a
+#   * the REAL Python bridge, over real TLS on loopback -- and, on Windows only, a
 #     real named pipe as well (that scenario is //go:build conformance && windows,
-#     since both transports' leaves are). Needs a Python 3.13 on PATH, or
-#     CONFORMANCE_PYTHON set to one; `poe` puts the workspace venv's 3.13 on PATH,
-#     so usually neither is anything you do.
+#     since that transport's leaf is). It runs in the NVDA bridge's own uv
+#     environment, which has the cryptography TLS needs, or in CONFORMANCE_PYTHON
+#     if set to a 3.13 that has it; `poe fix` builds that environment, so usually
+#     neither is anything you do.
 #   * on macOS, the REAL SWIFT bridge as well (//go:build conformance && darwin),
 #     which the run builds for itself with `swift build --product
 #     ConformanceBridge`. Added by board entry 13.11: it is the first time the
