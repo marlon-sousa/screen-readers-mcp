@@ -16,6 +16,7 @@ from nvdaMcpBridge.adapters.real_clock import RealClock
 from nvdaMcpBridge.domain.controllers.session import Session
 from nvdaMcpBridge.domain.controllers.teardown_reason import TeardownReason
 from nvdaMcpBridge.domain.entities.bridge_events import BridgeEvent, BridgeEventType
+from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
 from support.session import FakeSession
 
 
@@ -296,30 +297,30 @@ def test_the_session_s_peer_and_start_are_in_the_status() -> None:
 		server.stop()
 
 
-def test_busy_message_names_who_holds_the_bridge_and_since_when() -> None:
-	clock = FakeClock(start=1_796_292_000.0)
+def test_in_use_is_true_only_while_a_session_holds_the_bridge() -> None:
 	listener = FakeListener()
 	factory = RecordingFactory()
-	server = BridgeServer(listener, factory, clock=clock)
+	server = BridgeServer(listener, factory, clock=RealClock())
 	server.start()
 	try:
-		assert server.busy_message() is None
+		assert server.in_use() is False
 		listener.connect(FakeTransport(peer=LOCAL_PEER))
 		_wait_until(_in_state(server, ServerState.SESSION_ACTIVE))
-		assert server.busy_message() == (
-			"This bridge is in use by a session from this machine, since 2026-12-03T10:00:00Z."
-		)
+		assert server.in_use() is True
 		factory.sessions[0].finish()
 		_wait_until(_in_state(server, ServerState.LISTENING))
-		assert server.busy_message() is None
+		assert server.in_use() is False
 	finally:
 		server.stop()
 
 
-def test_a_second_caller_is_refused_busy_in_place_of_its_hello_and_closed() -> None:
+def test_a_second_caller_is_closed_unread_and_reported_in_use() -> None:
 	listener = FakeListener()
 	factory = RecordingFactory()
-	server = BridgeServer(listener, factory, clock=RealClock())
+	reports: list[tuple[str, FailedAttempt]] = []
+	server = BridgeServer(
+		listener, factory, clock=RealClock(), on_failed_attempt=lambda a, k: reports.append((a, k))
+	)
 	server.start()
 	try:
 		first = FakeTransport(peer=LOCAL_PEER)
@@ -331,13 +332,33 @@ def test_a_second_caller_is_refused_busy_in_place_of_its_hello_and_closed() -> N
 		listener.connect(second)
 		_wait_until(lambda: second.closed)
 
-		[refusal] = second.responses()
-		assert refusal["type"] == "refused"
-		assert refusal["reason"] == "busy"
-		assert "from this machine" in refusal["message"]
+		assert second.responses() == []
+		assert reports == [(LOCAL_PEER, FailedAttempt.IN_USE)]
 		assert len(factory.sessions) == 1
 		assert factory.sessions[0].teardown_reason is None
 		assert server.status.state is ServerState.SESSION_ACTIVE
+	finally:
+		server.stop()
+
+
+def test_a_report_that_raises_does_not_stop_the_accept_loop() -> None:
+	def explode(address: str, kind: FailedAttempt) -> None:
+		raise RuntimeError("a broken announcement")
+
+	listener = FakeListener()
+	factory = RecordingFactory()
+	server = BridgeServer(listener, factory, clock=RealClock(), on_failed_attempt=explode)
+	server.start()
+	try:
+		listener.connect(FakeTransport())
+		_wait_until(_in_state(server, ServerState.SESSION_ACTIVE))
+		second = FakeTransport()
+		listener.connect(second)
+		_wait_until(lambda: second.closed)
+		factory.sessions[0].finish()
+		_wait_until(_in_state(server, ServerState.LISTENING))
+		listener.connect(FakeTransport())
+		_wait_until(lambda: len(factory.sessions) == 2)
 	finally:
 		server.stop()
 

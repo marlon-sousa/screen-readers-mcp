@@ -1,22 +1,21 @@
 # nvdaMcpBridge adapters -- BridgeServer: the start/stop connection controller.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: adapter-layer controller owning the accept thread and the session thread; one session at a time, and
-#       every other caller refused busy rather than left waiting.
+#       every other caller closed at once and reported, rather than left waiting.
 # BUILT BY: plugin.py.
 # USED BY: plugin.py and the bridge control dialog.
 
 from __future__ import annotations
 
-import datetime
 import enum
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
-from .. import protocol
 from ..domain.controllers.teardown_reason import TeardownReason
 from ..domain.entities.bridge_events import BridgeEvent, BridgeEventType
+from ..domain.entities.failed_attempt import FailedAttempt, FailedAttemptReport
 from ..domain.ports.event_bus import EventBus
 from .ports.listener import Listener, ListenerClosed
 
@@ -30,12 +29,6 @@ SessionFactory = Callable[["Transport"], "Session"]
 
 #: stop() is often called on NVDA's main thread, so its join must stay short enough that speech never stalls.
 _STOP_JOIN_TIMEOUT: float = 5.0
-
-#: How long a refused local caller has to send the hello it is refused in place of.
-REFUSAL_READ_SECONDS: Final = 10.0
-
-#: How long a refused caller has to read the refusal and hang up before the bridge closes on it.
-REFUSAL_LINGER_SECONDS: Final = 2.0
 
 
 class ServerState(enum.Enum):
@@ -62,12 +55,14 @@ class BridgeServer:
 		event_bus: EventBus | None = None,
 		*,
 		clock: Clock,
+		on_failed_attempt: FailedAttemptReport | None = None,
 	) -> None:
 		"""A None listener must be supplied to start()."""
 		self._listener = listener
 		self._session_factory = session_factory
 		self._event_bus = event_bus
 		self._clock = clock
+		self._on_failed_attempt = on_failed_attempt
 
 		# One lock guards every field shared between the accept thread, the session thread and a caller.
 		self._lock = threading.Lock()
@@ -90,14 +85,9 @@ class BridgeServer:
 		with self._lock:
 			return ServerStatus(self._state, self._endpoint, self._peer, self._since)
 
-	def busy_message(self) -> str | None:
-		"""Who holds the bridge and since when, or None when no session does."""
+	def in_use(self) -> bool:
 		with self._lock:
-			if self._active_session is None:
-				return None
-			peer, since = self._peer, self._since
-		started = datetime.datetime.fromtimestamp(since or 0.0, datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-		return f"This bridge is in use by a session from {peer}, since {started}."
+			return self._active_session is not None
 
 	def start(self, listener: Listener | None = None) -> None:
 		"""Binds on the caller's thread so a bind failure surfaces here, not in the accept thread."""
@@ -179,11 +169,9 @@ class BridgeServer:
 				self._notify()
 
 	def _admit(self, transport: Transport) -> None:
-		holder = self.busy_message()
-		if holder is not None:
-			threading.Thread(
-				target=self._refuse_busy, args=(transport, holder), name="nvdaMcpBridge-refusal", daemon=True
-			).start()
+		if self.in_use():
+			_close_quietly(transport)
+			self._report_in_use(transport.peer)
 			return
 		session = self._session_factory(transport)
 		thread = threading.Thread(
@@ -219,31 +207,14 @@ class BridgeServer:
 			if released:
 				self._notify()
 
-	def _refuse_busy(self, transport: Transport, holder: str) -> None:
-		"""Reads the caller's hello first and lingers after answering, or a named pipe discards the answer."""
+	def _report_in_use(self, peer: str) -> None:
+		report = self._on_failed_attempt
+		if report is None:
+			return
 		try:
-			self._read_until(transport, self._clock.monotonic() + REFUSAL_READ_SECONDS, first_line=True)
-			refused = protocol.Refused(
-				type=protocol.PreambleType.REFUSED.value,
-				reason=protocol.RefusalReason.BUSY.value,
-				message=holder,
-			)
-			transport.sendall(protocol.encode_message(refused))
-			self._read_until(transport, self._clock.monotonic() + REFUSAL_LINGER_SECONDS, first_line=False)
+			report(peer, FailedAttempt.IN_USE)
 		except Exception:
-			pass
-		finally:
-			_close_quietly(transport)
-
-	def _read_until(self, transport: Transport, deadline: float, *, first_line: bool) -> None:
-		"""Returns at the first newline when ``first_line``, otherwise at EOF; either way by the deadline."""
-		while self._clock.monotonic() < deadline:
-			try:
-				chunk = transport.recv()
-			except TimeoutError:
-				continue
-			if not chunk or (first_line and b"\n" in chunk):
-				return
+			pass  # a reporting fault must not end the accept loop
 
 	def current_session_context(self) -> SessionContext | None:
 		"""Read under the lock because the caller is NVDA's main thread."""

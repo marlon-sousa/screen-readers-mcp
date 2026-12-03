@@ -8,11 +8,13 @@ from support.platforms import skip_module_unless_windows
 # Must precede every import below; see tests/support/platforms.py.
 skip_module_unless_windows("a whole session over a REAL named pipe, which is a Win32 facility")
 
+import contextlib
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fakes.adapter_factory import FakeAdapterFactory
 from fakes.announcer import FakeAnnouncer
 from fakes.gesture_resolver import FakeGestureResolver
@@ -24,9 +26,12 @@ from nvdaMcpBridge.adapters import named_pipe_transport
 from nvdaMcpBridge.adapters.bridge_server import BridgeServer, ServerState
 from nvdaMcpBridge.adapters.json_lines_channel import JsonLinesChannel
 from nvdaMcpBridge.adapters.named_pipe_listener import NamedPipeListener
+from nvdaMcpBridge.adapters.ports.transport import LOCAL_PEER
 from nvdaMcpBridge.adapters.real_clock import RealClock
 from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
 from nvdaMcpBridge.domain.controllers.session import Session
+from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
+from nvdaMcpBridge.domain.ports.message_channel import ChannelClosed
 from nvdaMcpBridge.wiring import build_session
 from support.roundtrip import read_reply, request, wait_until
 
@@ -273,7 +278,7 @@ def test_accept_and_recv_report_timeout_when_idle() -> None:
 		listener.close()
 
 
-def test_a_second_local_caller_is_refused_busy_in_place_of_its_hello(tmp_path: Path) -> None:
+def test_a_second_local_caller_is_hung_up_on_at_once_and_reported_in_use(tmp_path: Path) -> None:
 	def session_factory(transport: Any) -> Session:
 		return build_session(
 			transport,
@@ -287,8 +292,14 @@ def test_a_second_local_caller_is_refused_busy_in_place_of_its_hello(tmp_path: P
 			FakeGestureResolver(),
 		)
 
+	reports: list[tuple[str, FailedAttempt]] = []
 	pipe_name = _unique_pipe_name()
-	server = BridgeServer(NamedPipeListener(pipe_name), session_factory, clock=RealClock())
+	server = BridgeServer(
+		NamedPipeListener(pipe_name),
+		session_factory,
+		clock=RealClock(),
+		on_failed_attempt=lambda address, kind: reports.append((address, kind)),
+	)
 	server.start()
 	try:
 		first = _dial(pipe_name)
@@ -298,11 +309,12 @@ def test_a_second_local_caller_is_refused_busy_in_place_of_its_hello(tmp_path: P
 
 			second = _dial(pipe_name)
 			try:
-				second.write(request(1, "hello", mode="silent", protocolVersion=p.PROTOCOL_VERSION))
-				refusal = read_reply(second, awaiting="the refusal of a second hello")
-				assert refusal["type"] == "refused"
-				assert refusal["reason"] == "busy"
-				assert "from this machine" in refusal["message"]
+				wait_until(lambda: reports != [], awaiting="the second caller to be reported")
+				assert reports == [(LOCAL_PEER, FailedAttempt.IN_USE)]
+				with contextlib.suppress(OSError):
+					second.write(request(1, "hello", mode="silent", protocolVersion=p.PROTOCOL_VERSION))
+				with pytest.raises(ChannelClosed):
+					read_reply(second, awaiting="the bridge to hang up on a second caller")
 			finally:
 				second.close()
 

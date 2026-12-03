@@ -1,8 +1,9 @@
-# nvdaMcpBridge adapters -- TlsListener: the Listener leaf over TCP and TLS 1.3.
+# nvdaMcpBridge adapters -- TlsListener: the Arrivals leaf over TCP and TLS 1.3.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-# ROLE: leaf adapter implementing Listener: binds, accepts, and completes the TLS handshake within a deadline.
+# ROLE: leaf adapter implementing Arrivals: binds and accepts; each arrival completes the TLS handshake within
+#       a deadline counted from its accept, or is closed untouched.
 # BUILT BY: adapters/build_listener.py, and directly by test scaffolding that binds port 0.
-# USED BY: adapters/authenticating_listener.py, through the Listener seam.
+# USED BY: adapters/authenticating_listener.py, through the Arrivals seam.
 
 from __future__ import annotations
 
@@ -11,7 +12,8 @@ import socket
 import ssl
 import time
 
-from .ports.listener import Listener, ListenerClosed
+from .ports.arrivals import Arrival, Arrivals
+from .ports.listener import ListenerClosed
 from .ports.tls_identity import TlsIdentityFiles
 from .ports.transport import Transport
 from .socket_transport import DEFAULT_POLL_TIMEOUT, SocketTransport
@@ -21,7 +23,7 @@ DEFAULT_ACCEPT_TIMEOUT: float = 0.5
 DEFAULT_HANDSHAKE_TIMEOUT: float = 10.0
 
 
-class TlsListener(Listener):
+class TlsListener(Arrivals):
 	def __init__(
 		self,
 		host: str,
@@ -72,8 +74,7 @@ class TlsListener(Listener):
 		self._context = context
 		self._sock = sock
 
-	def accept(self) -> Transport:
-		"""A connection whose handshake fails or overruns is closed and reported as TimeoutError."""
+	def accept(self) -> Arrival:
 		if self._sock is None or self._context is None or self._closed:
 			raise ListenerClosed
 		try:
@@ -84,12 +85,13 @@ class TlsListener(Listener):
 			if self._closed:
 				raise ListenerClosed from None
 			raise
-		try:
-			tls = self._handshake(self._context, conn, time.monotonic() + self._handshake_timeout)
-		except (OSError, ValueError):
-			conn.close()
-			raise TimeoutError from None
-		return SocketTransport(tls, peer=str(address[0]), poll_timeout=self._recv_timeout)
+		return _TlsArrival(
+			conn,
+			str(address[0]),
+			self._context,
+			time.monotonic() + self._handshake_timeout,
+			self._recv_timeout,
+		)
 
 	def close(self) -> None:
 		self._closed = True
@@ -98,29 +100,55 @@ class TlsListener(Listener):
 		if sock is not None:
 			sock.close()
 
-	@staticmethod
-	def _handshake(context: ssl.SSLContext, conn: socket.socket, deadline: float) -> ssl.SSLSocket:
-		"""A per-call socket timeout would let a peer that trickles bytes hold the handshake open forever."""
-		conn.setblocking(False)
-		# The wrapped socket takes over the connection, so closing conn alone would leave it open.
-		tls = context.wrap_socket(conn, server_side=True, do_handshake_on_connect=False)
+
+class _TlsArrival(Arrival):
+	def __init__(
+		self, conn: socket.socket, peer: str, context: ssl.SSLContext, deadline: float, recv_timeout: float
+	) -> None:
+		self._conn = conn
+		self._peer = peer
+		self._context = context
+		self._deadline = deadline
+		self._recv_timeout = recv_timeout
+
+	@property
+	def peer(self) -> str:
+		return self._peer
+
+	def handshake(self) -> Transport:
 		try:
-			while True:
-				try:
-					tls.do_handshake()
-					break
-				except ssl.SSLWantReadError:
-					readable, writable = [tls], []
-				except ssl.SSLWantWriteError:
-					readable, writable = [], [tls]
-				remaining = deadline - time.monotonic()
-				if remaining <= 0 or not any(select.select(readable, writable, [], remaining)):
-					raise TimeoutError
-			tls.setblocking(True)
-		except BaseException:
-			tls.close()
-			raise
-		return tls
+			tls = _handshake(self._context, self._conn, self._deadline)
+		except (OSError, ValueError):
+			self._conn.close()
+			raise TimeoutError from None
+		return SocketTransport(tls, peer=self._peer, poll_timeout=self._recv_timeout)
+
+	def close(self) -> None:
+		self._conn.close()
+
+
+def _handshake(context: ssl.SSLContext, conn: socket.socket, deadline: float) -> ssl.SSLSocket:
+	"""A per-call socket timeout would let a peer that trickles bytes hold the handshake open forever."""
+	conn.setblocking(False)
+	# The wrapped socket takes over the connection, so closing conn alone would leave it open.
+	tls = context.wrap_socket(conn, server_side=True, do_handshake_on_connect=False)
+	try:
+		while True:
+			try:
+				tls.do_handshake()
+				break
+			except ssl.SSLWantReadError:
+				readable, writable = [tls], []
+			except ssl.SSLWantWriteError:
+				readable, writable = [], [tls]
+			remaining = deadline - time.monotonic()
+			if remaining <= 0 or not any(select.select(readable, writable, [], remaining)):
+				raise TimeoutError
+		tls.setblocking(True)
+	except BaseException:
+		tls.close()
+		raise
+	return tls
 
 
 def _endpoint(host: str, port: int) -> str:

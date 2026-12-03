@@ -24,8 +24,9 @@ def _tls(clock: FakeClock, *, hasher: FakePasswordHasher | None = None) -> TlsCo
 		local_addresses=FakeLocalAddresses(),
 		clock=clock,
 		lockout=AuthLockout(clock),
-		on_lockout=lambda address: None,
-		busy=lambda: None,
+		in_use=lambda: False,
+		on_failed_attempt=lambda address, kind: None,
+		on_lockout=lambda address, seconds: None,
 	)
 
 

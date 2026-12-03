@@ -2,8 +2,8 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: adapter seam for the accepting edge.
 # USED BY: adapters/bridge_server.py.
-# IMPLEMENTED BY: adapters/tls_listener.py, adapters/authenticating_listener.py,
-#                 adapters/named_pipe_listener.py and tests/fakes/listener.py.
+# IMPLEMENTED BY: adapters/authenticating_listener.py, adapters/named_pipe_listener.py and
+#                 tests/fakes/listener.py.
 
 from __future__ import annotations
 

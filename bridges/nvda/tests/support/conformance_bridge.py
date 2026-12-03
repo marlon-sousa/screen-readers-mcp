@@ -47,7 +47,7 @@ from fakes.gesture_resolver import FakeGestureResolver  # noqa: E402
 from fakes.log_capture import FakeLogCapture  # noqa: E402
 from fakes.session_signals import FakeSessionSignals  # noqa: E402
 from fakes.user_prompter import FakeUserPrompter  # noqa: E402
-from nvdaMcpBridge.adapters.authenticating_listener import AuthenticatingListener, BusyQuery  # noqa: E402
+from nvdaMcpBridge.adapters.authenticating_listener import AuthenticatingListener, InUseQuery  # noqa: E402
 from nvdaMcpBridge.adapters.bridge_server import BridgeServer, SessionFactory  # noqa: E402
 from nvdaMcpBridge.adapters.ports.listener import Listener, ListenerClosed  # noqa: E402
 from nvdaMcpBridge.adapters.ports.transport import Transport  # noqa: E402
@@ -121,7 +121,7 @@ class _Tls:
 		self.pin = KeyPin.from_spki_der(self.files.spki_der)
 		self.password = secrets.token_urlsafe(18)
 
-	def listener(self, busy: BusyQuery) -> Listener:
+	def listener(self, in_use: InUseQuery) -> Listener:
 		from nvdaMcpBridge.adapters.tls_listener import TlsListener
 
 		clock = RealClock()
@@ -132,14 +132,15 @@ class _Tls:
 			config,
 			self.hasher,
 			AuthLockout(clock),
-			lambda address: None,
-			busy,
+			in_use,
+			lambda address, kind: None,
+			lambda address, seconds: None,
 		)
 
 
-def _build_listener(transport: str, tls: _Tls | None, busy: BusyQuery) -> Listener:
+def _build_listener(transport: str, tls: _Tls | None, in_use: InUseQuery) -> Listener:
 	if tls is not None:
-		return tls.listener(busy)
+		return tls.listener(in_use)
 	if transport == "tcp":
 		return _PlainTcpListener()
 	# Imported lazily: the named-pipe leaf is Win32-only, and the TCP half must run anywhere.
@@ -202,7 +203,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 		)
 		return 1
 	server = BridgeServer(None, _session_factory(logs_dir), clock=RealClock())
-	server.start(_build_listener(transport, tls, server.busy_message))
+	server.start(_build_listener(transport, tls, server.in_use))
 	endpoint = server.status.endpoint
 	if endpoint is None:
 		server.stop()

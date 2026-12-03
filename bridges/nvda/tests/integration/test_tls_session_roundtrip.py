@@ -34,6 +34,7 @@ from nvdaMcpBridge.adapters.tls_listener import TlsListener
 from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
 from nvdaMcpBridge.domain.controllers.session import Session
 from nvdaMcpBridge.domain.entities.auth_lockout import AuthLockout
+from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
 from nvdaMcpBridge.domain.entities.key_pin import KeyPin
 from nvdaMcpBridge.domain.ports.message_channel import ChannelClosed, Timeout
 from nvdaMcpBridge.wiring import build_session
@@ -51,7 +52,8 @@ class Bridge:
 	host: str
 	port: int
 	factories: list[FakeAdapterFactory] = field(default_factory=list[FakeAdapterFactory])
-	lockouts: list[str] = field(default_factory=list[str])
+	failures: list[tuple[str, FailedAttempt]] = field(default_factory=list[tuple[str, FailedAttempt]])
+	lockouts: list[tuple[str, float]] = field(default_factory=list[tuple[str, float]])
 
 
 def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
@@ -60,7 +62,8 @@ def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
 	config = FakeBridgeConfig(password_hash=hasher.hash(PASSWORD))
 	clock = RealClock()
 	factories: list[FakeAdapterFactory] = []
-	lockouts: list[str] = []
+	failures: list[tuple[str, FailedAttempt]] = []
+	lockouts: list[tuple[str, float]] = []
 
 	def session_factory(transport: Any) -> Session:
 		factory = FakeAdapterFactory(speech={"NVDA+f7": ["Elements list dialog"]})
@@ -77,22 +80,28 @@ def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
 			FakeGestureResolver(),
 		)
 
-	server = BridgeServer(None, session_factory, clock=clock)
+	def report(address: str, kind: FailedAttempt) -> None:
+		failures.append((address, kind))
+
+	server = BridgeServer(None, session_factory, clock=clock, on_failed_attempt=report)
 	listener = AuthenticatingListener(
 		TlsListener("127.0.0.1", 0, files),
 		clock,
 		config,
 		hasher,
 		AuthLockout(clock),
-		lockouts.append,
-		server.busy_message,
+		server.in_use,
+		report,
+		lambda address, seconds: lockouts.append((address, seconds)),
 		deadline=deadline,
 	)
 	server.start(listener)
 	endpoint = server.status.endpoint
 	assert endpoint is not None
 	host, port = endpoint.rsplit(":", 1)
-	return Bridge(server, KeyPin.from_spki_der(files.spki_der), host, int(port), factories, lockouts)
+	return Bridge(
+		server, KeyPin.from_spki_der(files.spki_der), host, int(port), factories, failures, lockouts
+	)
 
 
 @pytest.fixture
@@ -199,25 +208,21 @@ def test_a_wrong_password_is_refused_and_hung_up_on(bridge: Bridge) -> None:
 	assert bridge.factories == []
 
 
-def test_a_second_caller_is_refused_busy_only_after_its_password(bridge: Bridge) -> None:
+def test_a_second_caller_is_hung_up_on_before_tls_and_reported_in_use(bridge: Bridge) -> None:
 	_, first, answer = _authenticate(bridge)
 	try:
 		assert answer["type"] == "authenticated"
 		first.write(request(1, "hello", mode="silent", protocolVersion=p.PROTOCOL_VERSION))
 		read_reply(first, awaiting="hello")
 
-		_, intruder, refusal = _authenticate(bridge, "hunter2")
-		intruder.close()
-		assert refusal["reason"] == "wrong-password"
-
-		_, second, refusal = _authenticate(bridge)
+		raw = socket.create_connection((bridge.host, bridge.port), timeout=5.0)
 		try:
-			assert refusal["type"] == "refused"
-			assert refusal["reason"] == "busy"
-			assert "from 127.0.0.1" in refusal["message"]
-			_assert_hung_up(second)
+			with pytest.raises((ssl.SSLError, OSError)):
+				_client_context().wrap_socket(raw)
 		finally:
-			second.close()
+			raw.close()
+		wait_until(lambda: bridge.failures != [], awaiting="the second caller to be reported")
+		assert bridge.failures == [("127.0.0.1", FailedAttempt.IN_USE)]
 
 		first.write(request(2, "echo", payload="still mine"))
 		assert read_reply(first, awaiting="echo (id 2)")["result"]["payload"] == "still mine"
@@ -226,6 +231,7 @@ def test_a_second_caller_is_refused_busy_only_after_its_password(bridge: Bridge)
 	finally:
 		first.close()
 	assert len(bridge.factories) == 1
+	assert bridge.lockouts == []
 
 
 def test_five_wrong_passwords_lock_the_address_out(bridge: Bridge) -> None:
@@ -233,7 +239,7 @@ def test_five_wrong_passwords_lock_the_address_out(bridge: Bridge) -> None:
 		_, agent, answer = _authenticate(bridge, "hunter2")
 		agent.close()
 		assert answer["reason"] == "wrong-password"
-	assert bridge.lockouts == ["127.0.0.1"]
+	assert bridge.lockouts == [("127.0.0.1", 60.0)]
 
 	_, agent, answer = _authenticate(bridge)
 	try:
@@ -241,6 +247,8 @@ def test_five_wrong_passwords_lock_the_address_out(bridge: Bridge) -> None:
 		assert "try again in" in answer["message"]
 	finally:
 		agent.close()
+	kinds = [kind for _, kind in bridge.failures]
+	assert kinds == [FailedAttempt.WRONG_PASSWORD] * 5 + [FailedAttempt.LOCKED_OUT]
 
 
 def test_a_caller_that_never_authenticates_is_dropped_and_others_are_still_served(tmp_path: Path) -> None:
@@ -251,6 +259,8 @@ def test_a_caller_that_never_authenticates_is_dropped_and_others_are_still_serve
 		_assert_hung_up(silent)
 		assert time.monotonic() - started < 3.0
 		silent.close()
+		wait_until(lambda: bridge.failures != [], awaiting="the silent caller to be reported")
+		assert bridge.failures == [("127.0.0.1", FailedAttempt.FAILED)]
 
 		_, agent, answer = _authenticate(bridge)
 		try:

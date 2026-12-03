@@ -11,11 +11,12 @@ from typing import TYPE_CHECKING
 from .. import protocol
 from ..domain.entities.connection_mode import ConnectionMode
 from ..domain.entities.tls_settings import TlsSettings
-from .authenticating_listener import AuthenticatingListener, BusyQuery, LockoutNotice
+from .authenticating_listener import AuthenticatingListener, InUseQuery, LockoutReport
 from .tls_listener import TlsListener
 
 if TYPE_CHECKING:
 	from ..domain.entities.auth_lockout import AuthLockout
+	from ..domain.entities.failed_attempt import FailedAttemptReport
 	from ..domain.ports.bridge_config import BridgeConfig
 	from ..domain.ports.clock import Clock
 	from .ports.listener import Listener
@@ -37,8 +38,9 @@ class TlsCollaborators:
 	local_addresses: LocalAddresses
 	clock: Clock
 	lockout: AuthLockout
-	on_lockout: LockoutNotice
-	busy: BusyQuery
+	in_use: InUseQuery
+	on_failed_attempt: FailedAttemptReport
+	on_lockout: LockoutReport
 
 
 def tls_settings(config: BridgeConfig, tls: TlsCollaborators) -> TlsSettings:
@@ -65,6 +67,13 @@ def build_listener(mode: ConnectionMode, config: BridgeConfig, tls: TlsCollabora
 			raise ListenerRefused(f"TLS mode cannot start. {settings.describe()}")
 		inner = TlsListener(address, port, tls.identity.load_or_create())
 		return AuthenticatingListener(
-			inner, tls.clock, config, tls.hasher, tls.lockout, tls.on_lockout, tls.busy
+			inner,
+			tls.clock,
+			config,
+			tls.hasher,
+			tls.lockout,
+			tls.in_use,
+			tls.on_failed_attempt,
+			tls.on_lockout,
 		)
 	raise ValueError(f"Unsupported connection mode: {mode}")

@@ -1,10 +1,11 @@
 # nvdaMcpBridge -- the NVDA global plugin (the NVDA edge).
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: the NVDA edge; loads the persisted config, builds the listener, starts the bridge, stops it on unload
-# or the panic gesture, and tells the person at the machine when another machine connects.
+# or the panic gesture, and tells the person at the machine when another machine connects or fails to.
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 
@@ -37,9 +38,11 @@ from .adapters.real_clock import RealClock
 from .adapters.simple_event_bus import SimpleEventBus
 from .adapters.socket_local_addresses import SocketLocalAddresses
 from .adapters.text_config_file import TextConfigFile
+from .domain.entities.attempt_throttle import AttemptThrottle
 from .domain.entities.auth_lockout import AuthLockout
 from .domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from .domain.entities.connection_mode import ConnectionMode
+from .domain.entities.failed_attempt import FailedAttempt
 from .domain.entities.silence_cap import SilenceCapPolicy
 from .views.bridge_dialog import BridgeDialog
 from .wiring import build_session
@@ -72,6 +75,30 @@ def _say_to_the_person(text: str) -> None:
 	)
 
 
+def _spoken_address(address: str) -> str:
+	# Translators: Names this computer in an announcement about a connection to the MCP bridge that came
+	# from a program on the same computer.
+	return _("this machine") if address == LOCAL_PEER else address
+
+
+def _failed_attempt_text(address: str, kind: FailedAttempt) -> str:
+	if kind is FailedAttempt.WRONG_PASSWORD:
+		# Translators: Spoken when a computer tries to connect to the MCP bridge with the wrong password.
+		# {address} is that computer's IP address.
+		return _("Wrong password from {address}").format(address=address)
+	if kind is FailedAttempt.LOCKED_OUT:
+		# Translators: Spoken when a computer that is blocked for repeated wrong passwords tries to connect
+		# to the MCP bridge again. {address} is that computer's IP address.
+		return _("Refused a connection from {address}: blocked").format(address=address)
+	if kind is FailedAttempt.IN_USE:
+		# Translators: Spoken when a computer tries to connect to the MCP bridge while another connection
+		# is using it. {address} is that computer's IP address, or "this machine".
+		return _("Refused a connection from {address}: the bridge is in use").format(address=address)
+	# Translators: Spoken when a computer connects to the MCP bridge but the connection fails before its
+	# password is checked. {address} is that computer's IP address.
+	return _("Failed connection from {address}").format(address=address)
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	scriptCategory = _("NVDA MCP Bridge")
 
@@ -90,9 +117,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			local_addresses=SocketLocalAddresses(),
 			clock=clock,
 			lockout=AuthLockout(clock),
+			in_use=lambda: self._server.in_use(),
+			on_failed_attempt=self._on_failed_attempt,
 			on_lockout=self._announce_lockout,
-			busy=lambda: self._server.busy_message(),
 		)
+		self._throttle = AttemptThrottle(clock)
 		logs_dir = _bridge_logs_dir()
 		nvda_version = buildVersion.version
 		bridge_version = _addon_version()
@@ -127,7 +156,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				attended=not unattended,
 			)
 
-		self._server = BridgeServer(None, make_session, event_bus=self._event_bus, clock=clock)
+		self._server = BridgeServer(
+			None,
+			make_session,
+			event_bus=self._event_bus,
+			clock=clock,
+			on_failed_attempt=self._on_failed_attempt,
+		)
 		self._tools_menu_item: wx.MenuItem | None = None
 		self._remote_lock = threading.Lock()
 		self._remote_peer: str | None = None
@@ -164,11 +199,24 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			# Translators: Spoken when the computer that was controlling NVDA over the network disconnects.
 			_say_to_the_person(_("Remote connection ended"))
 
-	def _announce_lockout(self, address: str) -> None:
-		# Translators: Spoken when the MCP bridge stops accepting connections from an address that
-		# guessed the password wrong too many times. {address} is that computer's IP address.
+	def _on_failed_attempt(self, address: str, kind: FailedAttempt) -> None:
+		"""Runs on the accept thread; every report is logged, and spoken unless the throttle holds it back."""
+		log.info(f"nvdaMcpBridge: failed connection attempt from {address}: {kind.value}")
+		if self._throttle.admit(address):
+			_say_to_the_person(_failed_attempt_text(_spoken_address(address), kind))
+
+	def _announce_lockout(self, address: str, seconds: float) -> None:
+		minutes = max(1, math.ceil(seconds / 60))
+		log.info(f"nvdaMcpBridge: blocked {address} for {minutes} minutes after repeated wrong passwords")
 		_say_to_the_person(
-			_("Blocked connections from {address} after repeated wrong passwords.").format(address=address)
+			# Translators: Spoken when the MCP bridge stops accepting connections from an address that
+			# guessed the password wrong too many times. {address} is that computer's IP address and
+			# {minutes} how many minutes the block lasts.
+			ngettext(
+				"Blocked connections from {address} for {minutes} minute after repeated wrong passwords",
+				"Blocked connections from {address} for {minutes} minutes after repeated wrong passwords",
+				minutes,
+			).format(address=address, minutes=minutes)
 		)
 
 	def _register_tools_menu_item(self) -> None:

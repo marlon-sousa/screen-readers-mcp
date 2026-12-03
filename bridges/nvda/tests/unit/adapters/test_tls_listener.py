@@ -1,4 +1,4 @@
-# Unit tests for adapters/tls_listener.py: binding, the handshake and its deadline, on loopback.
+# Unit tests for adapters/tls_listener.py: binding, the arrival, the handshake and its deadline, on loopback.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from collections.abc import Iterator
 
 import pytest
 from nvdaMcpBridge.adapters.file_tls_identity import FileTlsIdentity
+from nvdaMcpBridge.adapters.ports.arrivals import Arrival
 from nvdaMcpBridge.adapters.ports.listener import ListenerClosed
 from nvdaMcpBridge.adapters.ports.tls_identity import TlsIdentityFiles
 from nvdaMcpBridge.adapters.tls_listener import TlsListener
@@ -42,12 +43,23 @@ def _client(maximum: ssl.TLSVersion = ssl.TLSVersion.TLSv1_3) -> ssl.SSLContext:
 	return context
 
 
+def _accept(listener: TlsListener) -> Arrival:
+	deadline = time.monotonic() + 5.0
+	while True:
+		try:
+			return listener.accept()
+		except TimeoutError:
+			if time.monotonic() >= deadline:
+				raise
+
+
 def _accept_in_background(listener: TlsListener) -> tuple[threading.Thread, list[object]]:
+	"""Accepts one arrival and completes its handshake, recording the transport or the error."""
 	outcome: list[object] = []
 
 	def run() -> None:
 		try:
-			outcome.append(listener.accept())
+			outcome.append(_accept(listener).handshake())
 		except BaseException as error:
 			outcome.append(error)
 
@@ -129,6 +141,26 @@ def test_a_caller_that_trickles_bytes_is_still_dropped_by_the_deadline(listener:
 		assert time.monotonic() - started < 2.0
 	finally:
 		slow.close()
+
+
+def test_an_arrival_knows_its_peer_before_any_handshake(listener: TlsListener) -> None:
+	client = socket.create_connection(_address(listener), timeout=5.0)
+	try:
+		arrival = _accept(listener)
+		assert arrival.peer == "127.0.0.1"
+		arrival.close()
+	finally:
+		client.close()
+
+
+def test_an_arrival_closed_untouched_hangs_up_before_tls(listener: TlsListener) -> None:
+	raw = socket.create_connection(_address(listener), timeout=5.0)
+	try:
+		_accept(listener).close()
+		with pytest.raises((ssl.SSLError, OSError)):
+			_client().wrap_socket(raw)
+	finally:
+		raw.close()
 
 
 def test_accept_after_close_reports_closed(identity: TlsIdentityFiles) -> None:
