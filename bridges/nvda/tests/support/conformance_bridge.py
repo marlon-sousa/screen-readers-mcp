@@ -13,7 +13,6 @@ import argparse
 import importlib.util
 import json
 import secrets
-import socket
 import sys
 import tempfile
 import uuid
@@ -51,10 +50,9 @@ from fakes.session_signals import FakeSessionSignals  # noqa: E402
 from fakes.user_prompter import FakeUserPrompter  # noqa: E402
 from nvdaMcpBridge.adapters.authenticating_listener import AuthenticatingListener, InUseQuery  # noqa: E402
 from nvdaMcpBridge.adapters.bridge_server import BridgeServer, SessionFactory  # noqa: E402
-from nvdaMcpBridge.adapters.ports.listener import Listener, ListenerClosed  # noqa: E402
+from nvdaMcpBridge.adapters.ports.listener import Listener  # noqa: E402
 from nvdaMcpBridge.adapters.ports.transport import Transport  # noqa: E402
 from nvdaMcpBridge.adapters.real_clock import RealClock  # noqa: E402
-from nvdaMcpBridge.adapters.socket_transport import SocketTransport  # noqa: E402
 from nvdaMcpBridge.domain.controllers.address_blocks import AddressBlocks  # noqa: E402
 from nvdaMcpBridge.domain.controllers.session import Session  # noqa: E402
 from nvdaMcpBridge.domain.entities.key_pin import KeyPin  # noqa: E402
@@ -72,42 +70,6 @@ SCRIPTED_SPEECH: dict[str, list[str]] = {
 }
 
 INITIAL_BRAILLE = ["elements lst dlg"]
-
-
-class _PlainTcpListener(Listener):
-	"""Unprotected TCP, which the bridge no longer offers; kept only until the server's conformance run moves
-	to tls, and deleted with it."""
-
-	def __init__(self) -> None:
-		self._sock: socket.socket | None = None
-		self._endpoint = "127.0.0.1:0"
-
-	@property
-	def endpoint(self) -> str:
-		return self._endpoint
-
-	def open(self) -> None:
-		sock = socket.create_server(("127.0.0.1", 0))
-		sock.settimeout(0.5)
-		host, port = sock.getsockname()[:2]
-		self._endpoint = f"{host}:{port}"
-		self._sock = sock
-
-	def accept(self) -> Transport:
-		if self._sock is None:
-			raise ListenerClosed
-		try:
-			conn, address = self._sock.accept()
-		except TimeoutError:
-			raise
-		except OSError:
-			raise ListenerClosed from None
-		return SocketTransport(conn, peer=str(address[0]))
-
-	def close(self) -> None:
-		sock, self._sock = self._sock, None
-		if sock is not None:
-			sock.close()
 
 
 class _Tls:
@@ -143,9 +105,7 @@ class _Tls:
 def _build_listener(transport: str, tls: _Tls | None, in_use: InUseQuery) -> Listener:
 	if tls is not None:
 		return tls.listener(in_use)
-	if transport == "tcp":
-		return _PlainTcpListener()
-	# Imported lazily: the named-pipe leaf is Win32-only, and the TCP half must run anywhere.
+	# Imported lazily: the named-pipe leaf is Win32-only, and the tls half must run anywhere.
 	from nvdaMcpBridge.adapters.named_pipe_listener import NamedPipeListener
 
 	# A unique name, so a run can neither collide with nor be satisfied by an installed bridge.
@@ -153,9 +113,9 @@ def _build_listener(transport: str, tls: _Tls | None, in_use: InUseQuery) -> Lis
 
 
 def _endpoint_spec(transport: str, endpoint: str) -> str:
-	"""The endpoint in the server's --reader spelling: tls:host:port, tcp:host:port or local:name."""
-	if transport in ("tls", "tcp"):
-		return f"{transport}:{endpoint}"
+	"""The endpoint as the server's configuration spells it: tls:host:port or local:name."""
+	if transport == "tls":
+		return f"tls:{endpoint}"
 	return "local:" + endpoint.rsplit("\\", 1)[-1]
 
 
@@ -183,7 +143,7 @@ def _session_factory(logs_dir: Path) -> SessionFactory:
 
 def main(argv: Sequence[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(description="Run a headless NVDA bridge for conformance testing.")
-	parser.add_argument("--transport", choices=("pipe", "tls", "tcp"), required=True)
+	parser.add_argument("--transport", choices=("pipe", "tls"), required=True)
 	parser.add_argument(
 		"--logs-dir",
 		default=None,

@@ -82,11 +82,15 @@ func (w capturedWindow) texts() []string {
 	return said
 }
 
+func TestAWholeSessionOverTLS(t *testing.T) {
+	runWholeSession(t, "tls")
+}
+
 func runWholeSession(t *testing.T, transport string) {
 	t.Helper()
 
 	bridge := startPythonBridge(t, transport)
-	harness := startServer(t, bridge.Endpoint)
+	harness := startServer(t, bridge)
 
 	wholeSurface := append(slices.Clone(ungatedTools), gatedTools...)
 	assertAdvertises(t, harness, wholeSurface, unannouncedTools)
