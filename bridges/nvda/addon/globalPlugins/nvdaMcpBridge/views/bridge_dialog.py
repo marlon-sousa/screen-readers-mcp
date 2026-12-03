@@ -1,23 +1,32 @@
 # nvdaMcpBridge views -- BridgeDialog: the bridge control UI (NVDA Tools menu).
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-# ROLE: view; a wx.Dialog that shows bridge status and edits the connection mode, auto-start and silence cap.
+# ROLE: view; a wx.Dialog that shows bridge status and edits the connection mode, the TLS settings,
+#       auto-start and the silence cap.
 # BUILT BY: plugin.py.
 # USED BY: plugin.py's Tools menu item.
 
 from __future__ import annotations
 
+import socket
 from typing import TYPE_CHECKING
 
+import api
 import ui
 import wx
 from gui import guiHelper
 from logHandler import log
 
 from ..adapters.bridge_server import BridgeServer, ServerState
+from ..adapters.build_listener import TlsCollaborators
+from ..adapters.ports.transport import LOCAL_PEER
 from ..domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from ..domain.entities.connection_mode import ConnectionMode
+from ..domain.entities.key_pin import KeyPin
+from ..domain.entities.pairing_string import PairingString
+from ..domain.entities.tls_settings import ALL_INTERFACES, TlsProblem, TlsSettings
 from ..domain.ports.bridge_config import BridgeConfig
 from ..domain.ports.event_bus import EventBus
+from .password_dialog import PasswordDialog
 
 if TYPE_CHECKING:
 	# Importing plugin.py at runtime would be circular.
@@ -32,7 +41,7 @@ _MAX_SECONDS = 900
 
 _COMBO_ENTRIES: tuple[ConnectionMode, ...] = (
 	ConnectionMode.NAMED_PIPE,
-	ConnectionMode.LOOPBACK_TCP,
+	ConnectionMode.TLS,
 )
 
 
@@ -49,6 +58,29 @@ def _combo_index_to_mode(index: int) -> ConnectionMode:
 	return ConnectionMode.NAMED_PIPE
 
 
+def _problem_text(problem: TlsProblem, address: str) -> str:
+	if problem is TlsProblem.NO_ADDRESS:
+		# Translators: Part of the readiness field in the bridge dialog, when no bind address is entered.
+		return _("enter a bind address")
+	if problem is TlsProblem.NOT_AN_IP:
+		# Translators: Part of the readiness field, when the bind address is a host name or not an address.
+		return _("the bind address is not an IP address")
+	if problem is TlsProblem.NOT_THIS_MACHINE:
+		# Translators: Part of the readiness field, when the bind address belongs to another machine.
+		return _("this machine has no address {address}").format(address=address)
+	if problem is TlsProblem.NO_PORT:
+		# Translators: Part of the readiness field in the bridge dialog, when no port is entered.
+		return _("enter a port")
+	if problem is TlsProblem.BAD_PORT:
+		# Translators: Part of the readiness field, when the port is not a number in the allowed range.
+		return _("the port must be a number from 1024 to 65535")
+	if problem is TlsProblem.NO_PASSWORD:
+		# Translators: Part of the readiness field in the bridge dialog, when no password has been set.
+		return _("set a password")
+	# Translators: The readiness field when this NVDA's cryptography library has no Argon2id.
+	return _("This NVDA cannot verify passwords")
+
+
 class BridgeDialog(wx.Dialog):
 	def __init__(
 		self,
@@ -56,6 +88,7 @@ class BridgeDialog(wx.Dialog):
 		server: BridgeServer,
 		config: BridgeConfig,
 		event_bus: EventBus,
+		tls: TlsCollaborators,
 	) -> None:
 		# Translators: Title of the NVDA MCP Bridge dialog.
 		super().__init__(parent, title=_("NVDA MCP Bridge"))
@@ -63,10 +96,13 @@ class BridgeDialog(wx.Dialog):
 		self._server = server
 		self._config = config
 		self._event_bus = event_bus
+		self._tls = tls
 
 		self._plugin: GlobalPlugin | None = None
 
 		self._last_state: ServerState | None = None
+		self._pin: KeyPin | None = None
+		self._local_addresses: list[str] = []
 
 		self._build_ui()
 		self._init_combo_from_config()
@@ -87,12 +123,38 @@ class BridgeDialog(wx.Dialog):
 		choices = [
 			# Translators: Connection mode option: named pipe.
 			_("Named pipe"),
-			# Translators: Connection mode option: loopback TCP.
-			_("TCP"),
+			# Translators: Connection mode option: TLS over the network, with a password.
+			_("TLS"),
 		]
 		# Translators: Label above the connection mode combo box.
 		self._mode_combo = main_helper.addLabeledControl(_("Connection mode:"), wx.Choice, choices=choices)
 		self._mode_combo.Bind(wx.EVT_CHOICE, self._on_mode_changed)
+
+		# A labelled control hides and shows its label with it, so each TLS control is shown on its own.
+		# Translators: Label of the edit field holding the address the bridge listens on in TLS mode.
+		self._address_edit = main_helper.addLabeledControl(_("&Address:"), wx.TextCtrl)
+		self._address_edit.Bind(wx.EVT_TEXT, self._on_tls_field_changed)
+		# Translators: Label of the edit field holding the port the bridge listens on in TLS mode.
+		self._port_edit = main_helper.addLabeledControl(_("&Port:"), wx.TextCtrl)
+		self._port_edit.Bind(wx.EVT_TEXT, self._on_tls_field_changed)
+		# Translators: Label of the read-only field saying whether a password is set.
+		self._password_status = main_helper.addLabeledControl(
+			_("Password:"), wx.TextCtrl, style=wx.TE_READONLY
+		)
+		self._password_btn = main_helper.addItem(wx.Button(self))
+		self._password_btn.Bind(wx.EVT_BUTTON, self._on_set_password)
+		# Translators: Label of the choice of which of this machine's addresses goes in the pairing
+		# string, shown only when the bridge listens on every interface.
+		self._pairing_host_choice = main_helper.addLabeledControl(
+			_("Address in the pairing &string:"), wx.Choice, choices=[]
+		)
+		# Translators: Label of the read-only field holding the bridge's key fingerprint.
+		self._fingerprint = main_helper.addLabeledControl(
+			_("Key &fingerprint:"), wx.TextCtrl, style=wx.TE_READONLY
+		)
+		# Translators: Button in the bridge dialog copying the pairing string to the clipboard.
+		self._copy_btn = main_helper.addItem(wx.Button(self, label=_("&Copy pairing string")))
+		self._copy_btn.Bind(wx.EVT_BUTTON, self._on_copy_pairing_string)
 
 		# Translators: Checkbox in the bridge dialog to start the bridge automatically when NVDA loads.
 		self._auto_start_cb = main_helper.addItem(
@@ -127,6 +189,10 @@ class BridgeDialog(wx.Dialog):
 		)
 		self._lift_spin.Bind(wx.EVT_SPINCTRL, self._on_thresholds_changed)
 
+		# Read-only rather than a label so Tab reaches it while Start is disabled and skipped.
+		# Translators: Label of the read-only field saying what TLS mode still needs before it can start.
+		self._readiness = main_helper.addLabeledControl(_("Readiness:"), wx.TextCtrl, style=wx.TE_READONLY)
+
 		button_helper = guiHelper.ButtonHelper(wx.HORIZONTAL)
 
 		# Translators: Button in the bridge dialog to start the server.
@@ -147,10 +213,21 @@ class BridgeDialog(wx.Dialog):
 		self._status_bar = wx.StatusBar(self)
 		main_helper.addItem(self._status_bar, flag=wx.EXPAND)
 
-		main_sizer = wx.BoxSizer(wx.VERTICAL)
-		main_sizer.Add(main_helper.sizer, border=10, flag=wx.ALL)
-		main_sizer.Fit(self)
-		self.SetSizer(main_sizer)
+		self._main_sizer = wx.BoxSizer(wx.VERTICAL)
+		self._main_sizer.Add(main_helper.sizer, border=10, flag=wx.ALL)
+		self.SetSizer(self._main_sizer)
+
+	def _tls_controls(self) -> tuple[wx.Window, ...]:
+		return (
+			self._address_edit,
+			self._port_edit,
+			self._password_status,
+			self._password_btn,
+			self._pairing_host_choice,
+			self._fingerprint,
+			self._copy_btn,
+			self._readiness,
+		)
 
 	def _init_combo_from_config(self) -> None:
 		"""Called once at open; _refresh never resets these, which belong to the user while open."""
@@ -158,6 +235,116 @@ class BridgeDialog(wx.Dialog):
 		self._mode_combo.SetSelection(_mode_to_combo_index(mode))
 		self._warn_spin.SetValue(int(self._config.get_silence_warn_seconds()))
 		self._lift_spin.SetValue(int(self._config.get_silence_lift_seconds()))
+		# ChangeValue sends no EVT_TEXT, so opening the dialog writes nothing back.
+		self._address_edit.ChangeValue(self._config.get_tls_address() or "")
+		port = self._config.get_tls_port()
+		self._port_edit.ChangeValue("" if port is None else str(port))
+		self._show_tls(self._selected_mode() is ConnectionMode.TLS)
+
+	def _selected_mode(self) -> ConnectionMode:
+		return _combo_index_to_mode(self._mode_combo.GetSelection())
+
+	def _show_tls(self, show: bool) -> None:
+		if show:
+			self._load_identity()
+			self._local_addresses = self._tls.local_addresses.addresses()
+		for control in self._tls_controls():
+			control.Show(show)
+		self._update_tls()
+		self._main_sizer.Fit(self)
+		self.Layout()
+
+	def _load_identity(self) -> None:
+		"""Creates the identity the first time TLS mode is shown, so the pin exists before a server dials."""
+		if self._pin is not None:
+			return
+		try:
+			self._pin = KeyPin.from_spki_der(self._tls.identity.load_or_create().spki_der)
+		except Exception:
+			log.error("nvdaMcpBridge: could not load or create the TLS identity", exc_info=True)
+
+	def _settings(self) -> TlsSettings:
+		return TlsSettings(
+			address=self._address_edit.GetValue(),
+			port=self._port_edit.GetValue(),
+			password_hash=self._config.get_password_hash(),
+			can_verify=self._tls.hasher.available(),
+			local_addresses=self._local_addresses,
+		)
+
+	def _update_tls(self) -> None:
+		"""Re-derives every TLS control from the typed fields and the stored hash."""
+		settings = self._settings()
+		has_password = bool(self._config.get_password_hash())
+		self._password_status.ChangeValue(
+			# Translators: The password field's value in the bridge dialog when a password is stored.
+			_("set")
+			if has_password
+			# Translators: The password field's value in the bridge dialog when no password is stored.
+			else _("not set")
+		)
+		self._password_btn.SetLabel(
+			# Translators: Button opening the password dialog when a password is already set.
+			_("C&hange password…")
+			if has_password
+			# Translators: Button opening the password dialog when no password is set yet.
+			else _("Set pass&word…")
+		)
+		self._password_btn.Enable(settings.can_verify)
+		# Translators: The fingerprint field's value when the bridge's key could not be read or made.
+		self._fingerprint.ChangeValue(str(self._pin) if self._pin is not None else _("unavailable"))
+
+		tls_shown = self._selected_mode() is ConnectionMode.TLS
+		all_interfaces = settings.bind_address == ALL_INTERFACES
+		self._pairing_host_choice.Show(tls_shown and all_interfaces)
+		if all_interfaces and self._pairing_host_choice.GetCount() == 0:
+			self._pairing_host_choice.SetItems(self._pairing_hosts())
+			self._pairing_host_choice.SetSelection(0)
+		self._copy_btn.Enable(self._pairing_string(settings) is not None)
+
+		problems = settings.problems()
+		if not problems:
+			# Translators: The readiness field when TLS mode has everything it needs.
+			readiness = _("Ready to start")
+		elif problems == [TlsProblem.CANNOT_VERIFY]:
+			readiness = _problem_text(TlsProblem.CANNOT_VERIFY, "")
+		else:
+			address = settings.address.strip() if settings.address else ""
+			# Translators: The readiness field when TLS mode is missing something; {missing} lists what,
+			# separated by semicolons.
+			readiness = _("Before starting: {missing}").format(
+				missing="; ".join(_problem_text(problem, address) for problem in problems)
+			)
+		self._readiness.ChangeValue(readiness)
+		self._update_start_button()
+
+	def _pairing_hosts(self) -> list[str]:
+		"""This machine's IPv4 addresses other than loopback, then its host name."""
+		hosts = [
+			a for a in self._local_addresses if "." in a and not a.startswith("127.") and a != ALL_INTERFACES
+		]
+		hosts.append(socket.gethostname())
+		return hosts
+
+	def _pairing_string(self, settings: TlsSettings) -> PairingString | None:
+		address, port = settings.bind_address, settings.bind_port
+		if self._pin is None or address is None or port is None:
+			return None
+		host = address
+		if address == ALL_INTERFACES:
+			index = self._pairing_host_choice.GetSelection()
+			if index == wx.NOT_FOUND:
+				return None
+			host = self._pairing_host_choice.GetString(index)
+		try:
+			return PairingString(host=host, port=port, pin=self._pin)
+		except ValueError:
+			return None
+
+	def _update_start_button(self) -> None:
+		stopped = self._server.status.state is ServerState.STOPPED
+		ready = self._selected_mode() is not ConnectionMode.TLS or self._settings().ready
+		self._start_btn.Enable(stopped and ready)
 
 	def _refresh(self, *, announce: bool = True) -> None:
 		status = self._server.status
@@ -177,12 +364,17 @@ class BridgeDialog(wx.Dialog):
 			# {endpoint} is the pipe name or host:port.
 			self._status_bar.SetStatusText(_("Listening on {endpoint}").format(endpoint=endpoint))
 		else:  # SESSION_ACTIVE
+			# Translators: Who holds the session, when it was opened from this same machine.
+			peer = _("this machine") if status.peer in (None, LOCAL_PEER) else status.peer
 			# Translators: Shown in the bridge dialog status bar when a client is connected.
-			self._status_bar.SetStatusText(_("Client connected"))
+			# {peer} is "this machine" or the remote computer's IP address.
+			self._status_bar.SetStatusText(_("Client connected from {peer}").format(peer=peer))
 
 		self._mode_combo.Enable(stopped)
+		self._address_edit.Enable(stopped)
+		self._port_edit.Enable(stopped)
 
-		self._start_btn.Enable(stopped)
+		self._update_start_button()
 		self._stop_btn.Enable(not stopped)
 
 		self._auto_start_cb.SetValue(self._config.get_auto_start())
@@ -224,7 +416,33 @@ class BridgeDialog(wx.Dialog):
 			self._mode_combo.SetFocus()
 
 	def _on_mode_changed(self, evt: wx.CommandEvent) -> None:
-		pass
+		self._show_tls(self._selected_mode() is ConnectionMode.TLS)
+
+	def _on_tls_field_changed(self, evt: wx.CommandEvent) -> None:
+		"""Stores a field only once it is valid, so config.ini never holds an address that cannot be bound."""
+		settings = self._settings()
+		address, port = settings.bind_address, settings.bind_port
+		if address is not None and address != self._config.get_tls_address():
+			self._config.set_tls_address(address)
+		if port is not None and port != self._config.get_tls_port():
+			self._config.set_tls_port(port)
+		self._update_tls()
+		self._main_sizer.Fit(self)
+		self.Layout()
+
+	def _on_set_password(self, evt: wx.CommandEvent) -> None:
+		dialog = PasswordDialog(self, self._tls.hasher, self._config)
+		try:
+			dialog.ShowModal()
+		finally:
+			dialog.Destroy()
+		self._update_tls()
+		self._password_btn.SetFocus()
+
+	def _on_copy_pairing_string(self, evt: wx.CommandEvent) -> None:
+		pairing = self._pairing_string(self._settings())
+		if pairing is not None:
+			api.copyToClip(str(pairing), notify=True)
 
 	def _on_auto_start_changed(self, evt: wx.CommandEvent) -> None:
 		self._config.set_auto_start(self._auto_start_cb.GetValue())
@@ -254,7 +472,7 @@ class BridgeDialog(wx.Dialog):
 		self._config.set_silence_lift_seconds(float(lift))
 
 	def _on_start(self, evt: wx.CommandEvent) -> None:
-		new_mode = _combo_index_to_mode(self._mode_combo.GetSelection())
+		new_mode = self._selected_mode()
 		if self._plugin is not None:
 			try:
 				self._plugin.start_server(new_mode)

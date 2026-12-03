@@ -1,11 +1,12 @@
 # nvdaMcpBridge -- the NVDA global plugin (the NVDA edge).
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-# ROLE: the NVDA edge; loads the persisted config, builds the listener, starts the bridge, and stops it
-# on unload or the panic gesture.
+# ROLE: the NVDA edge; loads the persisted config, builds the listener, starts the bridge, stops it on unload
+# or the panic gesture, and tells the person at the machine when another machine connects.
 
 from __future__ import annotations
 
 import os
+import threading
 
 import buildVersion
 import globalPluginHandler
@@ -16,18 +17,28 @@ import wx
 from logHandler import log
 from scriptHandler import script
 
-from .adapters.bridge_server import BridgeServer
-from .adapters.build_listener import build_listener
+from .adapters.argon2_password_hasher import Argon2PasswordHasher
+from .adapters.bridge_server import BridgeServer, ServerState, ServerStatus
+from .adapters.build_listener import ListenerRefused, TlsCollaborators, build_listener
+from .adapters.file_tls_identity import FileTlsIdentity
 from .adapters.ini_bridge_config import IniBridgeConfig
 from .adapters.nvda_adapter_factory import NvdaAdapterFactory
 from .adapters.nvda_announcer import NvdaAnnouncer
+from .adapters.nvda_cue import cue_and_speak
 from .adapters.nvda_gesture_resolver import NvdaGestureResolver
 from .adapters.nvda_log import NvdaLog
 from .adapters.nvda_log_capture import NvdaLogCapture
+from .adapters.nvda_main_thread import run_on_main
 from .adapters.nvda_session_signals import NvdaSessionSignals
 from .adapters.nvda_user_prompter import ACK_GESTURE, NvdaUserPrompter
+from .adapters.ports.listener import Listener
+from .adapters.ports.transport import LOCAL_PEER
+from .adapters.real_clock import RealClock
 from .adapters.simple_event_bus import SimpleEventBus
+from .adapters.socket_local_addresses import SocketLocalAddresses
 from .adapters.text_config_file import TextConfigFile
+from .domain.entities.auth_lockout import AuthLockout
+from .domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from .domain.entities.connection_mode import ConnectionMode
 from .domain.entities.silence_cap import SilenceCapPolicy
 from .views.bridge_dialog import BridgeDialog
@@ -48,6 +59,19 @@ def _bridge_logs_dir() -> str:
 	return os.path.join(globalVars.appArgs.configPath, "nvdaMcpBridge")
 
 
+#: Neither the session tones nor the agent's announce cue, so a remote connection never sounds like either.
+_REMOTE_CUE_HZ = 523
+_REMOTE_CUE_MS = 120
+_REMOTE_CUE_GAP_MS = 200
+
+
+def _say_to_the_person(text: str) -> None:
+	"""Heard in silent mode too: the live synth is spoken to directly."""
+	run_on_main(
+		lambda: cue_and_speak([text], hz=_REMOTE_CUE_HZ, ms=_REMOTE_CUE_MS, gap_ms=_REMOTE_CUE_GAP_MS)
+	)
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	scriptCategory = _("NVDA MCP Bridge")
 
@@ -59,7 +83,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._config = IniBridgeConfig(TextConfigFile(config_path), self._log)
 
 		factory = NvdaAdapterFactory()
-		listener = build_listener(self._config.get_connection_mode())
+		clock = RealClock()
+		self._tls = TlsCollaborators(
+			hasher=Argon2PasswordHasher(),
+			identity=FileTlsIdentity(os.path.join(_bridge_logs_dir(), "tls")),
+			local_addresses=SocketLocalAddresses(),
+			clock=clock,
+			lockout=AuthLockout(clock),
+			on_lockout=self._announce_lockout,
+			busy=lambda: self._server.busy_message(),
+		)
 		logs_dir = _bridge_logs_dir()
 		nvda_version = buildVersion.version
 		bridge_version = _addon_version()
@@ -94,18 +127,49 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				attended=not unattended,
 			)
 
-		self._server = BridgeServer(listener, make_session, event_bus=self._event_bus)
+		self._server = BridgeServer(None, make_session, event_bus=self._event_bus, clock=clock)
 		self._tools_menu_item: wx.MenuItem | None = None
+		self._remote_lock = threading.Lock()
+		self._remote_peer: str | None = None
+		self._status_token = self._event_bus.subscribe(BridgeEventType.SERVER_STATUS, self._on_server_status)
 
 		self._register_tools_menu_item()
 
 		if self._config.get_auto_start():
 			try:
-				self._server.start()
+				self._server.start(self._build_listener(self._config.get_connection_mode()))
 				log.info(f"nvdaMcpBridge: listening on {self._server.status.endpoint}")
+			except ListenerRefused as refusal:
+				log.warning(f"nvdaMcpBridge: not starting automatically. {refusal}")
 			except Exception:
 				# A bind failure must not break add-on load.
 				log.error("nvdaMcpBridge: could not start the bridge server", exc_info=True)
+
+	def _build_listener(self, mode: ConnectionMode) -> Listener:
+		return build_listener(mode, self._config, self._tls)
+
+	def _on_server_status(self, event: BridgeEvent) -> None:
+		"""Runs on whichever thread changed the status."""
+		status: ServerStatus = event.payload
+		remote = (
+			status.peer if status.state is ServerState.SESSION_ACTIVE and status.peer != LOCAL_PEER else None
+		)
+		with self._remote_lock:
+			previous, self._remote_peer = self._remote_peer, remote
+		if remote is not None and remote != previous:
+			# Translators: Spoken when a computer elsewhere on the network starts controlling NVDA
+			# through the MCP bridge. {address} is that computer's IP address.
+			_say_to_the_person(_("Remote connection from {address}").format(address=remote))
+		elif previous is not None and remote is None:
+			# Translators: Spoken when the computer that was controlling NVDA over the network disconnects.
+			_say_to_the_person(_("Remote connection ended"))
+
+	def _announce_lockout(self, address: str) -> None:
+		# Translators: Spoken when the MCP bridge stops accepting connections from an address that
+		# guessed the password wrong too many times. {address} is that computer's IP address.
+		_say_to_the_person(
+			_("Blocked connections from {address} after repeated wrong passwords.").format(address=address)
+		)
 
 	def _register_tools_menu_item(self) -> None:
 		if self._tools_menu_item is not None:
@@ -135,7 +199,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._tools_menu_item = None
 
 	def _show_bridge_dialog(self) -> None:
-		dlg = BridgeDialog(gui.mainFrame, self._server, self._config, self._event_bus)
+		dlg = BridgeDialog(gui.mainFrame, self._server, self._config, self._event_bus, self._tls)
 		dlg.set_plugin(self)
 		dlg.ShowModal()
 		dlg.Destroy()
@@ -143,7 +207,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def start_server(self, mode: ConnectionMode) -> None:
 		"""Called only while the server is stopped, so there is nothing to tear down."""
 		self._config.set_connection_mode(mode)
-		self._server.start(build_listener(mode))
+		self._server.start(self._build_listener(mode))
 
 	@script(
 		# Translators: Input help message for the NVDA MCP bridge panic command.
@@ -182,6 +246,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		wx.CallAfter(ui.message, _("Acknowledged"))
 
 	def terminate(self) -> None:
+		self._event_bus.unsubscribe(self._status_token)
 		self._server.stop()
 		self._remove_tools_menu_item()
 		super().terminate()
