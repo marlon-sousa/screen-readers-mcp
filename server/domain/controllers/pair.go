@@ -18,7 +18,11 @@ import (
 )
 
 type PairRequest struct {
-	PairingString string
+	// Address is the bridge's <host>:<port>, with or without the `tls:` of its endpoint.
+	Address string
+
+	// Fingerprint is the bridge's `sha256=` pin, as its dialog shows it.
+	Fingerprint string
 
 	PasswordFromStdin bool
 
@@ -42,7 +46,7 @@ func NewPair(terminal ports.Terminal, credentials ports.CredentialStore, probe p
 
 // Run writes nothing until the bridge has accepted the password.
 func (p *Pair) Run(request PairRequest) error {
-	endpoint, err := entities.ParsePairingString(request.PairingString)
+	endpoint, err := pairedEndpoint(request.Address, request.Fingerprint)
 	if err != nil {
 		return err
 	}
@@ -87,6 +91,21 @@ func (p *Pair) Run(request PairRequest) error {
 	}
 	p.terminal.Say(fmt.Sprintf("An agent connects with connect_reader(%q).", name))
 	return nil
+}
+
+// pairedEndpoint returns a TLS endpoint whose Pin is set and whose Credential is not.
+func pairedEndpoint(address, fingerprint string) (entities.Endpoint, error) {
+	address = strings.TrimPrefix(strings.TrimSpace(address), string(entities.TransportTLS)+":")
+	endpoint, err := entities.ParseEndpoint(string(entities.TransportTLS) + ":" + address)
+	if err != nil {
+		return entities.Endpoint{}, fmt.Errorf("bridge address: %w", err)
+	}
+	pin, err := entities.ParseKeyPin(strings.TrimSpace(fingerprint))
+	if err != nil {
+		return entities.Endpoint{}, fmt.Errorf("bridge fingerprint: %w", err)
+	}
+	endpoint.Pin = pin
+	return endpoint, nil
 }
 
 // password checks the key before asking, so a wrong bridge is never told the password and the person learns why.

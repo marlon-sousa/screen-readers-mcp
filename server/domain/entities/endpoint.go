@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
 // ROLE: entity, an immutable endpoint value plus the parsing of its `local:<name>` / `tls:<host>:<port>` spelling.
-// BUILT BY: config/loader.go, via wiring; pairing_string.go.
+// BUILT BY: config/loader.go, via wiring; the pair controller.
 // READ BY: adapters/bridge/endpoint.go, adapters/discovery/local_probe.go and reader_listing.go.
 package entities
 

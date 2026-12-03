@@ -21,19 +21,6 @@ type tlsVectors struct {
 			Pin           string `json:"pin"`
 		} `json:"vectors"`
 	} `json:"pins"`
-	PairingStrings struct {
-		Valid []struct {
-			PairingString string `json:"pairingString"`
-			Endpoint      string `json:"endpoint"`
-			Host          string `json:"host"`
-			Port          int    `json:"port"`
-			Pin           string `json:"pin"`
-		} `json:"valid"`
-		Invalid []struct {
-			PairingString string `json:"pairingString"`
-			Reason        string `json:"reason"`
-		} `json:"invalid"`
-	} `json:"pairingStrings"`
 }
 
 func loadTLSVectors(t *testing.T) tlsVectors {
@@ -46,7 +33,7 @@ func loadTLSVectors(t *testing.T) tlsVectors {
 	if err := json.Unmarshal(raw, &vectors); err != nil {
 		t.Fatalf("decoding the shared vectors: %v", err)
 	}
-	if len(vectors.Pins.Vectors) == 0 || len(vectors.PairingStrings.Valid) == 0 || len(vectors.PairingStrings.Invalid) == 0 {
+	if len(vectors.Pins.Vectors) == 0 {
 		t.Fatal("the shared vectors are empty; these tests would check nothing")
 	}
 	return vectors

@@ -17,7 +17,7 @@ import (
 const (
 	bridgePin      = "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
 	otherPin       = "sha256=3oMmYt-P9fEwXLEAUvmxZy-L6DJMbfulBm6WjrPOA2A"
-	pairingString  = "screenreader-pair:tls:192.168.1.20:8765#" + bridgePin
+	bridgeAddress  = "192.168.1.20:8765"
 	bridgePassword = "correct horse"
 )
 
@@ -62,7 +62,7 @@ func TestPairWritesTheReaderAndStoresThePassword(t *testing.T) {
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab-nvda")
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -78,9 +78,8 @@ func TestPairWritesTheReaderAndStoresThePassword(t *testing.T) {
 
 func TestPairChecksTheKeyBeforeAskingForThePassword(t *testing.T) {
 	p := newPairing(t, nvdaAnswer())
-	wrongKey := strings.Replace(pairingString, bridgePin, otherPin, 1)
 
-	err := p.pair.Run(controllers.PairRequest{PairingString: wrongKey})
+	err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: otherPin})
 
 	var mismatch *entities.PinMismatchError
 	if !errors.As(err, &mismatch) {
@@ -99,7 +98,7 @@ func TestAWrongPasswordWritesNothing(t *testing.T) {
 	p := newPairing(t, nvdaAnswer())
 	p.terminal.WillTypeSecret("wrong")
 
-	err := p.pair.Run(controllers.PairRequest{PairingString: pairingString})
+	err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin})
 
 	if !errors.Is(err, fakes.ErrFakeWrongPassword) {
 		t.Fatalf("err = %v, want the bridge's refusal", err)
@@ -112,14 +111,53 @@ func TestAWrongPasswordWritesNothing(t *testing.T) {
 	}
 }
 
-func TestAMalformedPairingStringIsRefusedBeforeAnyConnection(t *testing.T) {
+func TestTheAddressMayBeWrittenAsTheEndpointItself(t *testing.T) {
 	p := newPairing(t, nvdaAnswer())
+	p.terminal.WillTypeSecret(bridgePassword)
+	p.terminal.WillAnswer("lab-nvda")
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: "tls:192.168.1.20:8765"}); err == nil {
-		t.Fatal("a malformed pairing string was accepted")
+	if err := p.pair.Run(controllers.PairRequest{Address: "tls:" + bridgeAddress, Fingerprint: bridgePin}); err != nil {
+		t.Fatalf("Run: %v", err)
 	}
-	if p.probe.KeyChecks() != 0 {
-		t.Error("a connection was made for a string that does not parse")
+
+	if endpoint := p.written(t, "lab-nvda").Endpoints[0]; endpoint.String() != "tls:"+bridgeAddress {
+		t.Errorf("written endpoint %s, want tls:%s", endpoint, bridgeAddress)
+	}
+}
+
+func TestPastedArgumentsKeepNoSurroundingWhitespace(t *testing.T) {
+	p := newPairing(t, nvdaAnswer())
+	p.terminal.WillTypeSecret(bridgePassword)
+	p.terminal.WillAnswer("lab-nvda")
+
+	request := controllers.PairRequest{Address: " " + bridgeAddress + " ", Fingerprint: bridgePin + "\r\n"}
+	if err := p.pair.Run(request); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+func TestMalformedArgumentsAreRefusedBeforeAnyConnection(t *testing.T) {
+	for _, request := range []controllers.PairRequest{
+		{Address: "192.168.1.20", Fingerprint: bridgePin},
+		{Address: "192.168.1.20:80", Fingerprint: bridgePin},
+		{Address: "0.0.0.0:8765", Fingerprint: bridgePin},
+		{Address: "local:nvdaMcpBridge", Fingerprint: bridgePin},
+		{Address: "tcp:192.168.1.20:8765", Fingerprint: bridgePin},
+		{Address: "tls:", Fingerprint: bridgePin},
+		{Address: bridgeAddress, Fingerprint: ""},
+		{Address: bridgeAddress, Fingerprint: strings.TrimPrefix(bridgePin, "sha256=")},
+		{Address: bridgePin, Fingerprint: bridgeAddress},
+	} {
+		t.Run(request.Address+" "+request.Fingerprint, func(t *testing.T) {
+			p := newPairing(t, nvdaAnswer())
+
+			if err := p.pair.Run(request); err == nil {
+				t.Fatal("malformed arguments were accepted")
+			}
+			if p.probe.KeyChecks() != 0 {
+				t.Error("a connection was made for arguments that do not parse")
+			}
+		})
 	}
 }
 
@@ -127,7 +165,7 @@ func TestTheBridgesReaderNameIsOfferedAsTheDefault(t *testing.T) {
 	p := newPairing(t, ports.PairingAnswer{Reader: "jaws"})
 	p.terminal.WillTypeSecret(bridgePassword)
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -142,7 +180,7 @@ func TestABusyBridgeCountsAsAcceptedButOffersNoName(t *testing.T) {
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab")
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -156,7 +194,7 @@ func TestABusyBridgeWithNoNameGivenWritesNothing(t *testing.T) {
 	p := newPairing(t, ports.PairingAnswer{Busy: true})
 	p.terminal.WillTypeSecret(bridgePassword)
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err == nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err == nil {
 		t.Fatal("a reader was paired with no name")
 	}
 	if p.readers.Writes() != 0 {
@@ -169,7 +207,7 @@ func TestReplacingAShippedReaderAsksFirst(t *testing.T) {
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillConfirm(true)
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -184,7 +222,7 @@ func TestDecliningTheReplacementWritesNothing(t *testing.T) {
 	p := newPairing(t, nvdaAnswer())
 	p.terminal.WillTypeSecret(bridgePassword)
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err == nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err == nil {
 		t.Fatal("the shipped reader was replaced without agreement")
 	}
 	if p.readers.Writes() != 0 {
@@ -201,7 +239,7 @@ func TestAReaderWrittenByHandIsNotReplacedSilently(t *testing.T) {
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab")
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err == nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err == nil {
 		t.Fatal("a hand-written reader was replaced without asking")
 	}
 	if reader := p.written(t, "lab"); reader.Endpoints[0].Kind != entities.TransportLocal {
@@ -213,13 +251,13 @@ func TestPairingAgainReplacesItsOwnReaderWithoutAsking(t *testing.T) {
 	p := newPairing(t, nvdaAnswer())
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab")
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
 		t.Fatalf("first Run: %v", err)
 	}
 
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab")
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
 		t.Fatalf("second Run: %v", err)
 	}
 
@@ -239,7 +277,7 @@ func TestPasswordStdinReadsAPipedLineAndChecksTheKeyOnlyWhileAuthenticating(t *t
 	p.terminal.WillPipe(bridgePassword)
 	p.terminal.WillAnswer("lab")
 
-	err := p.pair.Run(controllers.PairRequest{PairingString: pairingString, PasswordFromStdin: true})
+	err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin, PasswordFromStdin: true})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -255,7 +293,7 @@ func TestPasswordStdinReadsAPipedLineAndChecksTheKeyOnlyWhileAuthenticating(t *t
 func TestAnEmptyPipedPasswordIsRefused(t *testing.T) {
 	p := newPairing(t, nvdaAnswer())
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString, PasswordFromStdin: true}); err == nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin, PasswordFromStdin: true}); err == nil {
 		t.Fatal("an empty password was sent")
 	}
 	if len(p.probe.PasswordsSent()) != 0 {
@@ -268,7 +306,7 @@ func TestNoStoreWritesTheReaderAndNamesTheVariableInstead(t *testing.T) {
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab")
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString, NoStore: true}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin, NoStore: true}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
@@ -286,7 +324,7 @@ func TestThePasswordIsNeverSaid(t *testing.T) {
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab")
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err != nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	for _, line := range append(p.terminal.Said(), p.terminal.Prompts()...) {
@@ -301,7 +339,7 @@ func TestANameWithSpacesIsRefused(t *testing.T) {
 	p.terminal.WillTypeSecret(bridgePassword)
 	p.terminal.WillAnswer("lab nvda")
 
-	if err := p.pair.Run(controllers.PairRequest{PairingString: pairingString}); err == nil {
+	if err := p.pair.Run(controllers.PairRequest{Address: bridgeAddress, Fingerprint: bridgePin}); err == nil {
 		t.Fatal("a name with a space was accepted")
 	}
 }

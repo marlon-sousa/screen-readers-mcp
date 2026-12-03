@@ -1,7 +1,7 @@
 // screenreader-mcp domain -- the PairingProbe port.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, reaching a bridge named by a pairing string to prove its key and a password before anything
+// ROLE: domain port, reaching a bridge named by its address and pin to prove its key and a password before anything
 // is written.
 // IMPLEMENTED BY: adapters/bridge/pairing_probe.go, and fakes/pairing_probe.go.
 // USED BY: the pair controller.

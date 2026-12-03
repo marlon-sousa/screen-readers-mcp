@@ -195,19 +195,28 @@ bracketed IPv6 address, and its port is from 1024 to 65535.
 ## A reader on another machine
 
 The bridge, not the server, decides to listen on a network, and only a person at
-that machine can turn it on. Once it is listening, its dialog offers a
-**pairing string** to copy:
+that machine can turn it on. Its dialog then shows three things to take to the
+machine that runs the server: the **address** and **port** it listens on, and
+its key **fingerprint**, which its Copy fingerprint button puts on the
+clipboard. The fingerprint looks like this:
 
 ```text
-screenreader-pair:tls:192.168.1.20:8765#sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs
+sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs
 ```
 
-Nothing in it is secret: it says where the bridge is and which key it holds. On
-the machine that runs the server, in a terminal:
+None of the three is secret: they say where the bridge is and which key it
+holds, so they may be sent by chat or email. If the bridge listens on
+`0.0.0.0`, use whichever of that machine's addresses the server can reach. On
+the machine that runs the server, in a terminal, run
+`screenreader-mcp pair <address>:<port> <fingerprint>`:
 
 ```sh
-screenreader-mcp pair "screenreader-pair:tls:192.168.1.20:8765#sha256=..."
+screenreader-mcp pair 192.168.1.20:8765 sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs
 ```
+
+The address may also be written as the endpoint itself,
+`tls:192.168.1.20:8765`, and is checked exactly as a `tls:` endpoint in a
+configuration file is.
 
 `pair` connects and checks the key before it asks for anything, so a wrong
 bridge is never told the password. It then asks for the password without

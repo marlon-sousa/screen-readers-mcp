@@ -19,9 +19,14 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/controllers"
 )
 
-const pairUsage = `usage: screenreader-mcp pair [--password-stdin] [--no-store] "<pairing string>"
+const pairUsage = `usage: screenreader-mcp pair [--password-stdin] [--no-store] <address>:<port> <fingerprint>
 
-Trusts the bridge named by a pairing string, copied from the bridge's own dialog.
+Trusts the bridge at <address>:<port> whose key has <fingerprint>, all three
+shown in the bridge's own dialog, for example:
+
+  screenreader-mcp pair 192.168.1.20:8765 sha256=Wq3h...
+
+The address may also be written as the endpoint, tls:192.168.1.20:8765.
 The key is checked before the password is asked for, and the password is proved
 before anything is written. The reader goes into readers.json and the password
 into credentials.json, both in %s.
@@ -73,9 +78,9 @@ func runPair(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(positional) != 1 {
+	if len(positional) != 2 {
 		fmt.Fprintf(os.Stderr, pairUsage, dir)
-		return fmt.Errorf("pair takes exactly one pairing string")
+		return fmt.Errorf("pair takes two arguments, the bridge's <address>:<port> and its fingerprint")
 	}
 	if dirErr != nil {
 		return dirErr
@@ -94,7 +99,8 @@ func runPair(args []string) error {
 		shipped,
 	)
 	return pair.Run(controllers.PairRequest{
-		PairingString:     positional[0],
+		Address:           positional[0],
+		Fingerprint:       positional[1],
 		PasswordFromStdin: *passwordStdin,
 		NoStore:           *noStore,
 	})

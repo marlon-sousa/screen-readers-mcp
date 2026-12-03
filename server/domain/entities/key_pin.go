@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
 // ROLE: entity, the `sha256=` pin over a public key's DER-encoded SubjectPublicKeyInfo, parsed, computed and compared.
-// BUILT BY: config/loader.go and pairing_string.go, from text; PinOf, from a presented key.
+// BUILT BY: config/loader.go and the pair controller, from text; PinOf, from a presented key.
 // USED BY: adapters/bridge/tls_transport.go's verification callback, and the pair controller.
 package entities
 

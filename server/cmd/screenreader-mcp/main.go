@@ -45,7 +45,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "log debug detail to stderr")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), "usage: screenreader-mcp [flags]\n"+
-			"       screenreader-mcp pair [--password-stdin] [--no-store] \"<pairing string>\"\n"+
+			"       screenreader-mcp pair [--password-stdin] [--no-store] <address>:<port> <fingerprint>\n"+
 			"       screenreader-mcp unpair <reader name>\n\nflags:\n")
 		flag.PrintDefaults()
 	}
