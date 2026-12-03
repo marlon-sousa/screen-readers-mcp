@@ -3,75 +3,91 @@
 
 from __future__ import annotations
 
-import pytest
-from fakes.clock import FakeClock
 from nvdaMcpBridge.domain.entities.auth_lockout import AuthLockout
+from nvdaMcpBridge.domain.entities.blocked_address import BlockedAddress
 
 ADDRESS = "192.168.1.20"
 
 
-@pytest.fixture
-def lockout(clock: FakeClock) -> AuthLockout:
-	return AuthLockout(clock)
+def _fail(lockout: AuthLockout, times: int, address: str = ADDRESS, now: float = 100.0) -> list[object]:
+	return [lockout.record_failure(address, now) for _ in range(times)]
 
 
-def _fail(lockout: AuthLockout, times: int, address: str = ADDRESS) -> list[float | None]:
-	return [lockout.record_failure(address) for _ in range(times)]
+def test_an_unknown_address_is_not_blocked() -> None:
+	assert AuthLockout().is_blocked(ADDRESS) is False
 
 
-def test_an_unknown_address_is_not_locked_out(lockout: AuthLockout) -> None:
-	assert lockout.retry_after(ADDRESS) is None
-
-
-def test_four_failures_lock_nothing(lockout: AuthLockout) -> None:
+def test_four_wrong_passwords_block_nothing() -> None:
+	lockout = AuthLockout()
 	assert _fail(lockout, 4) == [None] * 4
-	assert lockout.retry_after(ADDRESS) is None
+	assert lockout.is_blocked(ADDRESS) is False
 
 
-def test_the_fifth_consecutive_failure_locks_the_address_for_a_minute(lockout: AuthLockout) -> None:
-	assert _fail(lockout, 5)[-1] == 60.0
-	assert lockout.retry_after(ADDRESS) == 60.0
+def test_the_fifth_consecutive_wrong_password_blocks_the_address() -> None:
+	lockout = AuthLockout()
+	assert _fail(lockout, 5, now=1000.0)[-1] == BlockedAddress(
+		ADDRESS, blocked_at=1000.0, last_attempt=1000.0
+	)
+	assert lockout.is_blocked(ADDRESS) is True
 
 
-def test_the_lockout_counts_down_and_ends(lockout: AuthLockout, clock: FakeClock) -> None:
+def test_a_block_never_ends_by_itself() -> None:
+	lockout = AuthLockout()
 	_fail(lockout, 5)
-	clock.advance(45.0)
-	assert lockout.retry_after(ADDRESS) == 15.0
-	clock.advance(15.0)
-	assert lockout.retry_after(ADDRESS) is None
+	lockout.record_failure("192.168.1.21", 10_000_000.0)
+	assert lockout.is_blocked(ADDRESS) is True
 
 
-def test_each_further_lockout_doubles(lockout: AuthLockout, clock: FakeClock) -> None:
-	durations: list[float | None] = []
-	for _ in range(4):
-		durations.append(_fail(lockout, 5)[-1])
-		clock.advance(10_000.0)
-	assert durations == [60.0, 120.0, 240.0, 480.0]
-
-
-def test_a_lockout_never_exceeds_an_hour(lockout: AuthLockout, clock: FakeClock) -> None:
-	durations: list[float | None] = []
-	for _ in range(10):
-		durations.append(_fail(lockout, 5)[-1])
-		clock.advance(10_000.0)
-	assert max(d for d in durations if d is not None) == 3600.0
-	assert durations[-1] == 3600.0
-
-
-def test_a_success_clears_the_record(lockout: AuthLockout, clock: FakeClock) -> None:
-	_fail(lockout, 5)
-	clock.advance(61.0)
-	lockout.record_success(ADDRESS)
-	assert _fail(lockout, 5)[-1] == 60.0
-
-
-def test_a_success_resets_the_consecutive_count(lockout: AuthLockout) -> None:
+def test_a_correct_password_resets_the_count() -> None:
+	lockout = AuthLockout()
 	_fail(lockout, 4)
 	lockout.record_success(ADDRESS)
 	assert _fail(lockout, 4) == [None] * 4
+	assert lockout.is_blocked(ADDRESS) is False
 
 
-def test_addresses_are_counted_apart(lockout: AuthLockout) -> None:
-	_fail(lockout, 5)
-	assert lockout.retry_after("192.168.1.21") is None
+def test_addresses_are_counted_apart() -> None:
+	lockout = AuthLockout()
+	_fail(lockout, 4)
 	assert _fail(lockout, 4, "192.168.1.21") == [None] * 4
+	assert lockout.record_failure(ADDRESS, 1.0) is not None
+
+
+def test_a_blocked_attempt_updates_only_the_last_attempt() -> None:
+	lockout = AuthLockout()
+	_fail(lockout, 5, now=1000.0)
+	lockout.record_blocked_attempt(ADDRESS, 2000.0)
+	assert lockout.blocked() == [BlockedAddress(ADDRESS, blocked_at=1000.0, last_attempt=2000.0)]
+
+
+def test_a_blocked_attempt_from_an_address_not_blocked_changes_nothing() -> None:
+	lockout = AuthLockout()
+	lockout.record_blocked_attempt(ADDRESS, 2000.0)
+	assert lockout.blocked() == []
+
+
+def test_it_starts_from_the_saved_blocks() -> None:
+	saved = BlockedAddress(ADDRESS, blocked_at=1.0, last_attempt=2.0)
+	lockout = AuthLockout([saved])
+	assert lockout.is_blocked(ADDRESS) is True
+	assert lockout.blocked() == [saved]
+
+
+def test_unblock_lifts_the_block_and_starts_the_count_again() -> None:
+	lockout = AuthLockout()
+	_fail(lockout, 5)
+	assert lockout.unblock(ADDRESS) is True
+	assert lockout.is_blocked(ADDRESS) is False
+	assert _fail(lockout, 4) == [None] * 4
+
+
+def test_unblock_of_an_address_not_blocked_says_so() -> None:
+	assert AuthLockout().unblock(ADDRESS) is False
+
+
+def test_blocked_lists_the_newest_block_first() -> None:
+	lockout = AuthLockout()
+	_fail(lockout, 5, "10.0.0.1", now=1.0)
+	_fail(lockout, 5, "10.0.0.3", now=3.0)
+	_fail(lockout, 5, "10.0.0.2", now=2.0)
+	assert [r.address for r in lockout.blocked()] == ["10.0.0.3", "10.0.0.2", "10.0.0.1"]

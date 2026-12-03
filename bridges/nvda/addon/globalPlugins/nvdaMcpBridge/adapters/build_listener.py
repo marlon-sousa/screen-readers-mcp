@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING
 from .. import protocol
 from ..domain.entities.connection_mode import ConnectionMode
 from ..domain.entities.tls_settings import TlsSettings
-from .authenticating_listener import AuthenticatingListener, InUseQuery, LockoutReport
+from .authenticating_listener import AuthenticatingListener, BlockReport, InUseQuery
 from .tls_listener import TlsListener
 
 if TYPE_CHECKING:
-	from ..domain.entities.auth_lockout import AuthLockout
+	from ..domain.controllers.address_blocks import AddressBlocks
 	from ..domain.entities.failed_attempt import FailedAttemptReport
 	from ..domain.ports.bridge_config import BridgeConfig
 	from ..domain.ports.clock import Clock
@@ -31,16 +31,16 @@ class ListenerRefused(Exception):
 
 @dataclass(frozen=True)
 class TlsCollaborators:
-	"""What only TLS mode needs; the lockout is shared so it outlives any one listener."""
+	"""What only TLS mode needs; the blocks are shared so they outlive any one listener."""
 
 	hasher: PasswordHasher
 	identity: TlsIdentity
 	local_addresses: LocalAddresses
 	clock: Clock
-	lockout: AuthLockout
+	blocks: AddressBlocks
 	in_use: InUseQuery
 	on_failed_attempt: FailedAttemptReport
-	on_lockout: LockoutReport
+	on_block: BlockReport
 
 
 def tls_settings(config: BridgeConfig, tls: TlsCollaborators) -> TlsSettings:
@@ -71,9 +71,9 @@ def build_listener(mode: ConnectionMode, config: BridgeConfig, tls: TlsCollabora
 			tls.clock,
 			config,
 			tls.hasher,
-			tls.lockout,
+			tls.blocks,
 			tls.in_use,
 			tls.on_failed_attempt,
-			tls.on_lockout,
+			tls.on_block,
 		)
 	raise ValueError(f"Unsupported connection mode: {mode}")

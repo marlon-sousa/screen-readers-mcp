@@ -27,6 +27,7 @@ from ..domain.entities.tls_settings import TlsProblem, TlsSettings
 from ..domain.ports.bridge_config import BridgeConfig
 from ..domain.ports.event_bus import EventBus
 from .password_dialog import PasswordDialog
+from .unblock_dialog import UnblockDialog
 
 if TYPE_CHECKING:
 	# Importing plugin.py at runtime would be circular.
@@ -164,6 +165,10 @@ class BridgeDialog(wx.Dialog):
 		# Translators: Button in the bridge dialog copying the key fingerprint to the clipboard.
 		self._copy_btn = main_helper.addItem(wx.Button(self, label=_("Cop&y fingerprint")))
 		self._copy_btn.Bind(wx.EVT_BUTTON, self._on_copy_fingerprint)
+		# Translators: Button in the bridge dialog opening the list of addresses blocked after repeated
+		# wrong passwords, where a block can be lifted.
+		self._unblock_btn = main_helper.addItem(wx.Button(self, label=_("Un&block addresses…")))
+		self._unblock_btn.Bind(wx.EVT_BUTTON, self._on_unblock_addresses)
 
 		# Translators: Checkbox in the bridge dialog to start the bridge automatically when NVDA loads.
 		self._auto_start_cb = main_helper.addItem(
@@ -230,6 +235,7 @@ class BridgeDialog(wx.Dialog):
 			self._password_btn,
 			self._fingerprint,
 			self._copy_btn,
+			self._unblock_btn,
 		)
 
 	def _init_combo_from_config(self) -> None:
@@ -419,6 +425,14 @@ class BridgeDialog(wx.Dialog):
 			wx.OK | wx.ICON_ERROR,
 			self,
 		)
+
+	def _on_unblock_addresses(self, evt: wx.CommandEvent) -> None:
+		dialog = UnblockDialog(self, self._tls.blocks)
+		try:
+			dialog.ShowModal()
+		finally:
+			dialog.Destroy()
+		self._unblock_btn.SetFocus()
 
 	def _on_auto_start_changed(self, evt: wx.CommandEvent) -> None:
 		self._config.set_auto_start(self._auto_start_cb.GetValue())

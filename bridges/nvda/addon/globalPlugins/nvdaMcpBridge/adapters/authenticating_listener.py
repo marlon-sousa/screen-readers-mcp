@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Final, NoReturn
 
@@ -18,7 +17,7 @@ from .ports.listener import Listener
 from .ports.transport import Transport
 
 if TYPE_CHECKING:
-	from ..domain.entities.auth_lockout import AuthLockout
+	from ..domain.controllers.address_blocks import AddressBlocks
 	from ..domain.ports.bridge_config import BridgeConfig
 	from ..domain.ports.clock import Clock
 	from .ports.arrivals import Arrival, Arrivals
@@ -32,17 +31,22 @@ MAX_LINE_BYTES: Final = 64 * 1024
 
 #: True while a session holds the bridge.
 InUseQuery = Callable[[], bool]
-#: Called with the address and the lockout's length in seconds when a failure starts a lockout.
-LockoutReport = Callable[[str, float], None]
+#: Called with the address when a wrong password blocks it.
+BlockReport = Callable[[str], None]
+
+BLOCKED_MESSAGE: Final = (
+	"This address is blocked after repeated wrong passwords; "
+	"a person at the bridge's machine must unblock it."
+)
 
 
 class _Rejected(Exception):
 	"""The connection was answered, or dropped, and must not be handed over."""
 
-	def __init__(self, kind: FailedAttempt, lockout: float | None = None) -> None:
+	def __init__(self, kind: FailedAttempt, *, blocked: bool = False) -> None:
 		super().__init__(kind.value)
 		self.kind = kind
-		self.lockout = lockout
+		self.blocked = blocked
 
 
 class AuthenticatingListener(Listener):
@@ -52,10 +56,10 @@ class AuthenticatingListener(Listener):
 		clock: Clock,
 		config: BridgeConfig,
 		hasher: PasswordHasher,
-		lockout: AuthLockout,
+		blocks: AddressBlocks,
 		in_use: InUseQuery,
 		on_failed_attempt: FailedAttemptReport,
-		on_lockout: LockoutReport,
+		on_block: BlockReport,
 		*,
 		deadline: float = DEADLINE_SECONDS,
 	) -> None:
@@ -63,10 +67,10 @@ class AuthenticatingListener(Listener):
 		self._clock = clock
 		self._config = config
 		self._hasher = hasher
-		self._lockout = lockout
+		self._blocks = blocks
 		self._in_use = in_use
 		self._on_failed_attempt = on_failed_attempt
-		self._on_lockout = on_lockout
+		self._on_block = on_block
 		self._deadline = deadline
 		self._closed = False
 
@@ -119,17 +123,16 @@ class AuthenticatingListener(Listener):
 		address = transport.peer
 		# Read before any answer: closing a socket with unread data resets it, losing the answer.
 		line, rest = self._read_line(transport, deadline)
-		retry_after = self._lockout.retry_after(address)
-		if retry_after is not None:
+		if self._blocks.refuse_if_blocked(address):
 			self._refuse(
 				transport,
 				protocol.RefusalReason.LOCKED_OUT,
-				_locked_out_message(retry_after),
+				BLOCKED_MESSAGE,
 				_Rejected(FailedAttempt.LOCKED_OUT),
 			)
 		password = _password(line)
 		if password is None:
-			raise _Rejected(FailedAttempt.FAILED, self._lockout.record_failure(address))
+			raise _Rejected(FailedAttempt.FAILED)
 		stored = self._config.get_password_hash()
 		accepted = stored is not None and self._hasher.verify(stored, password)
 		del password
@@ -138,9 +141,11 @@ class AuthenticatingListener(Listener):
 				transport,
 				protocol.RefusalReason.WRONG_PASSWORD,
 				"The password is wrong.",
-				_Rejected(FailedAttempt.WRONG_PASSWORD, self._lockout.record_failure(address)),
+				_Rejected(
+					FailedAttempt.WRONG_PASSWORD, blocked=self._blocks.record_failure(address) is not None
+				),
 			)
-		self._lockout.record_success(address)
+		self._blocks.record_success(address)
 		transport.sendall(
 			protocol.encode_message(protocol.Authenticated(type=protocol.PreambleType.AUTHENTICATED.value))
 		)
@@ -150,8 +155,8 @@ class AuthenticatingListener(Listener):
 		# A fault in a report must not reach the accept loop, which stops on any exception from accept().
 		try:
 			self._on_failed_attempt(address, rejected.kind)
-			if rejected.lockout is not None:
-				self._on_lockout(address, rejected.lockout)
+			if rejected.blocked:
+				self._on_block(address)
 		except Exception:
 			pass
 
@@ -216,11 +221,6 @@ def _password(line: bytes) -> str | None:
 	except Exception:
 		return None
 	return request.password
-
-
-def _locked_out_message(retry_after: float) -> str:
-	seconds = max(1, math.ceil(retry_after))
-	return f"Too many wrong passwords from this address; try again in {seconds} seconds."
 
 
 def _close_quietly(connection: Transport | Arrival) -> None:

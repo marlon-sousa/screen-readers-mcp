@@ -6,14 +6,16 @@ from __future__ import annotations
 import sys
 
 import pytest
+from fakes.blocked_address_store import FakeBlockedAddressStore
 from fakes.bridge_config import FakeBridgeConfig
 from fakes.clock import FakeClock
 from fakes.local_addresses import FakeLocalAddresses
+from fakes.log import FakeLog
 from fakes.password_hasher import FakePasswordHasher
 from fakes.tls_identity import FakeTlsIdentity
 from nvdaMcpBridge.adapters.authenticating_listener import AuthenticatingListener
 from nvdaMcpBridge.adapters.build_listener import ListenerRefused, TlsCollaborators, build_listener
-from nvdaMcpBridge.domain.entities.auth_lockout import AuthLockout
+from nvdaMcpBridge.domain.controllers.address_blocks import AddressBlocks
 from nvdaMcpBridge.domain.entities.connection_mode import ConnectionMode
 
 
@@ -23,10 +25,10 @@ def _tls(clock: FakeClock, *, hasher: FakePasswordHasher | None = None) -> TlsCo
 		identity=FakeTlsIdentity(),
 		local_addresses=FakeLocalAddresses(),
 		clock=clock,
-		lockout=AuthLockout(clock),
+		blocks=AddressBlocks(clock, FakeBlockedAddressStore(), FakeLog()),
 		in_use=lambda: False,
 		on_failed_attempt=lambda address, kind: None,
-		on_lockout=lambda address, seconds: None,
+		on_block=lambda address: None,
 	)
 
 

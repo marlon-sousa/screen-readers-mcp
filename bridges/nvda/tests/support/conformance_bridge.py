@@ -42,8 +42,10 @@ _bootstrap()
 
 from fakes.adapter_factory import FakeAdapterFactory  # noqa: E402
 from fakes.announcer import FakeAnnouncer  # noqa: E402
+from fakes.blocked_address_store import FakeBlockedAddressStore  # noqa: E402
 from fakes.bridge_config import FakeBridgeConfig  # noqa: E402
 from fakes.gesture_resolver import FakeGestureResolver  # noqa: E402
+from fakes.log import FakeLog  # noqa: E402
 from fakes.log_capture import FakeLogCapture  # noqa: E402
 from fakes.session_signals import FakeSessionSignals  # noqa: E402
 from fakes.user_prompter import FakeUserPrompter  # noqa: E402
@@ -53,8 +55,8 @@ from nvdaMcpBridge.adapters.ports.listener import Listener, ListenerClosed  # no
 from nvdaMcpBridge.adapters.ports.transport import Transport  # noqa: E402
 from nvdaMcpBridge.adapters.real_clock import RealClock  # noqa: E402
 from nvdaMcpBridge.adapters.socket_transport import SocketTransport  # noqa: E402
+from nvdaMcpBridge.domain.controllers.address_blocks import AddressBlocks  # noqa: E402
 from nvdaMcpBridge.domain.controllers.session import Session  # noqa: E402
-from nvdaMcpBridge.domain.entities.auth_lockout import AuthLockout  # noqa: E402
 from nvdaMcpBridge.domain.entities.key_pin import KeyPin  # noqa: E402
 from nvdaMcpBridge.domain.entities.silence_cap import SilenceCapPolicy  # noqa: E402
 from nvdaMcpBridge.wiring import build_session  # noqa: E402
@@ -131,10 +133,10 @@ class _Tls:
 			clock,
 			config,
 			self.hasher,
-			AuthLockout(clock),
+			AddressBlocks(clock, FakeBlockedAddressStore(), FakeLog()),
 			in_use,
 			lambda address, kind: None,
-			lambda address, seconds: None,
+			lambda address: None,
 		)
 
 

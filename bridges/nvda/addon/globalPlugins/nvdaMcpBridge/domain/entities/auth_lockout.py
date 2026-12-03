@@ -1,56 +1,54 @@
-# nvdaMcpBridge domain -- AuthLockout: which remote addresses are refused for guessing passwords.
+# nvdaMcpBridge domain -- AuthLockout: which remote addresses are blocked for guessing passwords.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-# ROLE: entity, per-address consecutive failures and lockout deadlines, kept in memory only; pure.
-# BUILT BY: plugin.py, once, so a lockout survives the listener being rebuilt.
-# USED BY: adapters/authenticating_listener.py, on the accept thread only.
+# ROLE: entity, per-address counts of consecutive wrong passwords and the blocked records; pure, and given
+#       every time as an argument.
+# BUILT BY: domain/controllers/address_blocks.py, from the saved blocks.
+# USED BY: domain/controllers/address_blocks.py, which serialises every call.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+import dataclasses
+from collections.abc import Iterable
+from typing import Final
 
-if TYPE_CHECKING:
-	from ..ports.clock import Clock
+from .blocked_address import BlockedAddress
 
-FAILURES_BEFORE_LOCKOUT: Final = 5
-FIRST_LOCKOUT_SECONDS: Final = 60.0
-LONGEST_LOCKOUT_SECONDS: Final = 3600.0
-
-
-@dataclass
-class _Record:
-	failures: int = 0
-	lockouts: int = 0
-	locked_until: float | None = None
+WRONG_PASSWORDS_BEFORE_BLOCK: Final = 5
 
 
 class AuthLockout:
-	def __init__(self, clock: Clock) -> None:
-		self._clock = clock
-		self._records: dict[str, _Record] = {}
+	def __init__(self, blocked: Iterable[BlockedAddress] = ()) -> None:
+		self._blocked: dict[str, BlockedAddress] = {record.address: record for record in blocked}
+		self._failures: dict[str, int] = {}
 
-	def retry_after(self, address: str) -> float | None:
-		"""Seconds until ``address`` may try again; None when it is not locked out."""
-		record = self._records.get(address)
-		if record is None or record.locked_until is None:
-			return None
-		remaining = record.locked_until - self._clock.monotonic()
-		if remaining <= 0:
-			record.locked_until = None
-			return None
-		return remaining
+	def is_blocked(self, address: str) -> bool:
+		return address in self._blocked
 
-	def record_failure(self, address: str) -> float | None:
-		"""The length of the lockout this failure started; None when it started none."""
-		record = self._records.setdefault(address, _Record())
-		record.failures += 1
-		if record.failures < FAILURES_BEFORE_LOCKOUT:
+	def record_failure(self, address: str, now: float) -> BlockedAddress | None:
+		"""The block this wrong password started; None when it started none."""
+		failures = self._failures.get(address, 0) + 1
+		if failures < WRONG_PASSWORDS_BEFORE_BLOCK:
+			self._failures[address] = failures
 			return None
-		duration = min(FIRST_LOCKOUT_SECONDS * 2**record.lockouts, LONGEST_LOCKOUT_SECONDS)
-		record.failures = 0
-		record.lockouts += 1
-		record.locked_until = self._clock.monotonic() + duration
-		return duration
+		self._failures.pop(address, None)
+		record = BlockedAddress(address, blocked_at=now, last_attempt=now)
+		self._blocked[address] = record
+		return record
+
+	def record_blocked_attempt(self, address: str, now: float) -> None:
+		"""Does nothing when ``address`` is not blocked."""
+		record = self._blocked.get(address)
+		if record is not None:
+			self._blocked[address] = dataclasses.replace(record, last_attempt=now)
 
 	def record_success(self, address: str) -> None:
-		self._records.pop(address, None)
+		self._failures.pop(address, None)
+
+	def unblock(self, address: str) -> bool:
+		"""False when ``address`` was not blocked."""
+		self._failures.pop(address, None)
+		return self._blocked.pop(address, None) is not None
+
+	def blocked(self) -> list[BlockedAddress]:
+		"""Newest block first."""
+		return sorted(self._blocked.values(), key=lambda record: record.blocked_at, reverse=True)

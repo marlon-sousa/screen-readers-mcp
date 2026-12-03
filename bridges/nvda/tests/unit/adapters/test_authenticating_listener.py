@@ -9,15 +9,17 @@ from typing import Any
 
 import pytest
 from fakes.arrivals import FakeArrival, FakeArrivals
+from fakes.blocked_address_store import FakeBlockedAddressStore
 from fakes.bridge_config import FakeBridgeConfig
 from fakes.clock import FakeClock
+from fakes.log import FakeLog
 from fakes.password_hasher import FakePasswordHasher
 from fakes.script import TIMEOUT_EVENT
 from fakes.transport import FakeTransport
-from nvdaMcpBridge.adapters.authenticating_listener import AuthenticatingListener
+from nvdaMcpBridge.adapters.authenticating_listener import BLOCKED_MESSAGE, AuthenticatingListener
 from nvdaMcpBridge.adapters.ports.listener import ListenerClosed
 from nvdaMcpBridge.adapters.ports.transport import Transport
-from nvdaMcpBridge.domain.entities.auth_lockout import AuthLockout
+from nvdaMcpBridge.domain.controllers.address_blocks import AddressBlocks
 from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
 
 PASSWORD = "correct horse battery staple"
@@ -38,11 +40,14 @@ class Door:
 	config: FakeBridgeConfig = field(default_factory=FakeBridgeConfig)
 	in_use: bool = False
 	failures: list[tuple[str, FailedAttempt]] = field(default_factory=list[tuple[str, FailedAttempt]])
-	lockouts: list[tuple[str, float]] = field(default_factory=list[tuple[str, float]])
+	blocked: list[str] = field(default_factory=list[str])
+	store: FakeBlockedAddressStore = field(default_factory=FakeBlockedAddressStore)
+	blocks: AddressBlocks = field(init=False)
 	listener: AuthenticatingListener = field(init=False)
 
 	def __post_init__(self) -> None:
 		self.config.set_password_hash(self.hasher.hash(PASSWORD))
+		self.blocks = AddressBlocks(self.clock, self.store, FakeLog())
 		self.listener = self.build(self.config)
 
 	def build(self, config: FakeBridgeConfig) -> AuthenticatingListener:
@@ -51,10 +56,10 @@ class Door:
 			self.clock,
 			config,
 			self.hasher,
-			AuthLockout(self.clock),
+			self.blocks,
 			lambda: self.in_use,
 			lambda address, kind: self.failures.append((address, kind)),
-			lambda address, seconds: self.lockouts.append((address, seconds)),
+			self.blocked.append,
 		)
 
 	def connect(self, *events: Any, peer: str = ADDRESS) -> FakeTransport:
@@ -132,7 +137,7 @@ def test_an_arrival_while_the_bridge_is_in_use_is_closed_before_its_handshake(do
 	assert door.failures == [(ADDRESS, FailedAttempt.IN_USE)]
 
 
-def test_an_arrival_while_in_use_never_counts_towards_a_lockout(door: Door) -> None:
+def test_an_arrival_while_in_use_never_counts_towards_a_block(door: Door) -> None:
 	door.in_use = True
 	for _ in range(6):
 		door.arrive()
@@ -140,7 +145,7 @@ def test_an_arrival_while_in_use_never_counts_towards_a_lockout(door: Door) -> N
 	door.in_use = False
 	transport = door.connect(_authenticate())
 	assert door.accept() is transport
-	assert door.lockouts == []
+	assert door.blocked == []
 
 
 def test_a_failed_handshake_is_reported_as_failed(door: Door) -> None:
@@ -150,19 +155,26 @@ def test_a_failed_handshake_is_reported_as_failed(door: Door) -> None:
 	assert door.failures == [(ADDRESS, FailedAttempt.FAILED)]
 
 
-def test_five_wrong_passwords_lock_the_address_out_and_say_so_once_with_its_length(door: Door) -> None:
+def _block(door: Door, address: str = ADDRESS) -> None:
 	for _ in range(5):
-		door.connect(_authenticate("hunter2"))
+		door.connect(_authenticate("hunter2"), peer=address)
 		door.refused()
-	assert door.lockouts == [(ADDRESS, 60.0)]
+
+
+def test_five_wrong_passwords_block_the_address_and_say_so_once(door: Door) -> None:
+	_block(door)
+	assert door.blocked == [ADDRESS]
 
 	transport = door.connect(_authenticate())
 	door.refused()
-	[refusal] = transport.responses()
-	assert refusal["reason"] == "locked-out"
-	assert "60 seconds" in refusal["message"]
-	assert door.lockouts == [(ADDRESS, 60.0)]
+	assert transport.responses() == [{"type": "refused", "reason": "locked-out", "message": BLOCKED_MESSAGE}]
+	assert door.blocked == [ADDRESS]
 	assert door.kinds() == [FailedAttempt.WRONG_PASSWORD] * 5 + [FailedAttempt.LOCKED_OUT]
+
+
+def test_the_refusal_says_a_person_must_unblock_the_address() -> None:
+	assert "blocked" in BLOCKED_MESSAGE
+	assert "unblock" in BLOCKED_MESSAGE
 
 
 def test_a_report_that_raises_does_not_escape_accept(door: Door) -> None:
@@ -174,48 +186,72 @@ def test_a_report_that_raises_does_not_escape_accept(door: Door) -> None:
 		door.clock,
 		door.config,
 		door.hasher,
-		AuthLockout(door.clock),
+		door.blocks,
 		lambda: False,
 		explode,
-		lambda address, seconds: None,
+		lambda address: None,
 	)
 	door.connect(_authenticate("hunter2"))
 	door.refused()
 
 
-def test_a_locked_out_address_is_not_even_checked(door: Door) -> None:
-	for _ in range(5):
-		door.connect(_authenticate("hunter2"))
-		door.refused()
+def test_a_blocked_address_is_not_even_checked(door: Door) -> None:
+	_block(door)
 	checked = len(door.hasher.verified)
 	door.connect(_authenticate())
 	door.refused()
 	assert len(door.hasher.verified) == checked
 
 
-def test_the_lockout_message_says_when_to_try_again(door: Door) -> None:
-	for _ in range(5):
-		door.connect(_authenticate("hunter2"))
-		door.refused()
-	door.clock.advance(50.5)
+def test_a_block_never_ends_by_itself(door: Door) -> None:
+	_block(door)
+	door.clock.advance(10_000_000.0)
 	transport = door.connect(_authenticate())
 	door.refused()
-	assert "try again in 10 seconds" in transport.responses()[0]["message"]
+	assert transport.responses()[0]["reason"] == "locked-out"
 
 
-def test_the_lockout_ends_and_the_right_password_then_succeeds(door: Door) -> None:
-	for _ in range(5):
-		door.connect(_authenticate("hunter2"))
-		door.refused()
-	door.clock.advance(60.0)
+def test_a_refused_attempt_is_saved_as_the_last_attempt(door: Door) -> None:
+	_block(door)
+	blocked_at = door.store.saved[0].blocked_at
+	door.clock.advance(30.0)
+	door.connect(_authenticate())
+	door.refused()
+	[record] = door.store.saved
+	assert record.blocked_at == blocked_at
+	assert record.last_attempt == blocked_at + 30.0
+
+
+def test_an_unblocked_address_is_served_again(door: Door) -> None:
+	_block(door)
+	door.blocks.unblock(ADDRESS)
 	transport = door.connect(_authenticate())
 	assert door.accept() is transport
 
 
-def test_another_address_is_unaffected_by_a_lockout(door: Door) -> None:
-	for _ in range(5):
+def test_a_saved_block_is_refused_from_the_first_attempt(clock: FakeClock) -> None:
+	store = FakeBlockedAddressStore()
+	_block(Door(clock, store=store))
+	door = Door(clock, store=store)
+	transport = door.connect(_authenticate())
+	door.refused()
+	assert transport.responses()[0]["reason"] == "locked-out"
+
+
+def test_a_correct_password_resets_the_count(door: Door) -> None:
+	for _ in range(4):
 		door.connect(_authenticate("hunter2"))
 		door.refused()
+	door.connect(_authenticate())
+	door.accept()
+	for _ in range(4):
+		door.connect(_authenticate("hunter2"))
+		door.refused()
+	assert door.blocked == []
+
+
+def test_another_address_is_unaffected_by_a_block(door: Door) -> None:
+	_block(door)
 	transport = door.connect(_authenticate(), peer="192.168.1.21")
 	assert door.accept() is transport
 
@@ -251,13 +287,13 @@ def test_a_caller_that_hangs_up_is_dropped_without_an_answer(door: Door) -> None
 		b"\xff\xfe\n",
 	],
 )
-def test_a_malformed_first_line_is_dropped_and_counts_as_a_failure(door: Door, line: bytes) -> None:
-	for _ in range(5):
+def test_a_malformed_first_line_is_dropped_and_never_counts_towards_a_block(door: Door, line: bytes) -> None:
+	for _ in range(6):
 		transport = door.connect(line)
 		door.refused()
 		assert transport.responses() == []
-	assert door.lockouts == [(ADDRESS, 60.0)]
-	assert door.kinds() == [FailedAttempt.FAILED] * 5
+	assert door.blocked == []
+	assert door.kinds() == [FailedAttempt.FAILED] * 6
 
 
 def test_an_endless_first_line_is_dropped(door: Door) -> None:

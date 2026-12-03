@@ -17,8 +17,10 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from fakes.adapter_factory import FakeAdapterFactory
 from fakes.announcer import FakeAnnouncer
+from fakes.blocked_address_store import FakeBlockedAddressStore
 from fakes.bridge_config import FakeBridgeConfig
 from fakes.gesture_resolver import FakeGestureResolver
+from fakes.log import FakeLog
 from fakes.log_capture import FakeLogCapture
 from fakes.session_signals import FakeSessionSignals
 from fakes.user_prompter import FakeUserPrompter
@@ -31,9 +33,9 @@ from nvdaMcpBridge.adapters.json_lines_channel import JsonLinesChannel
 from nvdaMcpBridge.adapters.real_clock import RealClock
 from nvdaMcpBridge.adapters.socket_transport import SocketTransport
 from nvdaMcpBridge.adapters.tls_listener import TlsListener
+from nvdaMcpBridge.domain.controllers.address_blocks import AddressBlocks
 from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
 from nvdaMcpBridge.domain.controllers.session import Session
-from nvdaMcpBridge.domain.entities.auth_lockout import AuthLockout
 from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
 from nvdaMcpBridge.domain.entities.key_pin import KeyPin
 from nvdaMcpBridge.domain.ports.message_channel import ChannelClosed, Timeout
@@ -53,7 +55,7 @@ class Bridge:
 	port: int
 	factories: list[FakeAdapterFactory] = field(default_factory=list[FakeAdapterFactory])
 	failures: list[tuple[str, FailedAttempt]] = field(default_factory=list[tuple[str, FailedAttempt]])
-	lockouts: list[tuple[str, float]] = field(default_factory=list[tuple[str, float]])
+	blocked: list[str] = field(default_factory=list[str])
 
 
 def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
@@ -63,7 +65,7 @@ def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
 	clock = RealClock()
 	factories: list[FakeAdapterFactory] = []
 	failures: list[tuple[str, FailedAttempt]] = []
-	lockouts: list[tuple[str, float]] = []
+	blocked: list[str] = []
 
 	def session_factory(transport: Any) -> Session:
 		factory = FakeAdapterFactory(speech={"NVDA+f7": ["Elements list dialog"]})
@@ -89,19 +91,17 @@ def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
 		clock,
 		config,
 		hasher,
-		AuthLockout(clock),
+		AddressBlocks(clock, FakeBlockedAddressStore(), FakeLog()),
 		server.in_use,
 		report,
-		lambda address, seconds: lockouts.append((address, seconds)),
+		blocked.append,
 		deadline=deadline,
 	)
 	server.start(listener)
 	endpoint = server.status.endpoint
 	assert endpoint is not None
 	host, port = endpoint.rsplit(":", 1)
-	return Bridge(
-		server, KeyPin.from_spki_der(files.spki_der), host, int(port), factories, failures, lockouts
-	)
+	return Bridge(server, KeyPin.from_spki_der(files.spki_der), host, int(port), factories, failures, blocked)
 
 
 @pytest.fixture
@@ -231,20 +231,20 @@ def test_a_second_caller_is_hung_up_on_before_tls_and_reported_in_use(bridge: Br
 	finally:
 		first.close()
 	assert len(bridge.factories) == 1
-	assert bridge.lockouts == []
+	assert bridge.blocked == []
 
 
-def test_five_wrong_passwords_lock_the_address_out(bridge: Bridge) -> None:
+def test_five_wrong_passwords_block_the_address_even_from_the_right_password(bridge: Bridge) -> None:
 	for _ in range(5):
 		_, agent, answer = _authenticate(bridge, "hunter2")
 		agent.close()
 		assert answer["reason"] == "wrong-password"
-	assert bridge.lockouts == [("127.0.0.1", 60.0)]
+	assert bridge.blocked == ["127.0.0.1"]
 
 	_, agent, answer = _authenticate(bridge)
 	try:
 		assert answer["reason"] == "locked-out"
-		assert "try again in" in answer["message"]
+		assert "unblock" in answer["message"]
 	finally:
 		agent.close()
 	kinds = [kind for _, kind in bridge.failures]

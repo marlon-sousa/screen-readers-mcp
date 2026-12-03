@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import math
 import os
 import threading
 
@@ -23,6 +22,7 @@ from .adapters.bridge_server import BridgeServer, ServerState, ServerStatus
 from .adapters.build_listener import ListenerRefused, TlsCollaborators, build_listener
 from .adapters.file_tls_identity import FileTlsIdentity
 from .adapters.ini_bridge_config import IniBridgeConfig
+from .adapters.json_blocked_address_store import JsonBlockedAddressStore
 from .adapters.nvda_adapter_factory import NvdaAdapterFactory
 from .adapters.nvda_announcer import NvdaAnnouncer
 from .adapters.nvda_cue import cue_and_speak
@@ -38,8 +38,9 @@ from .adapters.real_clock import RealClock
 from .adapters.simple_event_bus import SimpleEventBus
 from .adapters.socket_local_addresses import SocketLocalAddresses
 from .adapters.text_config_file import TextConfigFile
+from .domain.controllers.address_blocks import AddressBlocks
 from .domain.entities.attempt_throttle import AttemptThrottle
-from .domain.entities.auth_lockout import AuthLockout
+from .domain.entities.auth_lockout import WRONG_PASSWORDS_BEFORE_BLOCK
 from .domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from .domain.entities.connection_mode import ConnectionMode
 from .domain.entities.failed_attempt import FailedAttempt
@@ -116,10 +117,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			identity=FileTlsIdentity(os.path.join(_bridge_logs_dir(), "tls")),
 			local_addresses=SocketLocalAddresses(),
 			clock=clock,
-			lockout=AuthLockout(clock),
+			blocks=AddressBlocks(
+				clock,
+				JsonBlockedAddressStore(
+					TextConfigFile(os.path.join(_bridge_logs_dir(), "config", "blocked-addresses.json"))
+				),
+				self._log,
+			),
 			in_use=lambda: self._server.in_use(),
 			on_failed_attempt=self._on_failed_attempt,
-			on_lockout=self._announce_lockout,
+			on_block=self._announce_block,
 		)
 		self._throttle = AttemptThrottle(clock)
 		logs_dir = _bridge_logs_dir()
@@ -205,18 +212,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if self._throttle.admit(address):
 			_say_to_the_person(_failed_attempt_text(_spoken_address(address), kind))
 
-	def _announce_lockout(self, address: str, seconds: float) -> None:
-		minutes = max(1, math.ceil(seconds / 60))
-		log.info(f"nvdaMcpBridge: blocked {address} for {minutes} minutes after repeated wrong passwords")
+	def _announce_block(self, address: str) -> None:
+		log.info(f"nvdaMcpBridge: blocked {address} after {WRONG_PASSWORDS_BEFORE_BLOCK} wrong passwords")
 		_say_to_the_person(
-			# Translators: Spoken when the MCP bridge stops accepting connections from an address that
-			# guessed the password wrong too many times. {address} is that computer's IP address and
-			# {minutes} how many minutes the block lasts.
-			ngettext(
-				"Blocked connections from {address} for {minutes} minute after repeated wrong passwords",
-				"Blocked connections from {address} for {minutes} minutes after repeated wrong passwords",
-				minutes,
-			).format(address=address, minutes=minutes)
+			# Translators: Spoken when the MCP bridge blocks an address that guessed the password wrong too
+			# many times in a row. {address} is that computer's IP address and {count} how many wrong
+			# passwords it sent.
+			_("Blocked connections from {address} after {count} wrong passwords").format(
+				address=address, count=WRONG_PASSWORDS_BEFORE_BLOCK
+			)
 		)
 
 	def _register_tools_menu_item(self) -> None:
