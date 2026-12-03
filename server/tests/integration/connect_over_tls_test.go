@@ -222,3 +222,22 @@ func TestABridgeOfferingOnlyTLS12IsRefused(t *testing.T) {
 		t.Error("a TLS 1.2 handshake was accepted")
 	}
 }
+
+func TestPairingProbesARealTLSBridge(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{Reader: wire.ReaderInfo{Name: "nvda", Version: "2026.1"}})
+	listener := testsupport.ListenTLS(t, fake, testsupport.TLSOptions{})
+	probe := bridge.NewPairingProbe(bridge.DialPinned, fakes.NewFakeClock(), fakes.NewFakeLog())
+	endpoint := listener.Endpoint
+	endpoint.Credential = ""
+
+	if err := probe.CheckKey(endpoint); err != nil {
+		t.Fatalf("CheckKey: %v", err)
+	}
+	answer, err := probe.Authenticate(endpoint, listener.Password)
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	if answer.Reader != "nvda" || !fake.SawBye() {
+		t.Errorf("answer = %+v, bye seen %v; want the reader's name and the session ended", answer, fake.SawBye())
+	}
+}
