@@ -1,9 +1,9 @@
 # nvdaMcpBridge views -- BridgeDialog: the bridge control UI (NVDA Tools menu).
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: view; a wx.Dialog that shows bridge status and edits the connection mode, the TLS settings,
-#       auto-start and the silence cap.
+#       auto-start, the silence cap and the quick replies.
 # BUILT BY: plugin.py.
-# USED BY: plugin.py's Tools menu item.
+# USED BY: plugin.py's Tools menu item and the agent layer's C; plugin.py also speaks problem_text.
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from ..domain.entities.tls_settings import TlsProblem, TlsSettings
 from ..domain.ports.bridge_config import BridgeConfig
 from ..domain.ports.event_bus import EventBus
 from .password_dialog import PasswordDialog
+from .quick_replies_dialog import QuickRepliesDialog
 from .unblock_dialog import UnblockDialog
 
 if TYPE_CHECKING:
@@ -59,7 +60,7 @@ def _combo_index_to_mode(index: int) -> ConnectionMode:
 	return ConnectionMode.NAMED_PIPE
 
 
-def _problem_text(problem: TlsProblem, address: str) -> str:
+def problem_text(problem: TlsProblem, address: str) -> str:
 	if problem is TlsProblem.NO_ADDRESS:
 		# Translators: Part of the message shown when Start is pressed and no bind address is entered.
 		return _("enter a bind address")
@@ -203,6 +204,11 @@ class BridgeDialog(wx.Dialog):
 		)
 		self._lift_spin.Bind(wx.EVT_SPINCTRL, self._on_thresholds_changed)
 
+		# Translators: Button in the bridge dialog opening the list of ready-made replies offered when the
+		# person writes a message to the agent.
+		self._quick_replies_btn = main_helper.addItem(wx.Button(self, label=_("&Quick replies…")))
+		self._quick_replies_btn.Bind(wx.EVT_BUTTON, self._on_quick_replies)
+
 		button_helper = guiHelper.ButtonHelper(wx.HORIZONTAL)
 
 		# Translators: Button in the bridge dialog to start the server.
@@ -308,7 +314,7 @@ class BridgeDialog(wx.Dialog):
 	def _refuse(self, settings: TlsSettings, problems: list[TlsProblem], message: str) -> None:
 		"""Says everything that is missing, then puts focus on the control that fixes the first of it."""
 		address = settings.address.strip() if settings.address else ""
-		details = "\n".join(_problem_text(problem, address) for problem in problems)
+		details = "\n".join(problem_text(problem, address) for problem in problems)
 		gui.messageBox(f"{message}\n{details}", self.GetTitle(), wx.OK | wx.ICON_ERROR, self)
 		target = _control_for(problems[0], self._address_edit, self._port_edit, self._password_btn)
 		if target is not None:
@@ -403,7 +409,7 @@ class BridgeDialog(wx.Dialog):
 	def _on_set_password(self, evt: wx.CommandEvent) -> None:
 		if not self._tls.hasher.available():
 			gui.messageBox(
-				_problem_text(TlsProblem.CANNOT_VERIFY, ""), self.GetTitle(), wx.OK | wx.ICON_ERROR, self
+				problem_text(TlsProblem.CANNOT_VERIFY, ""), self.GetTitle(), wx.OK | wx.ICON_ERROR, self
 			)
 			return
 		dialog = PasswordDialog(self, self._tls.hasher, self._config)
@@ -433,6 +439,14 @@ class BridgeDialog(wx.Dialog):
 		finally:
 			dialog.Destroy()
 		self._unblock_btn.SetFocus()
+
+	def _on_quick_replies(self, evt: wx.CommandEvent) -> None:
+		dialog = QuickRepliesDialog(self, self._config)
+		try:
+			dialog.ShowModal()
+		finally:
+			dialog.Destroy()
+		self._quick_replies_btn.SetFocus()
 
 	def _on_auto_start_changed(self, evt: wx.CommandEvent) -> None:
 		self._config.set_auto_start(self._auto_start_cb.GetValue())

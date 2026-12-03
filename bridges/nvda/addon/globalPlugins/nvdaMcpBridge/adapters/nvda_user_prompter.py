@@ -14,9 +14,9 @@ _PROMPT_CUE_HZ = 440
 _PROMPT_CUE_MS = 100
 _PROMPT_CUE_GAP_MS = 160
 
-#: The default acknowledgement gesture: plugin.py binds it and the spoken instruction names it, so a
+#: The default agent-layer gesture: plugin.py binds it and the spoken instruction names it, so a
 #: user who rebinds the script still hears this default.
-ACK_GESTURE = "NVDA+control+shift+a"
+AGENT_LAYER_GESTURE = "NVDA+control+shift+a"
 
 
 class NvdaUserPrompter(UserPrompter):
@@ -24,9 +24,11 @@ class NvdaUserPrompter(UserPrompter):
 		self._cued_speech = cued_speech
 
 	def present(self, prompt: str, ticket: str) -> None:
-		# Translators: Spoken after an agent's question, naming the gesture that
-		# answers it. {gesture} is a key combination, e.g. "NVDA control shift a".
-		instruction = _("Press {gesture} when you are done.").format(gesture=ACK_GESTURE.replace("+", " "))
+		# Translators: Spoken after an agent's question, naming the gesture that enters the agent layer and
+		# the two keys that answer from it. {gesture} is a key combination, e.g. "NVDA control shift a".
+		instruction = _("Press {gesture}, then A to acknowledge or M to answer.").format(
+			gesture=AGENT_LAYER_GESTURE.replace("+", " ")
+		)
 		cue = Cue((prompt, " ", instruction), hz=_PROMPT_CUE_HZ, ms=_PROMPT_CUE_MS, gap_ms=_PROMPT_CUE_GAP_MS)
 		run_on_main(lambda: self._cued_speech.play(cue))
 

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: leaf adapter implementing CueOutput with tones, wx timers, the live synth and two extension points.
 # BUILT BY: plugin.py.
-# USED BY: adapters/serial_cued_speech.py, through the CueOutput seam.
+# USED BY: adapters/serial_cued_speech.py, through the CueOutput seam; plugin.py's agent layer, directly.
 # getSynth().speak() bypasses the speak() filter, so the words are heard while silent mode suppresses
 # captured speech. synthDoneSpeaking is notified on the synth's own thread, hence wx.CallAfter.
 
@@ -18,6 +18,16 @@ from speech.extensions import speechCanceled
 from .ports.cue_output import CueOutput, SpeechEnd
 
 
+def speak_past_capture(words: Sequence[str]) -> bool:
+	"""Heard in a silent session too, never captured in either mode; False when there is no synth."""
+	synth = synthDriverHandler.getSynth()
+	if synth is None:
+		return False
+	# One speak() call, so the synth cannot interleave anything with the sequence.
+	synth.speak(list(words))
+	return True
+
+
 class NvdaCueOutput(CueOutput):
 	def __init__(self) -> None:
 		self._callback: Callable[[SpeechEnd], None] | None = None
@@ -30,12 +40,7 @@ class NvdaCueOutput(CueOutput):
 		return timer.Stop
 
 	def speak(self, words: Sequence[str]) -> bool:
-		synth = synthDriverHandler.getSynth()
-		if synth is None:
-			return False
-		# One speak() call, so the synth cannot interleave anything with the sequence.
-		synth.speak(list(words))
-		return True
+		return speak_past_capture(words)
 
 	def watch_speech_end(self, callback: Callable[[SpeechEnd], None]) -> None:
 		if self._callback is None:

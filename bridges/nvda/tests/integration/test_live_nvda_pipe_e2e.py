@@ -342,6 +342,8 @@ def test_set_config_changes_nvda_behaviour() -> None:
 
 
 # askUser returns immediately, so the same session can send the acknowledgement gesture itself.
+# Acknowledging is the agent-layer gesture, then A.
+ACKNOWLEDGE = ["NVDA+control+shift+a", "a"]
 
 
 def test_ask_user_round_trip_with_the_real_acknowledgement_gesture() -> None:
@@ -355,11 +357,11 @@ def test_ask_user_round_trip_with_the_real_acknowledgement_gesture() -> None:
 		missed = agent.result("waitForUserReply", ticket=ticket, timeout=0.5)
 		assert missed["answered"] is False, "a prompt nobody answered reported answered=true"
 
-		agent.result("pressGesture", gestures=["NVDA+control+shift+a"])
+		agent.result("pressGesture", gestures=ACKNOWLEDGE)
 
 		answered = agent.result("waitForUserReply", ticket=ticket, timeout=5.0)
 		assert answered["answered"] is True, (
-			"the acknowledgement gesture did not answer the prompt -- the ack script "
+			"the agent layer's A did not answer the prompt -- the layer "
 			"could not reach the session's outstanding prompt"
 		)
 
@@ -388,7 +390,7 @@ def test_nothing_the_tester_hears_during_the_window_is_captured() -> None:
 			"the tester's own speech is being captured as if it were reader output"
 		)
 
-		agent.result("pressGesture", gestures=["NVDA+control+shift+a"])
+		agent.result("pressGesture", gestures=ACKNOWLEDGE)
 		assert agent.result("waitForUserReply", ticket=ticket, timeout=5.0)["answered"] is True
 
 		agent.result("pressGesture", gestures=[SPEAKING_GESTURE])
@@ -439,7 +441,7 @@ def test_the_acknowledgement_is_confirmed_out_loud() -> None:
 		ticket = agent.result("askUser", prompt="Automated test. Ignore this.")["ticket"]
 
 		start = _settled_index(agent)
-		agent.result("pressGesture", gestures=["NVDA+control+shift+a"])
+		agent.result("pressGesture", gestures=ACKNOWLEDGE)
 		spoken = _speech_after(agent, start)
 
 		assert spoken, (
