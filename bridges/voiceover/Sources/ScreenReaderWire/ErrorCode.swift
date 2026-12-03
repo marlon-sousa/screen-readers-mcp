@@ -1,0 +1,13 @@
+// ROLE: entity, the code a refused command's error carries for a consumer to act on.
+// Not an enum: an error with a code a newer peer invented must still read as an error.
+
+public struct ErrorCode: RawRepresentable, Codable, Hashable, Sendable {
+	public let rawValue: String
+
+	public init(rawValue: String) {
+		self.rawValue = rawValue
+	}
+
+	public static let userIsTyping = ErrorCode(rawValue: "userIsTyping")
+	public static let listenFirst = ErrorCode(rawValue: "listenFirst")
+}

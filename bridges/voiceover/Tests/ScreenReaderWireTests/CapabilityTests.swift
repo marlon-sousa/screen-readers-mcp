@@ -24,9 +24,9 @@ struct CapabilityTests {
 		#expect(!Capability(rawValue: "telepathy").isKnown)
 	}
 
-	@Test("the known vocabulary is the contract's eleven")
+	@Test("the known vocabulary is the contract's twelve")
 	func knownVocabulary() {
-		#expect(Capability.known.count == 11)
+		#expect(Capability.known.count == 12)
 		#expect(Capability.known.contains(.guidance))
 	}
 

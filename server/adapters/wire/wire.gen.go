@@ -74,6 +74,7 @@ const (
 	CommandSetLogLevel           Command = "setLogLevel"
 	CommandGetGuidance           Command = "getGuidance"
 	CommandGetDocumentSnapshot   Command = "getDocumentSnapshot"
+	CommandListenToUser          Command = "listenToUser"
 	CommandBye                   Command = "bye"
 )
 
@@ -103,6 +104,7 @@ const (
 	CapabilityLog      Capability = "log"
 	CapabilityGuidance Capability = "guidance"
 	CapabilityDocument Capability = "document"
+	CapabilityConverse Capability = "converse"
 )
 
 // CaptureMode is a closed value set in the wire contract.
@@ -112,6 +114,25 @@ type CaptureMode string
 const (
 	CaptureModeSilent CaptureMode = "silent"
 	CaptureModeLive   CaptureMode = "live"
+)
+
+// ConversationState is a closed value set in the wire contract.
+type ConversationState string
+
+// The values ConversationState may take.
+const (
+	ConversationStateIdle   ConversationState = "idle"
+	ConversationStateTyping ConversationState = "typing"
+	ConversationStateSent   ConversationState = "sent"
+)
+
+// ErrorCode is a closed value set in the wire contract.
+type ErrorCode string
+
+// The values ErrorCode may take.
+const (
+	ErrorCodeUserIsTyping ErrorCode = "userIsTyping"
+	ErrorCodeListenFirst  ErrorCode = "listenFirst"
 )
 
 // LogLevel is a closed value set in the wire contract.
@@ -218,7 +239,8 @@ type EchoResult struct {
 
 // ErrorInfo is the wire shape of the same name.
 type ErrorInfo struct {
-	Message string `json:"message"`
+	Message string     `json:"message"`
+	Code    *ErrorCode `json:"code,omitempty"`
 }
 
 // FocusInfoResult is the wire shape of the same name.
@@ -313,6 +335,12 @@ type LastSpeechResult struct {
 	EmittedAt   *string `json:"emittedAt,omitempty"`
 }
 
+// ListenToUserResult is the wire shape of the same name.
+type ListenToUserResult struct {
+	State    ConversationState `json:"state"`
+	Messages []UserMessage     `json:"messages"`
+}
+
 // LogLevelResult is the wire shape of the same name.
 type LogLevelResult struct {
 	Level    LogLevel `json:"level"`
@@ -352,8 +380,9 @@ type NormalizedSetting struct {
 
 // PingResult is the wire shape of the same name.
 type PingResult struct {
-	OK          *bool `json:"ok,omitempty"`
-	Suppressing *bool `json:"suppressing,omitempty"`
+	OK           *bool              `json:"ok,omitempty"`
+	Suppressing  *bool              `json:"suppressing,omitempty"`
+	Conversation *ConversationState `json:"conversation,omitempty"`
 }
 
 // PressGestureParams is the wire shape of the same name.
@@ -462,6 +491,15 @@ type TypeResult struct {
 	SpeechFrom int           `json:"speechFrom"`
 	SpeechTo   int           `json:"speechTo"`
 	State      *StateResult  `json:"state,omitempty"`
+}
+
+// UserMessage is the wire shape of the same name.
+type UserMessage struct {
+	Text      string  `json:"text"`
+	Cancelled bool    `json:"cancelled"`
+	SentAt    string  `json:"sentAt"`
+	ReplyTo   *string `json:"replyTo,omitempty"`
+	FocusNote *string `json:"focusNote,omitempty"`
 }
 
 // WaitForLogParams is the wire shape of the same name.

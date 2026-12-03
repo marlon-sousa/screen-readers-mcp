@@ -221,6 +221,21 @@
       "properties": {
         "message": {
           "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "userIsTyping",
+                "listenFirst"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -579,7 +594,8 @@
               "typing",
               "log",
               "guidance",
-              "document"
+              "document",
+              "converse"
             ]
           }
         },
@@ -672,6 +688,30 @@
       "required": [
         "text",
         "index"
+      ],
+      "additionalProperties": true
+    },
+    "ListenToUserResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "typing",
+            "sent"
+          ]
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UserMessage"
+          }
+        }
+      },
+      "required": [
+        "state",
+        "messages"
       ],
       "additionalProperties": true
     },
@@ -831,6 +871,22 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "idle",
+                "typing",
+                "sent"
+              ]
             },
             {
               "type": "null"
@@ -1192,6 +1248,48 @@
         "speech",
         "speechFrom",
         "speechTo"
+      ],
+      "additionalProperties": true
+    },
+    "UserMessage": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "sentAt": {
+          "type": "string"
+        },
+        "replyTo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "focusNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text",
+        "cancelled",
+        "sentAt"
       ],
       "additionalProperties": true
     },
@@ -1572,6 +1670,12 @@
       },
       "result": {
         "$ref": "#/$defs/DocumentSnapshotResult"
+      }
+    },
+    "listenToUser": {
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/ListenToUserResult"
       }
     },
     "bye": {

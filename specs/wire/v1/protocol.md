@@ -173,7 +173,12 @@ A **response** (bridge → server):
 - `id` (int, required) — the request's id.
 - Exactly **one** of:
   - `result` — the command's result payload (shape per §5), or
-  - `error` — an object `{ "message": string }`.
+  - `error` — an object `{ "message": string, "code"?: string }`. `message` is
+    for people. `code`, when present, is an `ErrorCode` a consumer may act on
+    without parsing the message — today `userIsTyping` and `listenFirst`, the
+    refusals of the floor (§6.3). An absent `code` means an ordinary failure, as
+    every error meant before codes existed; a consumer that does not know a code
+    treats the error as an ordinary failure too.
 
 Fault handling, all of which keep the session alive once established (§3):
 
@@ -358,6 +363,7 @@ names one group:
 | `log` | `getLog`, `getLogPosition`, `waitForLog`, `setLogLevel` |
 | `guidance` | `getGuidance` |
 | `document` | `getDocumentSnapshot` |
+| `converse` | `listenToUser` |
 
 Rules:
 
@@ -381,9 +387,9 @@ Rules:
   gestures on another. A bridge with nothing reader-specific to say simply does
   not announce it, and the agent falls back on the server's documents alone.
 - A command whose group is **not** in the announced set may be rejected with a
-  normal error response. **The NVDA bridge announces all eleven groups** —
+  normal error response. **The NVDA bridge announces all twelve groups** —
   `speech`, `braille`, `gestures`, `focus`, `state`, `config`, `interact`,
-  `typing`, `log`, `guidance` and `document`. (This paragraph read "`focus`, `state` and
+  `typing`, `log`, `guidance`, `document` and `converse`. (This paragraph read "`focus`, `state` and
   `config` are defined by this contract and served by no bridge yet" long after
   all three were served, which is the same defect class as board entry 11.24(a):
   two documents disagreeing, and this one is the one an outside implementer would
@@ -399,7 +405,10 @@ Every command's `params` and `result` shapes are defined in
 means the command takes no parameters. Summary:
 
 - `hello` — handshake (§3).
-- `ping` → `{ ok: true }` — liveness only; see §6.
+- `ping` → `{ ok: true, suppressing?, conversation? }` — liveness; see §6.
+  `suppressing` is §6.1's; `conversation` is the floor's state (§6.3), absent
+  from a bridge without `converse`. A server can follow the conversation from
+  the heartbeat it already sends, with no extra round trip and nothing pushed.
 - `echo` `{ payload }` → `{ payload }` — returns the payload unchanged, for any
   JSON value; a whole-stack round-trip check.
 - `pressGesture` `{ gestures: [string], graceMs?, announce? }` → `{ pressed:
@@ -514,7 +523,28 @@ means the command takes no parameters. Summary:
   reader. A bridge→human hint channel, not agent-facing data: it is audible even
   in `silent` mode (§4), which is its whole purpose, because that is the mode in
   which the person can otherwise hear nothing. The bridge acknowledges that it
-  spoke, never that anyone listened. There is no reply channel in v1.
+  spoke, never that anyone listened.
+- `askUser` `{ prompt }` → `{ ticket }` — put a question to the human and
+  return at once; `waitForUserReply` `{ ticket, timeout? }` → `{ answered, text }`
+  polls for the answer. `text` is what the person sent, and is empty when they
+  acknowledged without words. On a bridge with `converse`, an answer sent as a
+  message is also queued for `listenToUser`, and a `waitForUserReply` that
+  returns it marks it read.
+- `listenToUser` → `{ state, messages: [{ text, cancelled, sentAt, replyTo?,
+  focusNote? }] }` — every message the person queued, oldest first, each marked
+  read by this call; `state` is the conversation state **after** it (§6.3).
+  `cancelled` is true when the person opened the message dialog and sent
+  nothing, and `text` is then empty. `sentAt` is on `emittedAt`'s clock (§7.1),
+  so a message can be placed among speech entries. `replyTo` is the `askUser`
+  ticket a message answered. `focusNote` is present only when focus did not
+  return, after the dialog, to where it was before, and names both places:
+  losing focus can close a menu or commit an edit, so the agent should blame the
+  dialog and look again rather than blame the application.
+
+  **It never blocks.** While the person is typing it answers
+  `{ state: "typing", messages: [] }` at once. A bridge serves one request at a
+  time, so a held request would block every other; waiting for the person is the
+  server's job.
 - `bye` → `{ ok: true }` — the server asks to end the session (§6).
 - `getLog` `{ sincePosition?, lastSeconds?, commandId?, windows?, minLevel?,
   contains?, exclude?, fields?, maxEntries? }` → `{ text, entries, matched,
@@ -776,6 +806,39 @@ end. Reading it the other way costs round trips.
 
 Attendance is **read-only for the same reason the cap is**: an agent that could
 declare the room empty could switch off its own obligation to narrate.
+
+### 6.3 The floor — the person can speak first
+
+A bridge that announces `converse` lets the person at the reader stop the agent
+and tell it something at any moment, without ending the session (spec 0058). It
+holds one **conversation state**:
+
+| State | Meaning | Any non-exempt command returns |
+|---|---|---|
+| `idle` | Nothing pending. | its normal result |
+| `typing` | The person's message dialog is open. | error, `code` `userIsTyping` |
+| `sent` | At least one message is unread. | error, `code` `listenFirst` |
+
+The refusal's `message` names `listenToUser` in words for whoever reads it; the
+`code` is what a consumer acts on.
+
+**Exempt, and always answered:** `ping` (refusing the heartbeat would end the
+session), `bye` (leaving is always possible), `listenToUser` (the way out of
+`sent`), and `waitForUserReply` (an agent waiting for an answer is already
+listening). Reading the queue — with `listenToUser`, or a `waitForUserReply` that
+returns the message — returns the state to `idle`.
+
+**The floor is not instantaneous.** A command already executing when the person
+takes the floor completes; the refusal applies from the next command, and a
+multi-step command stops before its next step.
+
+While the dialog is open the bridge makes sure the person can hear: it lifts
+suppression as `askUser` does, and re-suppresses afterwards, marked audibly as
+§6.1 rule 4 requires. Nothing spoken while the dialog is open is captured, so an
+agent never reads the person's drafts as the application's speech. The
+inactivity watchdog does not run while the person is typing, and `listenToUser`
+resets it as an ordinary command does, so an agent that only waits for the
+person is not abandoned. `ping` still resets nothing.
 
 ## 7. Index semantics
 

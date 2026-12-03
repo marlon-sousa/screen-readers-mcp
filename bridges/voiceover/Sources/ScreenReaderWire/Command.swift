@@ -26,5 +26,6 @@ public enum Command: String, Codable, CaseIterable, Sendable {
 	case setLogLevel
 	case getGuidance
 	case getDocumentSnapshot
+	case listenToUser
 	case bye
 }

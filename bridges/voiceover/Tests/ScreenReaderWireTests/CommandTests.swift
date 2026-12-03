@@ -8,7 +8,7 @@ import Testing
 struct CommandTests {
 	@Test("every command in the contract is bound")
 	func countMatchesTheContract() {
-		#expect(Command.allCases.count == 26)
+		#expect(Command.allCases.count == 27)
 	}
 
 	@Test("a command's raw value is its wire spelling")

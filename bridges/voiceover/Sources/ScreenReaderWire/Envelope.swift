@@ -30,9 +30,12 @@ public struct Request: Codable, Equatable, Sendable {
 
 public struct ErrorInfo: Codable, Equatable, Sendable {
 	public var message: String
+	/// nil means an ordinary failure, the only kind there was before codes existed.
+	public var code: ErrorCode?
 
-	public init(message: String) {
+	public init(message: String, code: ErrorCode? = nil) {
 		self.message = message
+		self.code = code
 	}
 }
 

@@ -117,9 +117,11 @@ type node struct {
 var enumNames = map[string]string{
 	"live|silent":       "CaptureMode",
 	"browse|focus|none": "BrowseMode",
-	"debug|debugwarning|error|info|io|warning":                                         "LogLevel",
-	"braille|config|document|focus|gestures|guidance|interact|log|speech|state|typing": "Capability",
-	"maxChars|maxLines|none":                                                           "TruncatedBy",
+	"debug|debugwarning|error|info|io|warning":                                                  "LogLevel",
+	"braille|config|converse|document|focus|gestures|guidance|interact|log|speech|state|typing": "Capability",
+	"maxChars|maxLines|none":   "TruncatedBy",
+	"listenFirst|userIsTyping": "ErrorCode",
+	"idle|sent|typing":         "ConversationState",
 }
 
 var initialisms = map[string]string{

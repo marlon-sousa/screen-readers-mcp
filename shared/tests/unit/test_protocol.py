@@ -139,7 +139,7 @@ def test_to_dict_round_trips_params() -> None:
 
 def test_to_dict_recurses_nested() -> None:
 	r = p.Response(id=1, error=p.ErrorInfo(message="bad"))
-	assert p.to_dict(r) == {"id": 1, "result": None, "error": {"message": "bad"}}
+	assert p.to_dict(r) == {"id": 1, "result": None, "error": {"message": "bad", "code": None}}
 
 
 def test_to_dict_rejects_dataclass_type() -> None:
@@ -263,6 +263,7 @@ def test_command_set_matches_plan_v1() -> None:
 		"setLogLevel",
 		"getGuidance",
 		"getDocumentSnapshot",
+		"listenToUser",
 		"bye",
 	}
 	assert {c.value for c in p.Command} == expected
@@ -324,6 +325,7 @@ def test_capabilities_cover_one_per_command_group() -> None:
 		"log",
 		"guidance",
 		"document",
+		"converse",
 	}
 
 
@@ -496,8 +498,62 @@ def test_a_bridge_that_does_not_say_is_not_a_protocol_error() -> None:
 
 def test_ping_answers_with_its_own_result_carrying_the_suppression_state() -> None:
 	assert p.COMMAND_SHAPES[p.Command.PING].result is p.PingResult
-	assert p.to_dict(p.PingResult()) == {"ok": True, "suppressing": None}
-	assert p.to_dict(p.PingResult(suppressing=False)) == {"ok": True, "suppressing": False}
+	assert p.to_dict(p.PingResult()) == {"ok": True, "suppressing": None, "conversation": None}
+	assert p.to_dict(p.PingResult(suppressing=False)) == {
+		"ok": True,
+		"suppressing": False,
+		"conversation": None,
+	}
+
+
+def test_ping_reports_the_conversation_state() -> None:
+	restored = p.from_dict(p.PingResult, {"ok": True, "conversation": "typing"})
+	assert restored.conversation is p.ConversationState.TYPING
+
+
+def test_conversation_states_are_idle_typing_and_sent() -> None:
+	assert {s.value for s in p.ConversationState} == {"idle", "typing", "sent"}
+
+
+def test_an_error_carries_a_code_a_server_acts_on() -> None:
+	resp = p.from_dict(p.Response, {"id": 4, "error": {"message": "typing", "code": "userIsTyping"}})
+	assert resp.error == p.ErrorInfo(message="typing", code=p.ErrorCode.USER_IS_TYPING)
+
+
+def test_an_error_without_a_code_is_an_ordinary_failure() -> None:
+	assert p.from_dict(p.ErrorInfo, {"message": "boom"}).code is None
+
+
+def test_error_codes_are_the_two_refusals_of_the_floor() -> None:
+	assert {c.value for c in p.ErrorCode} == {"userIsTyping", "listenFirst"}
+
+
+def test_listen_to_user_takes_no_params_and_returns_the_queue() -> None:
+	shape = p.COMMAND_SHAPES[p.Command.LISTEN_TO_USER]
+	assert shape.params is None
+	assert shape.result is p.ListenToUserResult
+
+
+def test_listen_to_user_result_round_trips_its_messages() -> None:
+	original = p.ListenToUserResult(
+		state=p.ConversationState.IDLE,
+		messages=[
+			p.UserMessage(text="Yes", cancelled=False, sentAt="2026-12-03 10:00:00.000", replyTo="t1"),
+			p.UserMessage(
+				text="",
+				cancelled=True,
+				sentAt="2026-12-03 10:00:05.000",
+				focusNote="Focus was on Save and is now on Desktop.",
+			),
+		],
+	)
+	assert p.from_dict(p.ListenToUserResult, p.decode_message(p.encode_message(original))) == original
+
+
+def test_a_message_that_answered_nothing_carries_no_ticket() -> None:
+	message = p.from_dict(p.UserMessage, {"text": "hi", "cancelled": False, "sentAt": ""})
+	assert message.replyTo is None
+	assert message.focusNote is None
 
 
 def test_preamble_types_are_the_three_lines_before_hello() -> None:

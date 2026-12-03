@@ -48,10 +48,12 @@ __all__ = [
 	"Command",
 	"CommandShape",
 	"ConfigResult",
+	"ConversationState",
 	"DocumentSnapshotParams",
 	"DocumentSnapshotResult",
 	"EchoParams",
 	"EchoResult",
+	"ErrorCode",
 	"ErrorInfo",
 	"FocusInfoResult",
 	"GesturePress",
@@ -64,6 +66,7 @@ __all__ = [
 	"HelloParams",
 	"HelloResult",
 	"LastSpeechResult",
+	"ListenToUserResult",
 	"LogLevel",
 	"LogLevelResult",
 	"LogSliceResult",
@@ -88,6 +91,7 @@ __all__ = [
 	"TruncatedBy",
 	"TypeParams",
 	"TypeResult",
+	"UserMessage",
 	"ValidationError",
 	"WaitForSpeechParams",
 	"WaitForSpeechResult",
@@ -145,6 +149,8 @@ class Capability(StrEnum):
 	GUIDANCE = "guidance"
 	#: The reader can hand over its flat browse-mode text buffer whole; gates ``getDocumentSnapshot``.
 	DOCUMENT = "document"
+	#: The person can start a conversation and send words; gates ``listenToUser``.
+	CONVERSE = "converse"
 
 
 class BrowseMode(StrEnum):
@@ -177,6 +183,23 @@ class RefusalReason(StrEnum):
 	LOCKED_OUT = "locked-out"
 
 
+class ErrorCode(StrEnum):
+	"""What a server acts on in a refused command; the error's ``message`` stays the text for people."""
+
+	#: The person is typing a message; the floor is theirs until they send or cancel.
+	USER_IS_TYPING = "userIsTyping"
+	#: The person sent a message nobody has read yet; ``listenToUser`` reads it.
+	LISTEN_FIRST = "listenFirst"
+
+
+class ConversationState(StrEnum):
+	IDLE = "idle"
+	#: The person's message dialog is open.
+	TYPING = "typing"
+	#: At least one message the person sent is unread.
+	SENT = "sent"
+
+
 class Command(StrEnum):
 	HELLO = "hello"
 	PING = "ping"
@@ -203,6 +226,7 @@ class Command(StrEnum):
 	SET_LOG_LEVEL = "setLogLevel"
 	GET_GUIDANCE = "getGuidance"
 	GET_DOCUMENT_SNAPSHOT = "getDocumentSnapshot"
+	LISTEN_TO_USER = "listenToUser"
 	BYE = "bye"
 
 
@@ -348,6 +372,8 @@ class Request:
 @dataclass
 class ErrorInfo:
 	message: str
+	#: ``None`` means an ordinary failure, the only kind there was before codes existed.
+	code: ErrorCode | None = None
 
 
 @dataclass
@@ -712,6 +738,8 @@ class PingResult:
 	ok: bool = True
 	#: Whether words are withheld from the human right now; ``None`` from a bridge that does not say.
 	suppressing: bool | None = None
+	#: ``None`` from a bridge without the ``converse`` capability.
+	conversation: ConversationState | None = None
 
 
 @dataclass
@@ -737,8 +765,34 @@ class WaitForUserReplyParams:
 @dataclass
 class WaitForUserReplyResult:
 	answered: bool
-	#: Always empty while the acknowledgement is a gesture, which carries no text.
+	#: What the person sent; empty when they acknowledged without words.
 	text: str = ""
+
+
+@dataclass
+class UserMessage:
+	"""One entry the person queued for the agent, sent or cancelled."""
+
+	#: Empty for a cancellation.
+	text: str
+	#: True when the person opened the message dialog and sent nothing.
+	cancelled: bool
+	#: Wall clock on the same clock as ``SpeechEntry.emittedAt``, in its format.
+	sentAt: str
+	#: The ``askUser`` ticket this answered; ``None`` when it answered none.
+	replyTo: str | None = None
+	#: Set only when focus did not return where it was before the dialog, naming both places.
+	focusNote: str | None = None
+
+
+@dataclass
+class ListenToUserResult:
+	"""Every unread message, which this call marks read; it never waits, even while the person types."""
+
+	#: The conversation state after this call.
+	state: ConversationState
+	#: Oldest first.
+	messages: list[UserMessage]
 
 
 @dataclass
@@ -902,6 +956,7 @@ COMMAND_SHAPES: Final[Mapping[Command, CommandShape]] = {
 	Command.SET_LOG_LEVEL: CommandShape(SetLogLevelParams, LogLevelResult),
 	Command.GET_GUIDANCE: CommandShape(None, GetGuidanceResult),
 	Command.GET_DOCUMENT_SNAPSHOT: CommandShape(DocumentSnapshotParams, DocumentSnapshotResult),
+	Command.LISTEN_TO_USER: CommandShape(None, ListenToUserResult),
 	Command.BYE: CommandShape(None, AckResult),
 }
 

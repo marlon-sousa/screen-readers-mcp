@@ -20,10 +20,11 @@ public struct Capability: RawRepresentable, Codable, Hashable, Sendable {
 	public static let log = Capability(rawValue: "log")
 	public static let guidance = Capability(rawValue: "guidance")
 	public static let document = Capability(rawValue: "document")
+	public static let converse = Capability(rawValue: "converse")
 
 	public static let known: Set<Capability> = [
 		.speech, .braille, .gestures, .focus, .state, .config,
-		.interact, .typing, .log, .guidance, .document,
+		.interact, .typing, .log, .guidance, .document, .converse,
 	]
 
 	public var isKnown: Bool { Capability.known.contains(self) }

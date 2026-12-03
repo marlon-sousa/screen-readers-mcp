@@ -47,6 +47,7 @@ def test_params_are_null_exactly_for_the_paramless_commands() -> None:
 		"getState",
 		"getLogPosition",
 		"getGuidance",
+		"listenToUser",
 		"bye",
 	}
 
