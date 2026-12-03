@@ -3,7 +3,7 @@
 //
 // ROLE: adapter helper that classifies a connection the bridge ended before the TLS handshake finished, or before it
 // answered `hello`, as the error a person can act on.
-// USED BY: tls_transport.go, for the handshake; handshake.go, for `hello`.
+// USED BY: tls_transport.go, for the connect and the handshake; handshake.go, for `hello`.
 package bridge
 
 import (

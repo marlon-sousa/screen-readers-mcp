@@ -30,6 +30,11 @@ func DialPinned(address string, pin entities.KeyPin) (adapterports.Transport, er
 
 	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err != nil {
+		// macOS on GitHub's macos-latest runner, Go 1.26, fails the connect itself with ECONNRESET when the listener
+		// accepts and resets at once; a refused connection is not a reset, so it still moves on.
+		if resetByPeer(err) {
+			return nil, &ClosedAtOnceError{Cause: err}
+		}
 		return nil, err
 	}
 	conn := tls.Client(raw, &tls.Config{
