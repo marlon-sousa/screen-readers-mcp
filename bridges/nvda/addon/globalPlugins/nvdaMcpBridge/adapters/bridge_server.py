@@ -61,10 +61,11 @@ class BridgeServer:
 		self._thread: threading.Thread | None = None
 		self._stopping = False
 
-	def _notify(self) -> None:
+	def _notify(self, status: ServerStatus) -> None:
+		"""Emits the status captured under the lock at the transition, never one re-read later."""
 		bus = self._event_bus
 		if bus is not None:
-			bus.emit(BridgeEvent(type=BridgeEventType.SERVER_STATUS, payload=self.status))
+			bus.emit(BridgeEvent(type=BridgeEventType.SERVER_STATUS, payload=status))
 
 	@property
 	def status(self) -> ServerStatus:
@@ -83,9 +84,12 @@ class BridgeServer:
 			self._endpoint = self._listener.endpoint
 			self._state = ServerState.LISTENING
 			self._stopping = False
-			self._thread = threading.Thread(target=self._serve, name="nvdaMcpBridge-server", daemon=True)
-			self._thread.start()
-		self._notify()
+			thread = threading.Thread(target=self._serve, name="nvdaMcpBridge-server", daemon=True)
+			self._thread = thread
+			listening = ServerStatus(self._state, self._endpoint)
+		# Announced before the server thread exists, so no session event can precede it.
+		self._notify(listening)
+		thread.start()
 
 	def stop(self) -> None:
 		"""Never call on the server thread; the join is bounded: the caller is often NVDA's main thread."""
@@ -104,7 +108,8 @@ class BridgeServer:
 			self._active_session = None
 			self._thread = None
 			self._stopping = False
-		self._notify()
+			stopped = ServerStatus(self._state, self._endpoint)
+		self._notify(stopped)
 
 	def _serve(self) -> None:
 		try:
@@ -130,7 +135,8 @@ class BridgeServer:
 					self._state = ServerState.STOPPED
 					self._endpoint = None
 					self._active_session = None
-				self._notify()
+					stopped = ServerStatus(self._state, self._endpoint)
+				self._notify(stopped)
 
 	def _run_session(self, transport: Transport) -> None:
 		session = self._session_factory(transport)
@@ -138,7 +144,8 @@ class BridgeServer:
 			self._active_session = session
 			self._state = ServerState.SESSION_ACTIVE
 			stopping = self._stopping
-		self._notify()
+			active = ServerStatus(self._state, self._endpoint)
+		self._notify(active)
 		# stop() may have raced in before the session was registered, so tear it down here.
 		if stopping:
 			session.request_teardown(TeardownReason.EXTERNAL)
@@ -147,10 +154,12 @@ class BridgeServer:
 		finally:
 			with self._lock:
 				self._active_session = None
-				if not self._stopping:
+				returning = not self._stopping
+				if returning:
 					self._state = ServerState.LISTENING
-			if not self._is_stopping():
-				self._notify()
+				listening = ServerStatus(self._state, self._endpoint)
+			if returning:
+				self._notify(listening)
 
 	def current_session_context(self) -> SessionContext | None:
 		"""Read under the lock because the caller is NVDA's main thread."""
