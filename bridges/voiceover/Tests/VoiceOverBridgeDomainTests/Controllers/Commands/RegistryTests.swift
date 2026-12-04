@@ -34,34 +34,50 @@ struct RegistryTests {
 		}
 	}
 
-	@Test("it announces all six -- and at 13.11 that is the complete set, not a step")
-	func capabilitiesDescribeWhatWorks() {
-		#expect(Registry.capabilities == [.speech, .gestures, .typing, .focus, .interact, .guidance])
+	@Test("it lists seven features, the ones the reader has, each once")
+	func featuresDescribeWhatWorks() {
+		#expect(
+			Registry.features == [
+				.inputKeys, .inputText, .interactAnnounce, .interactAsk, .querySpeech, .queryFocus,
+				.queryGuidance,
+			])
+		#expect(Set(Registry.features).count == Registry.features.count)
+		#expect(Registry.features.allSatisfy { $0.isKnown })
 	}
 
-	@Test("every command an announced capability promises has a handler, and nothing extra")
-	func theCapabilityAndItsHandlersAgree() {
-		let promised: [Capability: [String]] = [
-			.speech: [
+	@Test("every command a listed feature promises has a handler, and nothing is served unlisted")
+	func theFeatureAndItsHandlersAgree() {
+		let promised: [Feature: [String]] = [
+			.querySpeech: [
 				"getSpeech", "getLastSpeech", "getNextSpeechIndex",
 				"waitForSpeech", "waitForSpeechToFinish",
 			],
-			.gestures: ["pressGesture"],
-			.typing: ["typeText"],
-			.focus: ["getFocusInfo"],
-			.interact: ["announce", "askUser", "waitForUserReply"],
-			.guidance: ["getGuidance"],
+			.inputKeys: ["pressGesture"],
+			.inputText: ["typeText"],
+			.queryFocus: ["getFocusInfo"],
+			.interactAnnounce: ["announce"],
+			.interactAsk: ["askUser", "waitForUserReply"],
+			.queryGuidance: ["getGuidance"],
 		]
 		let served = registry()
-		for (capability, commands) in promised {
-			#expect(Registry.capabilities.contains(capability))
+		for (feature, commands) in promised {
+			#expect(Registry.features.contains(feature))
 			for command in commands {
 				#expect(
 					served[command] != nil,
-					"`\(capability.rawValue)` promises \(command) and nothing serves it")
+					"`\(feature.rawValue)` promises \(command) and nothing serves it")
 			}
 		}
-		#expect(Set(Registry.capabilities) == Set(promised.keys))
+		#expect(Set(Registry.features) == Set(promised.keys))
+		let lifecycle: Set<String> = ["hello", "ping", "echo", "bye"]
+		let promisedCommands = Set(promised.values.flatMap { $0 })
+		#expect(Set(served.keys).subtracting(lifecycle) == promisedCommands)
+	}
+
+	@Test("this reader's name picks `vo` as its own spelling of the screen reader's key")
+	func theReaderNameMatchesTheNotation() {
+		#expect(Registry.reader(version: "x").name == Keystroke.readerName)
+		#expect(Keystroke.readerKeyAlias == "vo")
 	}
 
 	@Test("hello is the only command legal before the handshake")

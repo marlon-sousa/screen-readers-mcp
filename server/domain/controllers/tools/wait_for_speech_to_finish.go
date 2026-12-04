@@ -18,7 +18,7 @@ var _ Tool = (*WaitForSpeechToFinish)(nil)
 
 func (t *WaitForSpeechToFinish) Name() string { return "wait_for_speech_to_finish" }
 
-func (t *WaitForSpeechToFinish) Capability() entities.Capability { return entities.CapabilitySpeech }
+func (t *WaitForSpeechToFinish) Feature() entities.Feature { return entities.FeatureQuerySpeech }
 
 func (t *WaitForSpeechToFinish) Description() string {
 	return "Wait until the screen reader has stopped speaking, or until the timeout " +

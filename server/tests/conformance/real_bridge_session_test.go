@@ -22,7 +22,7 @@ import (
 const (
 	readerName    = "nvda"
 	readerVersion = "2026.1.0-conformance"
-	scriptedKey   = "kb:NVDA+f7"
+	scriptedKey   = "sr+f7"
 	firstLine     = "Elements list dialog"
 	secondLine    = "Links radio button checked"
 	brailleCells  = "elements lst dlg"
@@ -48,9 +48,10 @@ var (
 		"get_next_speech_index",     // speech
 		"get_speech",                // speech
 		"get_state",                 // state
+		"listen_to_user",            // converse
 		"set_state",                 // state
 		"press_gesture",             // gestures
-		"run_sequence",              // gated by its steps, not by one capability
+		"run_sequence",              // gated by its steps, not by one feature
 		"set_config",                // config
 		"set_log_level",             // log
 		"type_text",                 // typing
@@ -82,15 +83,15 @@ func (w capturedWindow) texts() []string {
 	return said
 }
 
-func TestAWholeSessionOverLoopbackTCP(t *testing.T) {
-	runWholeSession(t, "tcp")
+func TestAWholeSessionOverTLS(t *testing.T) {
+	runWholeSession(t, "tls")
 }
 
 func runWholeSession(t *testing.T, transport string) {
 	t.Helper()
 
 	bridge := startPythonBridge(t, transport)
-	harness := startServer(t, bridge.Endpoint)
+	harness := startServer(t, bridge)
 
 	wholeSurface := append(slices.Clone(ungatedTools), gatedTools...)
 	assertAdvertises(t, harness, wholeSurface, unannouncedTools)
@@ -103,6 +104,7 @@ func runWholeSession(t *testing.T, transport string) {
 	exerciseBraille(t, harness)
 	exerciseAnnounce(t, harness)
 	exerciseAskUser(t, harness)
+	exerciseListen(t, harness, session)
 	exerciseTyping(t, harness)
 	exerciseStateWrite(t, harness)
 	exerciseLog(t, harness)
@@ -123,7 +125,7 @@ type connectedSession struct {
 	Reader        string   `json:"reader"`
 	ReaderVersion string   `json:"readerVersion"`
 	Endpoint      string   `json:"endpoint"`
-	Capabilities  []string `json:"capabilities"`
+	Features      []string `json:"features"`
 	Mode          string   `json:"mode"`
 	Persona       string   `json:"persona"`
 	Stance        string   `json:"stance"`
@@ -194,13 +196,15 @@ func connect(t *testing.T, harness *testsupport.MCPHarness, bridge *pythonBridge
 	}
 
 	want := []string{
-		"braille", "config", "document", "focus", "gestures", "guidance",
-		"interact", "log", "speech", "state", "typing",
+		"controlScreenReader.config", "controlScreenReader.logLevel", "controlScreenReader.state",
+		"input.keys", "input.text", "interact.announce", "interact.ask", "interact.listen",
+		"query.braille", "query.config", "query.focus", "query.guidance", "query.log",
+		"query.page", "query.speech", "query.state",
 	}
-	got := slices.Clone(session.Capabilities)
+	got := slices.Clone(session.Features)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
-		t.Errorf("capabilities = %v, want %v exactly as the real bridge announces them", got, want)
+		t.Errorf("features = %v, want %v exactly as the real bridge lists them", got, want)
 	}
 	return session
 }
@@ -597,6 +601,26 @@ func exerciseAskUser(t *testing.T, harness *testsupport.MCPHarness) {
 	}
 }
 
+// exerciseListen waits through the fast poll and hears nothing, because no person sits at a headless bridge.
+func exerciseListen(t *testing.T, harness *testsupport.MCPHarness, session connectedSession) {
+	t.Helper()
+	if !slices.Contains(session.Features, "interact.listen") {
+		t.Log("the real bridge did not list interact.listen, so listen_to_user was not exercised against it")
+		return
+	}
+
+	var heard struct {
+		State    string `json:"state"`
+		Messages []struct {
+			Text string `json:"text"`
+		} `json:"messages"`
+	}
+	harness.Call(t, "listen_to_user", map[string]any{"timeout": 1}).Decode(t, &heard)
+	if heard.State != "idle" || len(heard.Messages) != 0 {
+		t.Errorf("listen_to_user = %+v, want idle and nothing heard from a bridge nobody is sitting at", heard)
+	}
+}
+
 func exerciseTyping(t *testing.T, harness *testsupport.MCPHarness) {
 	t.Helper()
 
@@ -713,7 +737,7 @@ func assertAdvertises(t *testing.T, harness *testsupport.MCPHarness, want, absen
 	}
 	for _, name := range absent {
 		if slices.Contains(advertised, name) {
-			t.Errorf("tools/list advertises %q, which the reader's capabilities do not permit", name)
+			t.Errorf("tools/list advertises %q, which the reader's features do not permit", name)
 		}
 	}
 }

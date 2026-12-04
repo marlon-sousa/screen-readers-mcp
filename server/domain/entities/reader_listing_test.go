@@ -10,8 +10,8 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/testsupport"
 )
 
-func TestBuildListingReportsPipeLivenessAndTCPUnknown(t *testing.T) {
-	nvda := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+func TestBuildListingReportsPipeLivenessAndTLSUnknown(t *testing.T) {
+	nvda := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 	live := []entities.Endpoint{testsupport.Endpoint(t, "local:nvdaMcpBridge")}
 
 	got := entities.BuildListing([]entities.ConfiguredReader{nvda}, live)
@@ -20,7 +20,7 @@ func TestBuildListingReportsPipeLivenessAndTCPUnknown(t *testing.T) {
 		Name: "nvda",
 		Endpoints: []entities.EndpointStatus{
 			{Endpoint: testsupport.Endpoint(t, "local:nvdaMcpBridge"), Liveness: entities.Listening},
-			{Endpoint: testsupport.Endpoint(t, "tcp:127.0.0.1:8765"), Liveness: entities.LivenessUnknown},
+			{Endpoint: testsupport.Endpoint(t, "tls:127.0.0.1:8765"), Liveness: entities.LivenessUnknown},
 		},
 	}}}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -58,11 +58,11 @@ func TestBuildListingIgnoresLiveEndpointsNobodyConfigured(t *testing.T) {
 }
 
 func TestBuildListingKeepsDeclaredOrder(t *testing.T) {
-	nvda := testsupport.Reader(t, "nvda", "tcp:127.0.0.1:8765", "local:nvdaMcpBridge")
+	nvda := testsupport.Reader(t, "nvda", "tls:127.0.0.1:8765", "local:nvdaMcpBridge")
 
 	got := entities.BuildListing([]entities.ConfiguredReader{nvda}, nil)
 
-	want := []string{"tcp:127.0.0.1:8765", "local:nvdaMcpBridge"}
+	want := []string{"tls:127.0.0.1:8765", "local:nvdaMcpBridge"}
 	var order []string
 	for _, endpoint := range got.Readers[0].Endpoints {
 		order = append(order, endpoint.Endpoint.String())

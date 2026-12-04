@@ -111,9 +111,9 @@ func TestConnectingDoesNotFetchTheReaderGuidance(t *testing.T) {
 	}
 }
 
-func TestABridgeWithoutTheCapabilityYieldsADocumentAndNotAnError(t *testing.T) {
+func TestABridgeWithoutTheFeatureYieldsADocumentAndNotAnError(t *testing.T) {
 	h := testsupport.StartMCP(t, testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilitySpeech},
+		Features: []wire.Feature{wire.FeatureQuerySpeech},
 	})
 	h.Connect(t)
 
@@ -169,7 +169,7 @@ func TestConnectNamesTheReaderGuidanceResourceAndItIsPublished(t *testing.T) {
 
 func TestConnectOmitsTheResourceWhenTheReaderPublishesNone(t *testing.T) {
 	h := testsupport.StartMCP(t, testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilitySpeech},
+		Features: []wire.Feature{wire.FeatureQuerySpeech},
 	})
 
 	var result map[string]any
@@ -220,7 +220,7 @@ func TestConnectingReturnsTheReaderGuidanceInFull(t *testing.T) {
 }
 
 func TestConnectingToABridgeWithNoGuidanceOmitsTheDocument(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilitySpeech))
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQuerySpeech))
 
 	var result struct {
 		ReaderGuidance     string `json:"readerGuidance"`

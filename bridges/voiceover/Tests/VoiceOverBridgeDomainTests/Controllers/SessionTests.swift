@@ -173,6 +173,24 @@ struct SessionTests {
 		#expect(outcome.replies.count == 3)
 	}
 
+	@Test("a handler's error code and data reach the error frame")
+	func aCodedFailureKeepsItsCode() {
+		let failing = FakeHandler()
+		failing.failure = CommandError(
+			"'kb:h': no prefix", code: .invalidGesture, data: ["gesture": "kb:h", "reason": "sourcePrefix"])
+		let outcome = run(
+			[hello(), request(2, "echo"), .closed],
+			handlers: ["hello": FakeHandler(availableBeforeHello: true), "echo": failing]
+		)
+		#expect(
+			try! outcome.replies[1].outcome()
+				== .failure(
+					ErrorInfo(
+						message: "'kb:h': no prefix", code: .invalidGesture,
+						data: ["gesture": "kb:h", "reason": "sourcePrefix"]))
+		)
+	}
+
 	@Test("an unreadable line mid-session is noted and survived")
 	func garbageMidSession() {
 		let outcome = run([hello(), .unreadable("line is not JSON"), request(3, "ping"), .closed])

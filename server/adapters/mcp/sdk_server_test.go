@@ -21,17 +21,17 @@ import (
 )
 
 type stubTool struct {
-	name       string
-	capability entities.Capability
-	schema     string
+	name    string
+	feature entities.Feature
+	schema  string
 	// output is the declared output schema, empty for the plain object one.
 	output string
 	run    func(ctx tools.ToolContext, params json.RawMessage) (any, error)
 }
 
-func (s *stubTool) Name() string                    { return s.name }
-func (s *stubTool) Capability() entities.Capability { return s.capability }
-func (s *stubTool) Description() string             { return "a tool for the adapter's own tests" }
+func (s *stubTool) Name() string              { return s.name }
+func (s *stubTool) Feature() entities.Feature { return s.feature }
+func (s *stubTool) Description() string       { return "a tool for the adapter's own tests" }
 
 func (s *stubTool) InputSchema() json.RawMessage {
 	if s.schema == "" {
@@ -138,8 +138,8 @@ func ungatedStub() *stubTool { return &stubTool{name: "ungated_tool"} }
 
 func gatedStub() *stubTool {
 	return &stubTool{
-		name:       "gated_tool",
-		capability: entities.CapabilityBraille,
+		name:    "gated_tool",
+		feature: entities.FeatureQueryBraille,
 		run: func(ctx tools.ToolContext, _ json.RawMessage) (any, error) {
 			if _, err := ctx.Braille(); err != nil {
 				return nil, err
@@ -162,7 +162,7 @@ func TestTheAdvertisedListNeverChanges(t *testing.T) {
 
 	atStartup := h.names(t)
 
-	built := testsupport.NewConnection("nvda", entities.CapabilityBraille)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryBraille)
 	h.control.SetConnection(built.Connection)
 	if names := h.names(t); !slices.Equal(names, atStartup) {
 		t.Errorf("tools/list = %v after connecting, want %v -- unchanged", names, atStartup)
@@ -285,9 +285,9 @@ func TestAToolWithNoArgumentsIsCallable(t *testing.T) {
 	}
 }
 
-func TestCallingAToolTheReaderCannotServeGivesTheStructuredCapabilityError(t *testing.T) {
+func TestCallingAToolTheReaderCannotServeGivesTheStructuredFeatureError(t *testing.T) {
 	h := newHarness(t, ungatedStub(), gatedStub())
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	h.control.SetConnection(built.Connection)
 
 	result, err := h.call(t, "gated_tool")
@@ -298,13 +298,13 @@ func TestCallingAToolTheReaderCannotServeGivesTheStructuredCapabilityError(t *te
 		t.Fatal("a call the reader could not serve succeeded")
 	}
 	if !strings.Contains(text(result), "braille") {
-		t.Errorf("content = %q, want the missing capability named", text(result))
+		t.Errorf("content = %q, want the missing feature named", text(result))
 	}
 	if !strings.Contains(text(result), "nvda") {
 		t.Errorf("content = %q, want the connected reader named", text(result))
 	}
 	if strings.Contains(text(result), "unknown tool") {
-		t.Errorf("content = %q, want a capability error rather than the SDK's "+
+		t.Errorf("content = %q, want a feature error rather than the SDK's "+
 			"unknown-tool answer", text(result))
 	}
 }
@@ -331,7 +331,7 @@ func TestAGenuinelyUnknownToolStillGetsTheSDKsError(t *testing.T) {
 
 func TestAToolTheReaderCanServeRuns(t *testing.T) {
 	h := newHarness(t, ungatedStub(), gatedStub())
-	built := testsupport.NewConnection("nvda", entities.CapabilityBraille)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryBraille)
 	h.control.SetConnection(built.Connection)
 
 	result, err := h.call(t, "gated_tool")

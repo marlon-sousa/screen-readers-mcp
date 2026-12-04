@@ -2,15 +2,24 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: domain port, the persisted bridge preferences.
 # IMPLEMENTED BY: adapters/ini_bridge_config.py; tests/fakes/bridge_config.py.
-# USED BY: plugin.py and views/bridge_dialog.py.
+# USED BY: plugin.py, views/bridge_dialog.py and views/quick_replies_dialog.py.
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
 	from ..entities.connection_mode import ConnectionMode
+
+#: In English; plugin.py hands its adapter the translated list, which is what a person sees.
+DEFAULT_QUICK_REPLIES: Final[tuple[str, ...]] = (
+	"Yes",
+	"No",
+	"Done",
+	"Wait, I'm checking something",
+	"Stop what you're doing",
+)
 
 
 class BridgeConfig(ABC):
@@ -58,3 +67,35 @@ class BridgeConfig(ABC):
 	@abstractmethod
 	def set_silence_lift_seconds(self, value: float) -> None:
 		"""Persist the lift threshold."""
+
+	@abstractmethod
+	def get_tls_address(self) -> str | None:
+		"""None when absent: where the bridge listens on a network has no default."""
+
+	@abstractmethod
+	def set_tls_address(self, value: str) -> None:
+		"""Only a value TlsSettings accepts is ever stored."""
+
+	@abstractmethod
+	def get_tls_port(self) -> int | None:
+		"""None when absent or not a whole number."""
+
+	@abstractmethod
+	def set_tls_port(self, value: int) -> None:
+		"""Only a value TlsSettings accepts is ever stored."""
+
+	@abstractmethod
+	def get_password_hash(self) -> str | None:
+		"""The PHC string; None when no password has been set."""
+
+	@abstractmethod
+	def set_password_hash(self, value: str) -> None:
+		"""Never the password itself."""
+
+	@abstractmethod
+	def get_quick_replies(self) -> list[str]:
+		"""The defaults when none were ever stored; an empty list when the person removed them all."""
+
+	@abstractmethod
+	def set_quick_replies(self, replies: list[str]) -> None:
+		"""Blank entries are dropped and surrounding whitespace trimmed."""

@@ -136,6 +136,11 @@ public enum Wiring {
 		Locale.preferredLanguages.first ?? "en-US"
 	}
 
+	/// The machine `hello` describes, read afresh on every handshake.
+	public static func machineDescriber() -> any MachineDescriber {
+		SystemMachineDescriber()
+	}
+
 	/// How this bridge asks the human a question; one per process, so one holder of the tickets.
 	public static func userPrompter(window: (any PromptWindow)? = nil) -> any UserPrompter {
 		AppKitUserPrompter(window: window ?? AppKitPromptWindow())
@@ -249,7 +254,8 @@ public enum Wiring {
 		frontmost: (any FrontmostApplication)? = nil,
 		trust: (any AccessibilityTrust)? = nil,
 		speaker: (any Announcer)? = nil,
-		prompter: (any UserPrompter)? = nil
+		prompter: (any UserPrompter)? = nil,
+		machine: (any MachineDescriber)? = nil
 	) -> BridgeServer {
 		let handlers = Registry.build(
 			factory: VoiceOverAdapterFactory(
@@ -268,7 +274,8 @@ public enum Wiring {
 				frontmost: frontmost ?? frontmostApplication(),
 				trust: trust ?? accessibilityTrust(),
 				announcer: speaker ?? announcer(),
-				prompter: prompter ?? userPrompter()
+				prompter: prompter ?? userPrompter(),
+				machine: machine ?? machineDescriber()
 			),
 			readerVersion: readerVersion(),
 			bridgeVersion: bridgeVersion

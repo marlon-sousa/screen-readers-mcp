@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -17,7 +17,9 @@ from fakes.command_handler import FakeCommandHandler
 from fakes.config_accessor import FakeConfigAccessor
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
+from fakes.machine_describer import FakeMachineDescriber
 from fakes.message_channel import FakeChannel
+from fakes.message_dialog import FakeMessageDialog
 from fakes.script import TIMEOUT_EVENT
 from fakes.session_signals import FakeSessionSignals
 from fakes.transcript import FakeTranscript
@@ -25,7 +27,8 @@ from fakes.user_prompter import FakeUserPrompter
 from nvdaMcpBridge import protocol as p
 from nvdaMcpBridge.adapters.real_clock import RealClock
 from nvdaMcpBridge.domain.controllers.commands.command_handler import CommandError, CommandHandler
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES, build_command_registry
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES, build_command_registry
+from nvdaMcpBridge.domain.controllers.commands.session_context import SessionContext
 from nvdaMcpBridge.domain.controllers.commands.wait_for_log import WaitForLogHandler
 from nvdaMcpBridge.domain.controllers.session import (
 	MAX_COMMAND_WINDOWS,
@@ -101,7 +104,7 @@ def run_session(
 	log_capture = log_capture or FakeLogCapture()
 	user_prompter = user_prompter or FakeUserPrompter()
 	if registry is None:
-		registry = build_command_registry(factory, nvda_version)
+		registry = build_command_registry(factory, FakeMachineDescriber(), nvda_version)
 	channel = FakeChannel(events, clock=clock, timeout_advance=timeout_advance, on_empty=on_empty)
 	config = SessionConfig(
 		nvda_version=nvda_version,
@@ -163,7 +166,7 @@ def test_silent_hello_establishes_and_reports() -> None:
 	assert result["mode"] == "silent"
 	assert result["synth"] == "espeak"
 	assert result["reader"] == {"name": "nvda", "version": "2026.1.0"}
-	assert result["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+	assert result["features"] == [c.value for c in NVDA_FEATURES]
 	assert result["logPath"] == run.transcript.path
 
 
@@ -189,7 +192,7 @@ def test_a_failing_start_cue_leaves_the_session_established() -> None:
 	run = run_session([hello("silent", persona="user"), command("ping", id=2)], signals=signals)
 
 	assert signals.personas == ["user"]
-	assert _result(run.responses()[1]) == {"ok": True, "suppressing": True}
+	assert _result(run.responses()[1]) == {"ok": True, "suppressing": True, "conversation": "idle"}
 
 
 def test_live_hello_establishes() -> None:
@@ -580,7 +583,7 @@ def _logs_speaks_and_logs(factory: FakeAdapterFactory, spoken: str, brailled: st
 def test_speech_and_braille_carry_a_position_inside_their_commands_span() -> None:
 	factory = FakeAdapterFactory()
 	reader = _SpanReader()
-	registry = dict(build_command_registry(factory, "2026.1.0"))
+	registry = dict(build_command_registry(factory, FakeMachineDescriber(), "2026.1.0"))
 	registry["work"] = FakeCommandHandler(on_execute=_logs_speaks_and_logs(factory, "Elements list", "elem"))
 	registry["spans"] = reader
 	run = run_session(
@@ -646,13 +649,13 @@ def test_channel_close_tears_down() -> None:
 
 
 def test_gesture_error_becomes_an_error_and_the_session_survives() -> None:
-	factory = FakeAdapterFactory(reject=["bad"])
+	factory = FakeAdapterFactory(reject=["f24"])
 	run = run_session(
-		[hello(), command("pressGesture", 2, gestures=["bad"]), command("ping", 3)],
+		[hello(), command("pressGesture", 2, gestures=["f24"]), command("ping", 3)],
 		factory=factory,
 	)
-	assert "bad" in _error(run.responses()[1])
-	assert _result(run.responses()[2]) == {"ok": True, "suppressing": True}
+	assert "f24" in _error(run.responses()[1])
+	assert _result(run.responses()[2]) == {"ok": True, "suppressing": True, "conversation": "idle"}
 
 
 def test_request_teardown_from_another_thread_ends_the_loop() -> None:
@@ -660,7 +663,7 @@ def test_request_teardown_from_another_thread_ends_the_loop() -> None:
 	factory = FakeAdapterFactory()
 	transcript = FakeTranscript()
 	signals = FakeSessionSignals()
-	registry = build_command_registry(factory, "x")
+	registry = build_command_registry(factory, FakeMachineDescriber(), "x")
 	channel = FakeChannel([hello()], clock=clock, on_empty="timeout", timeout_advance=1.0)
 	config = SessionConfig(nvda_version="x", heartbeat_timeout=1e9, inactivity_timeout=1e9)
 	session = Session(
@@ -967,3 +970,120 @@ def test_attendance_and_the_cap_are_two_facts_and_may_disagree() -> None:
 	result = _result(run.responses()[0])
 	assert result["attended"] is True
 	assert result["silenceCap"]["enabled"] is False
+
+
+def _floor_registry(
+	factory: FakeAdapterFactory, act: Callable[[SessionContext], None]
+) -> dict[str, CommandHandler]:
+	"""The real registry plus ``person``, a stand-in for what the person does at the keyboard."""
+	registry = build_command_registry(factory, FakeMachineDescriber(), "2026.1.0")
+	registry["person"] = FakeCommandHandler(on_execute=act, marks_log=False)
+	return registry
+
+
+def _type(ctx: SessionContext) -> None:
+	ctx.conversation.take_floor()
+
+
+def _send(ctx: SessionContext) -> None:
+	ctx.conversation.take_floor()
+	ctx.conversation.record(p.UserMessage(text="look at this", cancelled=False, sentAt="t"))
+
+
+def test_while_the_person_types_every_command_but_the_exempt_ones_is_refused() -> None:
+	factory = FakeAdapterFactory()
+	run = run_session(
+		[
+			hello(),
+			command("person", 2),
+			command("pressGesture", 3, gestures=["tab"]),
+			command("ping", 4),
+			command("listenToUser", 5),
+		],
+		factory=factory,
+		registry=_floor_registry(factory, _type),
+	)
+	responses = run.responses()
+	refused = responses[2]["error"]
+	assert refused["code"] == "userIsTyping"
+	assert "listen_to_user" in refused["message"]
+	assert factory.gesture_sender.pressed == []
+	assert _result(responses[3])["conversation"] == "typing"
+	assert _result(responses[4]) == {"state": "typing", "messages": []}
+
+
+def test_after_a_message_is_sent_the_agent_must_listen_before_anything_else() -> None:
+	factory = FakeAdapterFactory()
+	run = run_session(
+		[
+			hello(),
+			command("person", 2),
+			command("pressGesture", 3, gestures=["tab"]),
+			command("listenToUser", 4),
+			command("pressGesture", 5, gestures=["tab"]),
+		],
+		factory=factory,
+		registry=_floor_registry(factory, _send),
+	)
+	responses = run.responses()
+	assert responses[2]["error"]["code"] == "listenFirst"
+	heard = _result(responses[3])
+	assert heard["state"] == "idle"
+	assert [m["text"] for m in heard["messages"]] == ["look at this"]
+	assert responses[4]["error"] is None
+	assert factory.gesture_sender.pressed == ["tab"]
+
+
+def test_a_refused_gesture_carries_its_code_and_details() -> None:
+	run = run_session([hello(), command("pressGesture", 2, gestures=["kb:NVDA+f7"])])
+	error = run.responses()[1]["error"]
+	assert error["code"] == "invalidGesture"
+	assert error["data"] == {"gesture": "kb:NVDA+f7", "reason": "sourcePrefix"}
+	assert "NVDA+f7" in error["message"]
+	assert run.factory.gesture_sender.pressed == []
+
+
+def test_an_ordinary_error_carries_no_code() -> None:
+	run = run_session([hello(), command("makeCoffee", 2)])
+	assert run.responses()[1]["error"]["code"] is None
+
+
+def test_the_inactivity_watchdog_does_not_run_while_the_person_types() -> None:
+	factory = FakeAdapterFactory()
+	events: list[Any] = [hello(), command("person", 2)]
+	for i in range(30):
+		events.append(command("ping", 100 + i))
+		events.append(TIMEOUT_EVENT)
+	run = run_session(
+		events,
+		factory=factory,
+		registry=_floor_registry(factory, _type),
+		timeout_advance=10.0,
+		inactivity_timeout=120.0,
+	)
+	assert not run.closed_with(TeardownReason.INACTIVITY_TIMEOUT)
+	assert run.closed_with(TeardownReason.CHANNEL_CLOSED)
+
+
+def test_listening_to_the_person_counts_as_activity() -> None:
+	events: list[Any] = [hello()]
+	for i in range(30):
+		events.append(command("listenToUser", 100 + i))
+		events.append(TIMEOUT_EVENT)
+	run = run_session(events, timeout_advance=10.0, inactivity_timeout=120.0)
+	assert not run.closed_with(TeardownReason.INACTIVITY_TIMEOUT)
+
+
+def test_teardown_closes_the_message_dialog_and_lets_no_new_one_open() -> None:
+	dialog = FakeMessageDialog()
+	factory = FakeAdapterFactory()
+
+	def open_dialog(ctx: SessionContext) -> None:
+		ctx.conversation.take_floor()
+		ctx.attach_dialog(dialog)
+
+	run = run_session(
+		[hello(), command("person", 2)], factory=factory, registry=_floor_registry(factory, open_dialog)
+	)
+	assert dialog.closes == 1
+	assert run.session.session_context.conversation.take_floor() is False

@@ -37,6 +37,8 @@ public struct AdapterSet {
 
 	public let userPrompter: any UserPrompter
 
+	public let machineDescriber: any MachineDescriber
+
 	public init(
 		mode: CaptureMode,
 		speechSource: any SpeechSource,
@@ -51,7 +53,8 @@ public struct AdapterSet {
 		permissions: any PermissionBroker,
 		focusInspector: any FocusInspector,
 		announcer: any Announcer,
-		userPrompter: any UserPrompter
+		userPrompter: any UserPrompter,
+		machineDescriber: any MachineDescriber
 	) {
 		self.mode = mode
 		self.speechSource = speechSource
@@ -67,6 +70,7 @@ public struct AdapterSet {
 		self.focusInspector = focusInspector
 		self.announcer = announcer
 		self.userPrompter = userPrompter
+		self.machineDescriber = machineDescriber
 	}
 }
 

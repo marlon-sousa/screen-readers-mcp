@@ -17,7 +17,7 @@ var _ Tool = (*GetBraille)(nil)
 
 func (t *GetBraille) Name() string { return "get_braille" }
 
-func (t *GetBraille) Capability() entities.Capability { return entities.CapabilityBraille }
+func (t *GetBraille) Feature() entities.Feature { return entities.FeatureQueryBraille }
 
 func (t *GetBraille) Description() string {
 	return "Read what the screen reader has sent to the braille display since a given " +

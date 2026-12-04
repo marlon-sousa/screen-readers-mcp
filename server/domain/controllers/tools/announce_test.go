@@ -12,7 +12,7 @@ import (
 )
 
 func TestAnnounceSpeaksTheTextAndEchoesIt(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.Announce{}).WithConnection(built.Connection)
 
 	var spoken struct {
@@ -35,7 +35,7 @@ func TestAnnounceSpeaksTheTextAndEchoesIt(t *testing.T) {
 
 func TestAnnounceRefusesEmptyAndWhitespaceText(t *testing.T) {
 	for _, params := range []string{`{"text":""}`, `{"text":"   "}`, `{"text":"\n\t"}`} {
-		built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+		built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 		call := testsupport.NewToolCall(&tools.Announce{}).WithConnection(built.Connection)
 
 		if _, err := call.Run(params); err == nil {
@@ -48,20 +48,20 @@ func TestAnnounceRefusesEmptyAndWhitespaceText(t *testing.T) {
 }
 
 func TestAnnounceIsRefusedWhenTheReaderDidNotAnnounceIt(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.Announce{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"text":"hello"}`)
 
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("announce = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("announce = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityInteract {
-		t.Errorf("Capability = %q, want interact", capability.Capability)
+	if feature.Feature != entities.FeatureInteractAnnounce {
+		t.Errorf("Feature = %q, want interact.announce", feature.Feature)
 	}
-	if capability.Reader != "nvda" {
-		t.Errorf("Reader = %q, want the connected reader named", capability.Reader)
+	if feature.Reader != "nvda" {
+		t.Errorf("Reader = %q, want the connected reader named", feature.Reader)
 	}
 }
 
@@ -70,17 +70,17 @@ func TestAnnounceWithNothingConnectedSaysToConnectFirst(t *testing.T) {
 
 	_, err := call.Run(`{"text":"hello"}`)
 
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("announce = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("announce = %v, want a *FeatureError", err)
 	}
-	if capability.Reader != "" {
-		t.Errorf("Reader = %q, want empty when nothing is connected", capability.Reader)
+	if feature.Reader != "" {
+		t.Errorf("Reader = %q, want empty when nothing is connected", feature.Reader)
 	}
 }
 
 func TestAnnounceSurfacesABridgeFailure(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.Announce{}).WithConnection(built.Connection)
 	built.Interact.FailWith(errors.New("no synth loaded"))
 

@@ -18,8 +18,8 @@ type GetLog struct{}
 
 var _ Tool = (*GetLog)(nil)
 
-func (t *GetLog) Name() string                    { return "get_log" }
-func (t *GetLog) Capability() entities.Capability { return entities.CapabilityLog }
+func (t *GetLog) Name() string              { return "get_log" }
+func (t *GetLog) Feature() entities.Feature { return entities.FeatureQueryLog }
 
 func (t *GetLog) Description() string {
 	return "Return a filtered, formatted slice of the screen reader's own diagnostic log. " +

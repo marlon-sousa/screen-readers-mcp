@@ -29,22 +29,22 @@ func declare(tool tools.Tool) *sdk.Tool {
 
 // precondition is the sentence a gated tool's description opens with.
 func precondition(tool tools.Tool) string {
-	capability := tool.Capability()
-	switch capability {
+	feature := tool.Feature()
+	switch feature {
 	case "":
 		return ""
 	case entities.GatedByItsSteps:
-		return "REQUIRES A CONNECTED READER, but no one fixed capability: what this needs " +
-			"depends on what you send it, and the whole request is checked against what the " +
-			"reader announced BEFORE any of it is delivered. A request naming something the " +
-			"reader cannot do is refused entire, saying which part of it asked -- read " +
-			"screenreader://tools, or the guidance connect_reader returns, to see what this " +
-			"reader can do. "
+		return "REQUIRES A CONNECTED READER, but no one fixed feature: what this needs " +
+			"depends on what you send it, and the whole request is checked against the " +
+			"features the reader listed BEFORE any of it is delivered. A request naming " +
+			"something the reader cannot do is refused entire, saying which part of it " +
+			"asked -- read screenreader://tools, or the summary connect_reader returns, to " +
+			"see what this reader can do. "
 	}
-	return "REQUIRES A CONNECTED READER that announced the `" + string(capability) +
-		"` capability -- call connect_reader first, and read screenreader://tools " +
-		"or the guidance it returns to see what this reader can do. Calling it " +
-		"without that answers an error naming what is missing, never a wrong result. "
+	return "REQUIRES A CONNECTED READER that listed the `" + string(feature) +
+		"` feature -- call connect_reader first; its summary says what this reader " +
+		"does not offer. Calling it without that answers an error naming what is " +
+		"missing, never a wrong result. "
 }
 
 // validateSchema checks both schemas at startup, because the SDK panics on a non-object schema when the tool is added.
@@ -67,21 +67,39 @@ func validateObjectSchema(tool, which string, declared json.RawMessage) error {
 	return nil
 }
 
-func handlerFor(dispatch *tools.Dispatcher, name string) sdk.ToolHandler {
-	return func(_ context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-		return callResult(dispatch.Execute(name, request.Params.Arguments))
+// handlerFor abandons the call when the agent cancels it or when the client is gone.
+func handlerFor(dispatch *tools.Dispatcher, name string, gone <-chan struct{}) sdk.ToolHandler {
+	return func(ctx context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		call, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			select {
+			case <-gone:
+				cancel()
+			case <-call.Done():
+			}
+		}()
+		return callResult(dispatch.ExecuteUntil(call.Done(), name, request.Params.Arguments))
 	}
 }
 
-// callResult maps a tool failure to a result with IsError, so the agent can read it and self-correct.
+// callResult maps a tool failure to a result with IsError: its sentence, for reading, then a JSON block to branch on.
+// The block cannot be StructuredContent, which a client checks against the tool's success schema.
 func callResult(value any, failure error) (*sdk.CallToolResult, error) {
 	if failure != nil {
 		// A wiring mistake is ours, so it surfaces as a protocol error.
 		if errors.Is(failure, tools.ErrUnknownTool) {
 			return nil, failure
 		}
+		block, err := json.Marshal(failureBlock(failure))
+		if err != nil {
+			return nil, fmt.Errorf("encoding the failure: %w", err)
+		}
 		return &sdk.CallToolResult{
-			Content: []sdk.Content{&sdk.TextContent{Text: failure.Error()}},
+			Content: []sdk.Content{
+				&sdk.TextContent{Text: failure.Error()},
+				&sdk.TextContent{Text: string(block)},
+			},
 			IsError: true,
 		}, nil
 	}
@@ -94,4 +112,19 @@ func callResult(value any, failure error) (*sdk.CallToolResult, error) {
 		Content:           []sdk.Content{&sdk.TextContent{Text: string(encoded)}},
 		StructuredContent: value,
 	}, nil
+}
+
+// failureBlock is {"error": code} plus the code's details; a detail never overwrites the code.
+func failureBlock(failure error) map[string]string {
+	block := map[string]string{}
+	code := tools.FailureFailed
+	var coded tools.CodedFailure
+	if errors.As(failure, &coded) {
+		code = coded.FailureCode()
+		for key, value := range coded.FailureDetails() {
+			block[key] = value
+		}
+	}
+	block["error"] = code
+	return block
 }

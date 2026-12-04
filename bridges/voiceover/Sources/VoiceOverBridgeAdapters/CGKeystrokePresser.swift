@@ -56,6 +56,15 @@ public final class CGKeystrokePresser: KeyPresser {
 		}
 	}
 
+	public func unreachableCharacter(in keystroke: Keystroke) -> Character? {
+		for key in keystroke.keys {
+			if case .character(let character) = key, layout.key(for: character) == nil {
+				return character
+			}
+		}
+		return nil
+	}
+
 	/// Releases only what went down, and cannot throw: a press must never return with a key held.
 	private func releaseKeys(_ pressed: [(keyCode: UInt16, characters: String?)], flags: CGEventFlags) {
 		for key in pressed.reversed() {
@@ -87,7 +96,7 @@ public final class CGKeystrokePresser: KeyPresser {
 		case .named(let named):
 			guard let keyCode = Self.namedKeyCodes[named] else {
 				throw KeyPressFailure(
-					"this bridge has no keycode for the '\(named.described)' key")
+					"this bridge has no keycode for the '\(named.rawValue)' key")
 			}
 			return LayoutKey(keyCode: keyCode, shifted: false)
 		case .character(let character):
@@ -95,7 +104,7 @@ public final class CGKeystrokePresser: KeyPresser {
 				throw KeyPressFailure(
 					"the keyboard layout active on this machine has no key that produces "
 						+ "'\(character)', so there is no chord to press. Nothing was sent. Try a key "
-						+ "this layout does have, or one of the named keys (enter, tab, escape, the "
+						+ "this layout does have, or one of the named keys (return, tab, escape, the "
 						+ "arrows, f1 to f20), or ask the person at the machine which key it is on")
 			}
 			return found
@@ -137,10 +146,10 @@ public final class CGKeystrokePresser: KeyPresser {
 	static let namedKeyCodes: [Keystroke.NamedKey: UInt16] = {
 		var codes: [Keystroke.NamedKey: UInt16] = [
 			.space: 0x31,
-			.enter: 0x24,
+			.returnKey: 0x24,
 			.tab: 0x30,
 			.escape: 0x35,
-			.backspace: 0x33,
+			.delete: 0x33,
 			.forwardDelete: 0x75,
 			.leftArrow: 0x7B,
 			.rightArrow: 0x7C,
@@ -150,14 +159,33 @@ public final class CGKeystrokePresser: KeyPresser {
 			.end: 0x77,
 			.pageUp: 0x74,
 			.pageDown: 0x79,
+			.capsLock: 0x39,
+			.numpadDecimal: 0x41,
+			.numpadMultiply: 0x43,
+			.numpadPlus: 0x45,
+			.numpadDivide: 0x4B,
+			.numpadEnter: 0x4C,
+			.numpadMinus: 0x4E,
 		]
 		// macOS numbers f1 to f20 non-consecutively.
 		let functionKeys: [UInt16] = [
 			0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D,
 			0x67, 0x6F, 0x69, 0x6B, 0x71, 0x6A, 0x40, 0x4F, 0x50, 0x5A,
 		]
-		for (index, keyCode) in functionKeys.enumerated() {
-			codes[.function(index + 1)] = keyCode
+		let functionNames: [Keystroke.NamedKey] = [
+			.f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10,
+			.f11, .f12, .f13, .f14, .f15, .f16, .f17, .f18, .f19, .f20,
+		]
+		for (name, keyCode) in zip(functionNames, functionKeys) {
+			codes[name] = keyCode
+		}
+		// The keypad's digits skip 0x5A, which is f20.
+		let keypadDigits: [(Keystroke.NamedKey, UInt16)] = [
+			(.numpad0, 0x52), (.numpad1, 0x53), (.numpad2, 0x54), (.numpad3, 0x55), (.numpad4, 0x56),
+			(.numpad5, 0x57), (.numpad6, 0x58), (.numpad7, 0x59), (.numpad8, 0x5B), (.numpad9, 0x5C),
+		]
+		for (name, keyCode) in keypadDigits {
+			codes[name] = keyCode
 		}
 		return codes
 	}()

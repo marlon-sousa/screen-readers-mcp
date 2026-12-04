@@ -1,7 +1,7 @@
 # nvdaMcpBridge domain -- the FocusInspector port.
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: domain port, a structured snapshot of what NVDA is focused on.
-# USED BY: the GetFocusInfoHandler.
+# USED BY: the GetFocusInfoHandler, and TalkToAgent for the focus note.
 # IMPLEMENTED BY: adapters/nvda_focus_inspector.py; tests/fakes/focus_inspector.py.
 
 from __future__ import annotations

@@ -31,14 +31,20 @@ struct HelloTests {
 		}
 	}
 
+	private static let machineJSON =
+		#"{"platform":"macos","platformVersion":"Version 15.0","language":"pt_BR","keyboardLayout":"Brazilian"}"#
+
 	@Test("the result a bridge with no guidance and no silence cap sends still decodes")
 	func minimalResult() throws {
 		let json = """
-		{"protocolVersion":1,"reader":{"name":"VoiceOver","version":"15.0"},"capabilities":["speech"],\
-		"mode":"silent","synth":"Capture Voice","logPath":"/tmp/session.log"}
+		{"protocolVersion":1,"reader":{"name":"VoiceOver","version":"15.0"},"machine":\(Self.machineJSON),\
+		"features":["query.speech"],"mode":"silent","synth":"Capture Voice","logPath":"/tmp/session.log"}
 		"""
 		let result = try WireJSON.decode(HelloResult.self, json)
 		#expect(result.reader == ReaderInfo(name: "VoiceOver", version: "15.0"))
+		#expect(result.machine.platform == .macos)
+		#expect(result.machine.language == "pt_BR")
+		#expect(result.features == [.querySpeech])
 		#expect(result.bridgeVersion == "unknown")
 		#expect(result.guidance == nil)
 		#expect(result.silenceCap == nil)
@@ -46,15 +52,28 @@ struct HelloTests {
 		#expect(result.normalized.isEmpty)
 	}
 
-	@Test("a capability this build has never heard of survives the handshake")
-	func unknownCapabilityDoesNotBreakTheHandshake() throws {
+	@Test("a feature and a platform this build has never heard of survive the handshake")
+	func unknownFeatureDoesNotBreakTheHandshake() throws {
 		let json = """
-		{"protocolVersion":1,"reader":{"name":"JAWS","version":"2026"},"capabilities":["speech","telepathy"],\
-		"mode":"live","synth":"Eloquence","logPath":"C:\\\\log.txt"}
+		{"protocolVersion":1,"reader":{"name":"TalkBack","version":"16"},\
+		"machine":{"platform":"android","platformVersion":"16","language":"en_US","keyboardLayout":""},\
+		"features":["query.speech","input.touch"],"mode":"live","synth":"Google","logPath":"/sdcard/log.txt"}
 		"""
 		let result = try WireJSON.decode(HelloResult.self, json)
-		#expect(result.capabilities.count == 2)
-		#expect(result.capabilities.contains(Capability(rawValue: "telepathy")))
+		#expect(result.features.count == 2)
+		#expect(result.features.contains(Feature(rawValue: "input.touch")))
+		#expect(result.machine.platform == Platform(rawValue: "android"))
+	}
+
+	@Test("a result with no machine is refused: the field is required")
+	func machineIsRequired() {
+		let json = """
+		{"protocolVersion":1,"reader":{"name":"VoiceOver","version":"15.0"},"features":[],\
+		"mode":"silent","synth":"Capture Voice","logPath":"/tmp/session.log"}
+		"""
+		#expect(throws: (any Error).self) {
+			try WireJSON.decode(HelloResult.self, json)
+		}
 	}
 
 	@Test("a full result round-trips, silence cap and normalizations included")
@@ -62,7 +81,13 @@ struct HelloTests {
 		let result = HelloResult(
 			protocolVersion: ProtocolVersion.current,
 			reader: ReaderInfo(name: "VoiceOver", version: "15.0"),
-			capabilities: [.speech, .gestures, .typing, .focus, .interact, .guidance],
+			machine: MachineInfo(
+				platform: .macos, platformVersion: "Version 15.0", language: "pt_BR",
+				keyboardLayout: "Brazilian"),
+			features: [
+				.inputKeys, .inputText, .interactAnnounce, .interactAsk, .querySpeech, .queryFocus,
+				.queryGuidance,
+			],
 			mode: .silent,
 			synth: "Capture Voice",
 			logPath: "/tmp/session.log",

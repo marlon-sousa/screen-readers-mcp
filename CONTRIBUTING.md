@@ -115,6 +115,27 @@ A healthy macOS doctor reports **0 warnings and 2 skips** — `pwsh`, and the NV
 bridge's `live` tier — each naming its own reason. `poe live` refuses here rather
 than running pytest and matching nothing.
 
+## Building from source
+
+With the prerequisites above, from the repository root:
+
+```sh
+uv run poe build-server   # server/screenreader-mcp, with .exe on Windows
+uv run poe build-bridge   # each bridge this host can build; for NVDA, bridges/nvda/nvdaMcpBridge-<version>.nvda-addon
+```
+
+The server is one statically linked file with no runtime to install. Without
+`poe`, build it with Go directly:
+
+```sh
+go -C server build -o screenreader-mcp ./cmd/screenreader-mcp      # macOS, Linux
+go -C server build -o screenreader-mcp.exe ./cmd/screenreader-mcp  # Windows
+```
+
+Open the `.nvda-addon` with NVDA to install it, and register the server with
+your MCP client as the [README](README.md#4-register-the-server-with-your-mcp-client)
+describes, using the path of the binary you built.
+
 ## The NVDA source checkout
 
 Clone NVDA **beside this repo**, in a directory named exactly `nvda`, so that
@@ -171,7 +192,7 @@ Inside the server, the same four roles as the bridge (the rules are in
 server/
   domain/         # PURE core: no wire types, no MCP SDK, no sockets
     ports/        #   one interface per file
-    entities/     #   the pure model, including the capability gate
+    entities/     #   the pure model, including the feature gate
     controllers/  #   the connection lifecycle, and one controller per tool
   adapters/       # the only place the OS, the SDK and the wire binding live
     wire/         #   GENERATED from specs/wire/v1/schema.json; do not edit
@@ -234,6 +255,17 @@ only when you are ready for your screen reader to be taken over:
 uv run poe live
 ```
 
+They reach the bridge over its named pipe, `\\.\pipe\nvdaMcpBridge`, and skip
+when no instance of it exists, so start the bridge in named pipe mode first.
+`test_live_nvda_e2e.py` can reach a bridge in **TLS** mode instead, on this
+machine or another one: set `NVDA_MCP_LIVE_TLS` to its `host:port` and
+`NVDA_MCP_LIVE_PASSWORD` to its password, and it speaks the `authenticate`
+preamble before `hello`. Set `NVDA_MCP_LIVE_PIN` to the bridge's fingerprint as
+well and the key it presents is checked against it. It skips when nothing
+listens there, and it dials once for the whole module before any test runs, so
+a wrong password costs one attempt rather than the five that block the address.
+The pipe scenarios still dial the pipe while those variables are set.
+
 <details>
 <summary>The underlying commands, if you need one directly</summary>
 
@@ -259,7 +291,7 @@ uv run --directory bridges/nvda pyright
 
 One tier is Windows-only and opts in explicitly — the cross-language
 **conformance** run: the built server binary against the *real* Python bridge,
-over a real named pipe and real loopback TCP.
+over a real named pipe and real TLS on loopback.
 
 ```sh
 go -C server test -tags conformance -count=1 ./tests/conformance/
@@ -319,8 +351,9 @@ prompted. Reinstalling a newer build is always just "install, restart NVDA".
 NVDA menu (`NVDA+n`) → **Tools** → **NVDA MCP &Bridge…**, tick **auto-start**,
 then **Start**. With it on, every NVDA restart — including the one after a
 reinstall — brings the bridge back up on its own. The connection mode (named
-pipe by default, or loopback TCP) is chosen in that same dialog; the server
-tries both, so you need not tell it which.
+pipe by default, or TLS for a server on another machine) is chosen in that same
+dialog; keep the named pipe here, which is the endpoint the server dials with no
+configuration and the one `poe live` dials by default.
 
 ### 3. Confirm the bridge is listening
 

@@ -9,6 +9,7 @@
 package bridge
 
 import (
+	"net"
 	"os"
 
 	adapterports "github.com/marlon-sousa/screen-readers-mcp/server/adapters/ports"
@@ -22,7 +23,11 @@ func localDialer(address string) (adapterports.Dialer, error) {
 		return nil, err
 	}
 	return func() (adapterports.Transport, error) {
-		return dialNet("unix", path, DefaultConnectTimeout)
+		conn, err := net.DialTimeout("unix", path, DefaultConnectTimeout)
+		if err != nil {
+			return nil, err
+		}
+		return &netTransport{conn: conn}, nil
 	}, nil
 }
 

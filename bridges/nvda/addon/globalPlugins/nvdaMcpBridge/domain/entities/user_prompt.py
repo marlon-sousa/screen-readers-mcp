@@ -26,7 +26,7 @@ class UserPrompt:
 		self.ticket: str = uuid.uuid4().hex[:12]
 		self.prompt: str = prompt
 		self.answered: bool = False
-		# Empty until a dialog can collect text.
+		#: Empty for an acknowledgement, which carries no words.
 		self.text: str = ""
 		# Absolute and never extended, so polling cannot keep a window alive.
 		self.deadline: float = clock.monotonic() + _WINDOW_LIFETIME
@@ -40,6 +40,12 @@ class UserPrompt:
 				return
 			self.answered = True
 			self.text = text
+
+	@property
+	def open(self) -> bool:
+		"""Neither answered nor closed; an answer given now would reach the agent."""
+		with self._lock:
+			return not (self._cancelled or self.answered)
 
 	def cancel(self) -> None:
 		with self._lock:

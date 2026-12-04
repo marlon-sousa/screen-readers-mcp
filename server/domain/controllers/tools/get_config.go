@@ -19,7 +19,7 @@ var _ Tool = (*GetConfig)(nil)
 
 func (t *GetConfig) Name() string { return "get_config" }
 
-func (t *GetConfig) Capability() entities.Capability { return entities.CapabilityConfig }
+func (t *GetConfig) Feature() entities.Feature { return entities.FeatureQueryConfig }
 
 func (t *GetConfig) Description() string {
 	return "Read one value from the screen reader's own configuration, addressed by a " +
@@ -68,7 +68,7 @@ type configResult struct {
 }
 
 func (t *GetConfig) Execute(ctx ToolContext, params json.RawMessage) (any, error) {
-	config, err := ctx.Config()
+	config, err := ctx.ConfigInspector()
 	if err != nil {
 		return nil, err
 	}

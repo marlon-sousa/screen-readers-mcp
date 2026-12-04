@@ -16,7 +16,7 @@ import (
 func connectCall(t *testing.T) *testsupport.ToolCall {
 	t.Helper()
 	call := testsupport.NewToolCall(&tools.ConnectReader{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.Control.SetConnection(built.Connection)
 	return call
 }
@@ -188,11 +188,11 @@ func TestTheResultDescribesTheSessionThatWasEstablished(t *testing.T) {
 	}
 
 	var got struct {
-		Reader       string   `json:"reader"`
-		Endpoint     string   `json:"endpoint"`
-		Capabilities []string `json:"capabilities"`
-		Mode         string   `json:"mode"`
-		LogPath      string   `json:"logPath"`
+		Reader   string   `json:"reader"`
+		Endpoint string   `json:"endpoint"`
+		Features []string `json:"features"`
+		Mode     string   `json:"mode"`
+		LogPath  string   `json:"logPath"`
 	}
 	encoded, _ := json.Marshal(result)
 	if err := json.Unmarshal(encoded, &got); err != nil {
@@ -205,8 +205,8 @@ func TestTheResultDescribesTheSessionThatWasEstablished(t *testing.T) {
 	if got.Endpoint != "local:nvdaMcpBridge" {
 		t.Errorf("endpoint = %q, want the one that answered", got.Endpoint)
 	}
-	if len(got.Capabilities) != len(testsupport.EveryCapability()) {
-		t.Errorf("capabilities = %v, want every capability announced", got.Capabilities)
+	if len(got.Features) != len(testsupport.EveryFeature()) {
+		t.Errorf("features = %v, want every feature announced", got.Features)
 	}
 	// The mode reported is the one the bridge confirmed, not an echo of the request.
 	if got.Mode != "silent" {
@@ -247,7 +247,7 @@ func connectAnswer(t *testing.T, call *testsupport.ToolCall) map[string]any {
 
 func TestConnectStatesTheMachinesSilenceCap(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.ConnectReader{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	built.Connection.Session.SilenceCap = &entities.SilenceCap{
 		Enabled: true, WarnAfter: 45, LiftAfter: 90,
 	}
@@ -262,7 +262,7 @@ func TestConnectStatesTheMachinesSilenceCap(t *testing.T) {
 
 func TestConnectReportsDeclaredAttendanceRatherThanInferringIt(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.ConnectReader{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	built.Connection.Session.SilenceCap = &entities.SilenceCap{
 		Enabled: false, WarnAfter: 45, LiftAfter: 90,
 	}
@@ -291,5 +291,62 @@ func TestConnectAlwaysSaysSomethingAboutSilence(t *testing.T) {
 	}
 	if !strings.Contains(sentence, "did not say") {
 		t.Errorf("a bridge that said nothing was reported as something: %q", sentence)
+	}
+}
+
+func TestTheSummaryDescribesTheReaderTheMachineAndWhatIsMissing(t *testing.T) {
+	call := testsupport.NewToolCall(&tools.ConnectReader{})
+	built := testsupport.NewConnection("voiceover",
+		entities.FeatureInputKeys, entities.FeatureInputText, entities.FeatureInteractAnnounce,
+		entities.FeatureInteractAsk, entities.FeatureQuerySpeech, entities.FeatureQueryFocus,
+		entities.FeatureQueryGuidance)
+	built.Connection.Session.Machine = entities.Machine{
+		Platform: "macos", PlatformVersion: "macOS 26.1", Language: "pt_BR", KeyboardLayout: "Brazilian",
+	}
+	call.Control.SetConnection(built.Connection)
+
+	summary, _ := connectAnswer(t, call)["summary"].(string)
+
+	for _, want := range []string{
+		"voiceover 1.0 on macOS 26.1", "language pt_BR", "the Brazilian keyboard layout",
+		"(query.braille)", "(controlScreenReader.logLevel)",
+	} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary lacks %q: %q", want, summary)
+		}
+	}
+	if strings.Contains(summary, "(query.speech)") {
+		t.Errorf("a listed feature was reported missing: %q", summary)
+	}
+}
+
+func TestTheSummarySaysWhenEveryFeatureIsOffered(t *testing.T) {
+	summary, _ := connectAnswer(t, connectCall(t))["summary"].(string)
+
+	if !strings.Contains(summary, "It offers every feature this server knows.") {
+		t.Errorf("summary = %q, want it to say nothing is missing", summary)
+	}
+}
+
+func TestTheSummarySaysWhatTheBridgeCouldNotTell(t *testing.T) {
+	call := testsupport.NewToolCall(&tools.ConnectReader{})
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
+	built.Connection.Session.Machine = entities.Machine{}
+	call.Control.SetConnection(built.Connection)
+
+	answer := connectAnswer(t, call)
+	summary, _ := answer["summary"].(string)
+
+	for _, want := range []string{
+		"an operating system it could not tell", "a language it could not tell",
+		"a keyboard layout it could not tell",
+	} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary lacks %q: %q", want, summary)
+		}
+	}
+	machine, _ := answer["machine"].(map[string]any)
+	if machine["keyboardLayout"] != "" {
+		t.Errorf("machine = %v, want the empty fields carried as empty strings", machine)
 	}
 }

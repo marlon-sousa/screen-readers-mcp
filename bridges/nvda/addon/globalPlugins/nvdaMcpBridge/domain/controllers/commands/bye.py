@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 
 class ByeHandler(CommandHandler):
+	allowed_while_floor_held = True
+
 	def execute(self, ctx: SessionContext, request: protocol.Request) -> Any:
 		ctx.close(TeardownReason.CLIENT_BYE)
 		return protocol.AckResult()

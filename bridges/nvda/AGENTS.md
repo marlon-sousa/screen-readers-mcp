@@ -15,20 +15,39 @@ connects.
 
 Bridge (`bridges/nvda/addon/globalPlugins/nvdaMcpBridge/`): the Session
 lifecycle in `domain/controllers/session.py` (+ `teardown_reason.py`), the
+`talk_to_agent.py` controller for one turn of the person speaking first, the
 per-command handlers under `domain/controllers/commands/` (see "Command
 handlers" below); entities `speech_buffer.py` / `braille_buffer.py` /
-`indexed_buffer.py` / `bridge_events.py` / `connection_mode.py`; ports
-`adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source.py`,
+`indexed_buffer.py` / `bridge_events.py` / `connection_mode.py` /
+`conversation.py` (who holds the floor, and the person's unread messages) /
+`agent_layer.py` (the keys after NVDA+control+shift+a), and TLS
+mode's `key_pin.py` / `auth_lockout.py` / `blocked_address.py` /
+`tls_settings.py` / `failed_attempt.py` / `attempt_throttle.py`, owned with the
+`blocked_address_store.py` port by the `address_blocks.py` controller;
+ports `adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source.py`,
 `gesture_sender.py`, `announcer.py`, `session_signals.py`, `log.py`,
-`log_capture.py`, `bridge_config.py`, `event_bus.py`, plus `clock.py`,
+`log_capture.py`, `bridge_config.py`, `event_bus.py`, `message_dialog.py`, `machine_describer.py`, plus `clock.py`,
 `message_channel.py`, `transcript.py`; adapters `json_lines_channel.py`,
 `file_transcript.py`, `text_file_writer.py`, `real_clock.py`, the `nvda_*.py`
-edge adapters, and the connection stack (`socket_transport.py`,
-`named_pipe_transport.py`, `tcp_listener.py`, `named_pipe_listener.py`,
-`build_listener.py`). `protocol.py` (the synced shared wire module) sits at the
-package root, `plugin.py` is the NVDA edge, and `views/bridge_dialog.py` is the
-control UI — a **driving actor**, not an adapter: it consumes ports rather than
-implementing one (see [spec 0011](../../specs/0011-bridge-control-ui.md)).
+edge adapters, `serial_cued_speech.py` (the one queue every cue-and-speak
+announcement goes through, behind the `cued_speech.py` seam and over the
+`cue_output.py` one, whose leaf is `nvda_cue_output.py`), and the connection stack (`socket_transport.py`,
+`named_pipe_transport.py`, `tls_listener.py` (behind the `arrivals.py` seam),
+`named_pipe_listener.py`,
+`authenticating_listener.py`, `build_listener.py`, `json_blocked_address_store.py`,
+and TLS mode's leaves
+`argon2_password_hasher.py`, `file_tls_identity.py` and
+`socket_local_addresses.py` behind the seams of the same names in
+`adapters/ports/`). `protocol.py` (the synced shared wire module) sits at the
+package root, `plugin.py` is the NVDA edge, and `views/bridge_dialog.py` and
+`views/password_dialog.py`, `views/unblock_dialog.py` and `views/quick_replies_dialog.py` are the
+control UI — **driving actors**, not adapters: they consume ports rather than implementing one (see
+[spec 0011](../../specs/0011-bridge-control-ui.md) and
+[spec 0057](../../specs/0057-a-reader-on-another-machine.md)). The person's
+message dialog, `views/message_dialog.py`, is the exception: it is the view
+behind the `nvda_message_dialog.py` adapter of the `message_dialog.py` port, so
+`TalkToAgent` can open it without knowing wx
+([spec 0058](../../specs/0058-the-person-can-speak-first.md)).
 
 ### Rules that keep this honest — the Python half
 

@@ -29,7 +29,7 @@ type ConnectionControl interface {
 	Verify() (ports.PingReport, error)
 }
 
-// Capability ports are reachable only through the accessor methods, so a gated tool cannot skip the capability check.
+// Feature ports are reachable only through the accessor methods, so a gated tool cannot skip the feature check.
 type ToolContext struct {
 	Tool string
 
@@ -40,6 +40,9 @@ type ToolContext struct {
 
 	Clock ports.Clock
 	Log   ports.Log
+
+	// Done closes when the agent abandons the call; nil never closes.
+	Done <-chan struct{}
 }
 
 func (c ToolContext) Session() (entities.ReaderSession, error) {
@@ -51,84 +54,112 @@ func (c ToolContext) Session() (entities.ReaderSession, error) {
 
 func (c ToolContext) Speech() (ports.SpeechReader, error) {
 	if c.Connection == nil || c.Connection.Speech == nil {
-		return nil, c.missing(entities.CapabilitySpeech)
+		return nil, c.missing(entities.FeatureQuerySpeech)
 	}
 	return c.Connection.Speech, nil
 }
 
 func (c ToolContext) Braille() (ports.BrailleReader, error) {
 	if c.Connection == nil || c.Connection.Braille == nil {
-		return nil, c.missing(entities.CapabilityBraille)
+		return nil, c.missing(entities.FeatureQueryBraille)
 	}
 	return c.Connection.Braille, nil
 }
 
 func (c ToolContext) Gestures() (ports.GestureSender, error) {
 	if c.Connection == nil || c.Connection.Gestures == nil {
-		return nil, c.missing(entities.CapabilityGestures)
+		return nil, c.missing(entities.FeatureInputKeys)
 	}
 	return c.Connection.Gestures, nil
 }
 
 func (c ToolContext) Focus() (ports.FocusInspector, error) {
 	if c.Connection == nil || c.Connection.Focus == nil {
-		return nil, c.missing(entities.CapabilityFocus)
+		return nil, c.missing(entities.FeatureQueryFocus)
 	}
 	return c.Connection.Focus, nil
 }
 
 func (c ToolContext) State() (ports.StateInspector, error) {
 	if c.Connection == nil || c.Connection.State == nil {
-		return nil, c.missing(entities.CapabilityState)
+		return nil, c.missing(entities.FeatureQueryState)
 	}
 	return c.Connection.State, nil
 }
 
 func (c ToolContext) Document() (ports.DocumentReader, error) {
 	if c.Connection == nil || c.Connection.Document == nil {
-		return nil, c.missing(entities.CapabilityDocument)
+		return nil, c.missing(entities.FeatureQueryPage)
 	}
 	return c.Connection.Document, nil
 }
 
-// StateWriter shares the state capability; what may be set is limited per field at the bridge.
+// StateWriter's limits on what may be set are per field, at the bridge.
 func (c ToolContext) StateWriter() (ports.StateWriter, error) {
 	if c.Connection == nil || c.Connection.StateWrite == nil {
-		return nil, c.missing(entities.CapabilityState)
+		return nil, c.missing(entities.FeatureControlState)
 	}
 	return c.Connection.StateWrite, nil
 }
 
-func (c ToolContext) Config() (ports.ConfigAccessor, error) {
-	if c.Connection == nil || c.Connection.Config == nil {
-		return nil, c.missing(entities.CapabilityConfig)
+func (c ToolContext) ConfigInspector() (ports.ConfigInspector, error) {
+	if c.Connection == nil || c.Connection.ConfigRead == nil {
+		return nil, c.missing(entities.FeatureQueryConfig)
 	}
-	return c.Connection.Config, nil
+	return c.Connection.ConfigRead, nil
 }
 
-func (c ToolContext) Interact() (ports.Interact, error) {
-	if c.Connection == nil || c.Connection.Interact == nil {
-		return nil, c.missing(entities.CapabilityInteract)
+func (c ToolContext) ConfigSetter() (ports.ConfigSetter, error) {
+	if c.Connection == nil || c.Connection.ConfigWrite == nil {
+		return nil, c.missing(entities.FeatureControlConfig)
 	}
-	return c.Connection.Interact, nil
+	return c.Connection.ConfigWrite, nil
+}
+
+func (c ToolContext) Announcer() (ports.Announcer, error) {
+	if c.Connection == nil || c.Connection.Announcer == nil {
+		return nil, c.missing(entities.FeatureInteractAnnounce)
+	}
+	return c.Connection.Announcer, nil
+}
+
+func (c ToolContext) Asker() (ports.Asker, error) {
+	if c.Connection == nil || c.Connection.Asker == nil {
+		return nil, c.missing(entities.FeatureInteractAsk)
+	}
+	return c.Connection.Asker, nil
 }
 
 func (c ToolContext) Text() (ports.TextTyper, error) {
 	if c.Connection == nil || c.Connection.Text == nil {
-		return nil, c.missing(entities.CapabilityTyping)
+		return nil, c.missing(entities.FeatureInputText)
 	}
 	return c.Connection.Text, nil
 }
 
 func (c ToolContext) ReaderLog() (ports.LogReader, error) {
 	if c.Connection == nil || c.Connection.ReaderLog == nil {
-		return nil, c.missing(entities.CapabilityLog)
+		return nil, c.missing(entities.FeatureQueryLog)
 	}
 	return c.Connection.ReaderLog, nil
 }
 
-func (c ToolContext) missing(capability entities.Capability) *CapabilityError {
-	failure := &CapabilityError{Tool: c.Tool, Capability: capability}
+func (c ToolContext) LogLevelSetter() (ports.LogLevelSetter, error) {
+	if c.Connection == nil || c.Connection.LogLevel == nil {
+		return nil, c.missing(entities.FeatureControlLogLevel)
+	}
+	return c.Connection.LogLevel, nil
+}
+
+func (c ToolContext) Listener() (ports.UserListener, error) {
+	if c.Connection == nil || c.Connection.Listener == nil {
+		return nil, c.missing(entities.FeatureInteractListen)
+	}
+	return c.Connection.Listener, nil
+}
+
+func (c ToolContext) missing(feature entities.Feature) *FeatureError {
+	failure := &FeatureError{Tool: c.Tool, Feature: feature}
 	if c.Connection != nil {
 		failure.Reader = c.Connection.Session.Reader.Name
 	}

@@ -20,6 +20,7 @@ class FakeStateSetter(StateSetter):
 		self.calls: list[str] = []
 		self.writes: list[str] = []
 		self.fail_with: str | None = None
+		self.speech_mode_writes: list[str] = []
 
 	def set_browse_mode(self, target: str) -> bool:
 		self.calls.append(target)
@@ -33,4 +34,11 @@ class FakeStateSetter(StateSetter):
 			self._inspector.reader_state = dataclasses.replace(
 				self._inspector.reader_state, browse_mode=target
 			)
+		return True
+
+	def set_speech_mode(self, target: str) -> bool:
+		if self._inspector is None or self._inspector.reader_state.speech_mode == target:
+			return False
+		self.speech_mode_writes.append(target)
+		self._inspector.reader_state = dataclasses.replace(self._inspector.reader_state, speech_mode=target)
 		return True

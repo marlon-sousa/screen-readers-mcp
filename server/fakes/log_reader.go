@@ -1,7 +1,7 @@
 // screenreader-mcp fakes -- FakeLogReader: the LogReader port double.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: test double for domain/ports/log_reader.go.
+// ROLE: test double for domain/ports/log_reader.go and log_level_setter.go.
 // USED BY: the get_log, set_log_level, get_log_position and wait_for_log tool controller tests.
 
 package fakes
@@ -25,7 +25,10 @@ type FakeLogReader struct {
 	PositionCall int
 }
 
-var _ ports.LogReader = (*FakeLogReader)(nil)
+var (
+	_ ports.LogReader      = (*FakeLogReader)(nil)
+	_ ports.LogLevelSetter = (*FakeLogReader)(nil)
+)
 
 func commandID(id int) *int { return &id }
 

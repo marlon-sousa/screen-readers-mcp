@@ -17,21 +17,30 @@ bridge depends on it, changes go through a version bump.
 
 ## 1. Transport and framing
 
-- The bridge **listens**; the server **dials**. The connection is always
-  local-machine-only — never a routable interface. (An Android TalkBack
-  bridge is the anticipated exception, reached over an `adb`-forwarded or
-  Wi-Fi socket; it is still the listener.) A bridge may offer either (or both,
-  config-selectable) of exactly **two** transports:
-  - a **TCP socket** bound to loopback (`127.0.0.1`) only. Default port:
-    **8765** (`DEFAULT_PORT`).
+- The bridge **listens**; the server **dials**. Three rules govern every
+  connection ([spec 0057](../../0057-a-reader-on-another-machine.md), Part 1):
+  1. **Any connection that leaves the machine is encrypted and authenticated.**
+     There is no "trusted network" exception.
+  2. **A local connection carries no password.** The operating system protects
+     it: the named pipe admits only its owner, and the Unix socket relies on its
+     file permissions.
+  3. **TCP always means TLS and a password**, on loopback too. Unprotected TCP
+     is not a transport.
+- A bridge may offer either (or both, config-selectable) of exactly **two**
+  transports:
   - the **local endpoint**: an endpoint that is not the network at all,
     reachable only from this machine and only by this user. It is a
     *requirement*, not a mechanism — **which mechanism it is, is the host's
     business** (spec 0044), and both sides resolve it from the same bare
     **name** rather than agreeing on a path.
+  - **TLS** over TCP, on an address and port a person chose, with the bridge
+    identified by a pinned public key and the caller proving a password before
+    `hello` (§1.1). An Android TalkBack bridge reached over an `adb`-forwarded
+    or Wi-Fi socket, anticipated in spec 0005, would use this transport and
+    still be the listener.
   Either way the framing and every command below are identical: the choice of
   transport is a connection-establishment detail, invisible once `hello` has
-  completed.
+  completed. Only TLS adds anything before `hello`: the preamble of §1.1.
 - **Resolving the local endpoint.** Given the endpoint name `<name>`:
   - **Windows** — a **named pipe** at `\\.\pipe\<name>` (spec 0010),
     rejecting remote clients (`PIPE_REJECT_REMOTE_CLIENTS`) and restricted by
@@ -76,6 +85,76 @@ bridge depends on it, changes go through a version bump.
 - One object per line. A line that is not a JSON object (a JSON array, scalar,
   or malformed text) is a protocol fault — see §2.
 
+### 1.1 TLS
+
+The transport for a bridge on another machine, and the only TCP transport
+(rule 3 above).
+
+**The connection.** TCP, then **TLS 1.3 only**, on both sides. The bridge
+presents a certificate over its own key pair, which it may sign itself; the
+dialer ignores every property of the certificate except its public key, so a
+certificate can be reissued over the same key without breaking anything. There
+is **no default address or port**: where a bridge listens on a network is a
+decision a person makes.
+
+**The pin.** A bridge is identified by the hash of its public key:
+
+- the pin is `sha256=` followed by the SHA-256 of the **DER-encoded
+  SubjectPublicKeyInfo**, in **unpadded base64url** (RFC 4648 §5) — always 43
+  characters after the prefix, and only the canonical encoding, whose last
+  character carries no bits beyond the 32 bytes;
+- the dialer compares the pin it was configured with against the key the bridge
+  presented, **before sending anything**. A mismatch ends the connection, so a
+  wrong bridge never receives the password.
+- nothing in a pin is secret: it lets a dialer recognise a bridge, not
+  impersonate it. How a person carries a bridge's address, port and pin to a
+  server is the server's concern, not the contract's.
+
+**The preamble.** After the handshake and the pin check, and before `hello`,
+the two sides exchange exactly two JSON lines, framed as everywhere else:
+
+1. The dialer sends `{"type": "authenticate", "password": "…"}`
+   (`AuthenticateRequest`).
+2. The bridge answers with either `{"type": "authenticated"}`
+   (`Authenticated`), after which the session proceeds exactly as on the local
+   endpoint from §3 on, or `{"type": "refused", "reason": "…", "message": "…"}`
+   (`Refused`), after which it **closes the connection**.
+
+The three shapes are in `schema.json` under `preamble`, keyed by `type`. Every
+field is required, and a line whose `type` is not the one expected is a fault.
+
+**Refusals.** `reason` is one of:
+
+| `reason` | When | What `message` says |
+|---|---|---|
+| `wrong-password` | The password does not match. | Only that. Never how many attempts remain. |
+| `locked-out` | This remote address failed too often. | When the address may try again. |
+
+- `reason` travels as a plain string. A consumer that meets a reason it does not
+  know still treats the line as a refusal and shows its `message`.
+- How many failures lock an address out, and for how long, is the bridge's
+  policy, not the contract's; the NVDA bridge's is in spec 0057, Part 2.3.
+
+**A bridge in use closes the door.** A bridge serves one session at a time. While
+one is active it accepts each new connection only to **close it at once**: over
+TLS **before the handshake**, and on the local endpoint before reading anything.
+No password is read and no line is written, so nothing counts towards a lockout
+and the caller learns only that the endpoint answered and hung up. A server
+therefore reads a TLS handshake ended by the bridge closing the connection, or a
+local connection closed before any response to `hello`, as "the bridge closed
+the connection at once: it is most likely in use by another session", and does
+not try another endpoint for the same reader. A pin mismatch is never reported
+that way: it fails the handshake on the dialer's side.
+
+**The bound.** The TLS handshake and the `authenticate` line must **both arrive
+within 10 seconds** of the bridge accepting the connection, or the bridge closes
+it. A session's own lifetime is unchanged: §6 applies exactly as on the local
+endpoint.
+
+**Test vectors.** [`tls-vectors.json`](tls-vectors.json) beside this document
+holds SPKI bytes with their pins. Every implementation of the pin is tested
+against it.
+
 ## 2. Envelope
 
 Two frame types cross the wire.
@@ -94,7 +173,16 @@ A **response** (bridge → server):
 - `id` (int, required) — the request's id.
 - Exactly **one** of:
   - `result` — the command's result payload (shape per §5), or
-  - `error` — an object `{ "message": string }`.
+  - `error` — an object `{ "message": string, "code"?: string, "data"?: object }`.
+    `message` is for people. `code`, when present, is an `ErrorCode` a consumer
+    may act on without parsing the message — `userIsTyping` and `listenFirst`,
+    the refusals of the floor (§6.3), and `invalidGesture`, a key id the bridge
+    refused before pressing anything (§5). `data` carries the details of that
+    code as string values, and is empty for a code that has none:
+    `invalidGesture`'s are `gesture` and `reason`. An absent `code` means an
+    ordinary failure, as every error meant before codes existed. **`ErrorCode` is
+    an open enum** (§4): a consumer that does not know a code treats the error as
+    an ordinary failure and reports its message.
 
 Fault handling, all of which keep the session alive once established (§3):
 
@@ -109,6 +197,9 @@ Fault handling, all of which keep the session alive once established (§3):
 
 1. The server sends `hello` **first**. It is the only command accepted before the
    handshake completes; any other command pre-handshake ends the connection.
+   Over TLS, the preamble of §1.1 comes before it. A bridge whose session is
+   already held closes a second caller's connection at once (§1.1): over TLS
+   before the handshake, and on the local endpoint before reading its `hello`.
 2. `hello` params carry the server's `protocolVersion` and the requested capture
    `mode` (§4). The bridge requires `protocolVersion` to **equal** its own; a
    mismatch fails the handshake with an error response and the session ends.
@@ -149,7 +240,15 @@ Fault handling, all of which keep the session alive once established (§3):
    - `protocolVersion` (int) — the bridge's version.
    - `reader` (object `{ name, version }`) — **which** screen reader answered
      (§6). The NVDA bridge sends `name = "nvda"`.
-   - `capabilities` (array of strings) — what this bridge supports (§4).
+   - `features` (array of strings) — every feature this bridge serves in full
+     (§4). A consumer keeps a name it does not know and uses it for nothing.
+   - `machine` (object `{ platform, platformVersion, language, keyboardLayout }`,
+     required) — where the reader runs. `platform` is the open enum `Platform`
+     (`windows`, `macos`), and decides which key table `pressGesture` reads
+     (§5). `platformVersion` is the operating system's own description of
+     itself; `language` is the reader's language as a locale code (`pt_BR`);
+     `keyboardLayout` is the active input layout's display name. **An empty
+     string means this bridge cannot tell**, never a guess.
    - `mode` — the capture mode now in effect.
    - `synth` — the name of the reader's current speech synthesizer.
    - `logPath` — absolute path to this session's human-readable transcript
@@ -182,8 +281,8 @@ Fault handling, all of which keep the session alive once established (§3):
      field MUST compose it the same way it composes `getGuidance`'s answer.
 
      Omitted means this bridge publishes no guidance of its own — a supported
-     configuration, not a failure. A bridge that does not announce the `guidance`
-     capability (§4) MUST omit it.
+     configuration, not a failure. A bridge that does not list the
+     `query.guidance` feature (§4) MUST omit it.
    - `attended` (boolean, optional) — whether **a human is expected at the
      reader's machine**. The fact the machine's owner declared, carried as
      itself. `true` means someone is there and an agent should narrate; `false`
@@ -227,7 +326,7 @@ Fault handling, all of which keep the session alive once established (§3):
    yields an error response and the session keeps running. Only the conditions in
    §6 (teardown) end it.
 
-## 4. Capture modes and capabilities
+## 4. Capture modes and features
 
 **Capture mode** is chosen once, at `hello`, and fixes how speech is captured for
 the whole session:
@@ -256,59 +355,96 @@ starts doing so and one when it stops, so a human reading that log later is not
 baffled by a stretch with no speech in it.
 
 A bridge may still offer a human-facing channel that is audible in `silent`
-mode — see the `announce` capability below. It bypasses the interception rather
+mode — see the `interact.announce` feature below. It bypasses the interception rather
 than defeating it: the point of `silent` is that the *reader's* output is
 captured, not that the machine is mute.
 
-**Capabilities** announce which command groups this bridge can serve. Each value
-names one group:
+**Features** say which commands this bridge serves. A feature name is a
+**group**, a dot, and the **feature**; the group is a heading and is never listed
+on its own. Four groups: `input` acts on the computer as its user would;
+`interact` is the agent and the person at the machine talking to each other;
+`query` reads what the reader says, shows or knows, changing nothing; and
+`controlScreenReader` changes the reader itself.
 
-| Capability | Commands it covers |
+| Feature | Commands it covers |
 |---|---|
-| `speech` | `getSpeech`, `getLastSpeech`, `getNextSpeechIndex`, `waitForSpeech`, `waitForSpeechToFinish` |
-| `braille` | `getBraille` |
-| `gestures` | `pressGesture` |
-| `typing` | `typeText` |
-| `focus` | `getFocusInfo` |
-| `state` | `getState`, `setState` |
-| `config` | `getConfig`, `setConfig` |
-| `interact` | `announce`, `askUser`, `waitForUserReply` |
-| `log` | `getLog`, `getLogPosition`, `waitForLog`, `setLogLevel` |
-| `guidance` | `getGuidance` |
-| `document` | `getDocumentSnapshot` |
+| `input.keys` | `pressGesture` |
+| `input.text` | `typeText` |
+| `interact.announce` | `announce` |
+| `interact.ask` | `askUser`, `waitForUserReply` |
+| `interact.listen` | `listenToUser` |
+| `query.speech` | `getSpeech`, `getLastSpeech`, `getNextSpeechIndex`, `waitForSpeech`, `waitForSpeechToFinish` |
+| `query.braille` | `getBraille` |
+| `query.focus` | `getFocusInfo` |
+| `query.state` | `getState` |
+| `query.config` | `getConfig` |
+| `query.log` | `getLog`, `getLogPosition`, `waitForLog` |
+| `query.page` | `getDocumentSnapshot` |
+| `query.guidance` | `getGuidance` |
+| `controlScreenReader.state` | `setState` |
+| `controlScreenReader.config` | `setConfig` |
+| `controlScreenReader.logLevel` | `setLogLevel` |
+
+The table is published in `schema.json` as each command's `feature`, and `poe
+gate-schema` fails when this table and the schema disagree.
 
 Rules:
 
-- A consumer **must ignore an unknown capability string**, so the set can grow
-  without breaking older peers. (This is the one forward-compatibility carve-out
-  beyond "ignore unknown fields".)
-- **A bridge must not reject an unrecognised `persona`** (§3), for the same
-  reason and with the same shape. The set of personas is defined by the server
-  (spec 0029) and can grow; if adding one could fail a handshake, adding one
-  would mean a synchronised release across every bridge that exists. A bridge
-  that does not know a persona serves whatever it would serve generally and says
-  that it did not recognise it — degrade, never error. This is also why the field
-  crosses the wire as a plain string: a closed enumeration would make the
-  validator reject the value before any bridge logic could degrade.
-  `getGuidance`'s `recognised` is where a bridge says so out loud.
-- **`guidance` is the first capability that gates something other than a tool.**
-  Every other one names commands an agent calls; this one exists because the
-  bridge is the only party that can write down what a persona's vocabulary IS on
-  its own reader (§3, spec 0029) — the server's own documents state the rule and
-  cannot state the instances, since they are keystrokes on one platform and touch
-  gestures on another. A bridge with nothing reader-specific to say simply does
-  not announce it, and the agent falls back on the server's documents alone.
-- A command whose group is **not** in the announced set may be rejected with a
-  normal error response. **The NVDA bridge announces all eleven groups** —
-  `speech`, `braille`, `gestures`, `focus`, `state`, `config`, `interact`,
-  `typing`, `log`, `guidance` and `document`. (This paragraph read "`focus`, `state` and
-  `config` are defined by this contract and served by no bridge yet" long after
-  all three were served, which is the same defect class as board entry 11.24(a):
-  two documents disagreeing, and this one is the one an outside implementer would
-  trust. Corrected 2026-08-20 with spec 0033, which found it.)
-- `hello`, `ping`, `echo`, and `bye` are lifecycle/diagnostic commands and belong
-  to no capability group; they are always available once the session permits them
-  (§3).
+- **A bridge lists a feature only when it serves all of it**: every command the
+  feature covers, and the meaning of every field that names it. **The server
+  sends a command only to a bridge that listed its feature** — not listed, not
+  sent — so a command whose feature is missing never reaches the wire.
+- **Every feature is listed, including those every bridge has today.** "Every
+  reader can" is a claim about readers not yet built.
+- **The NVDA bridge lists all sixteen.** The VoiceOver bridge lists seven:
+  `input.keys`, `input.text`, `interact.announce`, `interact.ask`,
+  `query.speech`, `query.focus` and `query.guidance`.
+- **`query.guidance` also covers `HelloResult.guidance`** (§3), and is the one
+  feature that gates something other than a command an agent calls: the bridge
+  is the only party that can write down what a persona's vocabulary is on its
+  own reader, since those are keystrokes on one platform and touch gestures on
+  another. A bridge with nothing reader-specific to say does not list it, and
+  the agent falls back on the server's documents alone.
+- **A bridge must not reject an unrecognised `persona`** (§3). The set of
+  personas is defined by the server (spec 0029) and can grow; if adding one
+  could fail a handshake, adding one would mean a synchronised release across
+  every bridge that exists. A bridge that does not know a persona serves
+  whatever it would serve generally and says that it did not recognise it —
+  degrade, never error. This is also why the field crosses the wire as a plain
+  string. `getGuidance`'s `recognised` is where a bridge says so out loud.
+- `hello`, `ping`, `echo`, and `bye` are lifecycle and diagnostic commands and
+  belong to no feature; they are always available once the session permits them
+  (§3), and version 1 gains no fifth.
+
+**Open and closed enums.** An enum is **open** when every consumer must keep a
+value it does not know. Three are, all flowing from a bridge to the server, and
+the schema marks each with `x-open`:
+
+| Enum | Why it grows | What a consumer does with an unknown value |
+|---|---|---|
+| `Feature` | The contract grows by naming new features. | Keeps it; it enables nothing the consumer knows. |
+| `Platform` | A bridge on a new operating system. | Keeps it, and reports it as the bridge sent it. |
+| `ErrorCode` | A refusal may gain a reason. | Treats the error as ordinary and reports its message. |
+
+**Every other enum is closed** and gains no value in version 1: a new value in a
+request enum would be rejected by an older bridge's validator.
+
+**Growing version 1.** What may be added without a version bump, and how each
+addition stays safe for a peer released before it:
+
+- **A new command names a feature the baseline (§8) does not have**, in an
+  existing group (`query.navigator`) or a new one. An older bridge never lists
+  it, so the server never sends the command.
+- **A new request field an older bridge would get wrong names a feature too**,
+  the one it extends plus one more segment (`input.keys.hold`), and the schema
+  marks it `x-requires`. The server sends the field only to a bridge that listed
+  that name.
+- **A new field safe to ignore needs no name**, and the schema marks it
+  `x-ignorable`.
+- **A new result field must be safe to ignore**, because the server that would
+  read it may already be released. A result an older server would misread goes
+  behind a named request field, so a bridge sends it only to a server that
+  asked, or it is version 2.
 
 ## 5. Commands
 
@@ -317,38 +453,49 @@ Every command's `params` and `result` shapes are defined in
 means the command takes no parameters. Summary:
 
 - `hello` — handshake (§3).
-- `ping` → `{ ok: true }` — liveness only; see §6.
+- `ping` → `{ ok: true, suppressing?, conversation? }` — liveness; see §6.
+  `suppressing` is §6.1's; `conversation` is the floor's state (§6.3), absent
+  from a bridge that does not list `interact.listen`. A server can follow the conversation from
+  the heartbeat it already sends, with no extra round trip and nothing pushed.
 - `echo` `{ payload }` → `{ payload }` — returns the payload unchanged, for any
   JSON value; a whole-stack round-trip check.
 - `pressGesture` `{ gestures: [string], graceMs?, announce? }` → `{ pressed:
   [{ gesture, speechFrom, speechTo }], speech: [SpeechEntry], speechFrom,
-  speechTo, state? }` — press the given reader gesture ids in order, blocking
-  until each is processed, then report what was said. Gesture id
-  syntax is **reader-specific** and passes through opaquely: it is the reader's
-  own **user-facing command notation**, as its documentation writes it — for
-  NVDA, the key-combo form from the User Guide (`"NVDA+f7"`, `"control+l"`,
-  `"escape"`), not an internal identifier. The reader-specific bridge maps it to
-  a keypress.
-  - A `"kb:"` **source prefix** says the id names a key on the keyboard rather
-    than something in another of that reader's vocabularies. It is **redundant on
-    a reader whose gesture notation is keystrokes and nothing else** — an NVDA
-    bridge accepts it and the documented form there is prefixless — and
-    **load-bearing on a reader that has more than one vocabulary**: a VoiceOver
-    bridge's unprefixed ids are the reader's own English command names, so
-    `"kb:h"` is the letter key and `"h"` is a command. Which vocabularies a reader
-    has, and therefore whether the prefix means anything, is that reader's
-    guidance to state (`getGuidance`).
-  - A reader's **modifier SYMBOL** — `NVDA` on one reader, `vo` on another — is a
-    token the bridge RESOLVES against that machine, and never a key the caller
-    spells out. Both readers let the person choose which physical keys their
-    modifier is (Insert, Extended Insert or Caps Lock there; Control-Option, Caps
-    Lock, or either here), so `"NVDA+f7"` and `"vo+m"` name an ACT rather than a
-    keystroke, and the same id means the same act on two machines whose keys
-    differ. A bridge that cannot resolve its own symbol — the choice is
-    unreadable, or is a key it cannot synthesize — **fails by name and presses
-    nothing**, because approximating it would send the wrong keys with total
-    confidence. Which symbol a reader has, if any, is that reader's guidance to
-    state.
+  speechTo, state? }` — press the given key ids in order, blocking until each is
+  processed, then report what was said. **Key ids are written in the contract's
+  notation**, published in `schema.json` under `keyNotation` and parsed by
+  `parse_gesture` in `protocol.py`:
+  - **An id is tokens joined by `+`, pressed together**: every modifier held,
+    then the remaining keys pressed together, then all released in reverse —
+    `control+pageUp`, `sr+f7`, `leftArrow+rightArrow`. **The list is a
+    sequence**: a layered command is two entries. Case does not matter, there
+    are no spaces, and the `+` key is written `plus`.
+  - **Keys are named as the platform's own documentation names them**, from the
+    table for the bridge's `machine.platform` (§3). A name is accepted only if
+    that table lists it; synonyms are listed, never guessed. `delete` follows
+    each platform: on Windows it erases forward, and on macOS it is the key
+    Apple calls Delete, which erases backward, with `forwardDelete` for the
+    other. A name another platform's table corrects is refused with the
+    correction (`backspace` on macOS names `delete`).
+  - **A single character names the key that produces it on the active layout**,
+    with Shift added when the layout needs it.
+  - **`sr` is the screen reader's own key on every reader**, resolved by the
+    bridge against that machine — Insert, Extended Insert or Caps Lock on NVDA;
+    Control-Option, Caps Lock, or either on VoiceOver — so the same id means the
+    same act on two machines whose keys differ. A reader also accepts its own
+    name for that key (`nvda` on NVDA, `vo` on VoiceOver, published as
+    `keyNotation.readerKeyAliases`) and refuses another reader's. A bridge that
+    cannot resolve its key **fails by name and presses nothing**.
+  - **There is no source prefix.** Every id is keys; `kb:` is refused with the
+    correction to drop it.
+  - **The whole list is checked before the first press**, so a mistake in the
+    third id does not leave the first two pressed. A refused id is an error with
+    code `invalidGesture` and `data` `{ gesture, reason }` (§2). The reasons are
+    `malformed`, `sourcePrefix`, `modifierAfterKey`, `repeated`, `notOnPlatform`,
+    `otherReader` and `unknownName`, which the parser decides, and
+    `unreachableCharacter` and `readerKeyUnresolved`, which only the bridge can,
+    since it alone knows the active layout and the reader's key. The server
+    never parses an id.
   - `graceMs` (default **100**, `0` to opt out) is the **grace window** of §7.3:
     after each gesture the bridge waits up to that long for the speech it
     caused, and returns as soon as any arrives.
@@ -432,7 +579,28 @@ means the command takes no parameters. Summary:
   reader. A bridge→human hint channel, not agent-facing data: it is audible even
   in `silent` mode (§4), which is its whole purpose, because that is the mode in
   which the person can otherwise hear nothing. The bridge acknowledges that it
-  spoke, never that anyone listened. There is no reply channel in v1.
+  spoke, never that anyone listened.
+- `askUser` `{ prompt }` → `{ ticket }` — put a question to the human and
+  return at once; `waitForUserReply` `{ ticket, timeout? }` → `{ answered, text }`
+  polls for the answer. `text` is what the person sent, and is empty when they
+  acknowledged without words. On a bridge listing `interact.listen`, an answer sent as a
+  message is also queued for `listenToUser`, and a `waitForUserReply` that
+  returns it marks it read.
+- `listenToUser` → `{ state, messages: [{ text, cancelled, sentAt, replyTo?,
+  focusNote? }] }` — every message the person queued, oldest first, each marked
+  read by this call; `state` is the conversation state **after** it (§6.3).
+  `cancelled` is true when the person opened the message dialog and sent
+  nothing, and `text` is then empty. `sentAt` is on `emittedAt`'s clock (§7.1),
+  so a message can be placed among speech entries. `replyTo` is the `askUser`
+  ticket a message answered. `focusNote` is present only when focus did not
+  return, after the dialog, to where it was before, and names both places:
+  losing focus can close a menu or commit an edit, so the agent should blame the
+  dialog and look again rather than blame the application.
+
+  **It never blocks.** While the person is typing it answers
+  `{ state: "typing", messages: [] }` at once. A bridge serves one request at a
+  time, so a held request would block every other; waiting for the person is the
+  server's job.
 - `bye` → `{ ok: true }` — the server asks to end the session (§6).
 - `getLog` `{ sincePosition?, lastSeconds?, commandId?, windows?, minLevel?,
   contains?, exclude?, fields?, maxEntries? }` → `{ text, entries, matched,
@@ -695,6 +863,39 @@ end. Reading it the other way costs round trips.
 Attendance is **read-only for the same reason the cap is**: an agent that could
 declare the room empty could switch off its own obligation to narrate.
 
+### 6.3 The floor — the person can speak first
+
+A bridge that lists `interact.listen` lets the person at the reader stop the agent
+and tell it something at any moment, without ending the session (spec 0058). It
+holds one **conversation state**:
+
+| State | Meaning | Any non-exempt command returns |
+|---|---|---|
+| `idle` | Nothing pending. | its normal result |
+| `typing` | The person's message dialog is open. | error, `code` `userIsTyping` |
+| `sent` | At least one message is unread. | error, `code` `listenFirst` |
+
+The refusal's `message` names `listenToUser` in words for whoever reads it; the
+`code` is what a consumer acts on.
+
+**Exempt, and always answered:** `ping` (refusing the heartbeat would end the
+session), `bye` (leaving is always possible), `listenToUser` (the way out of
+`sent`), and `waitForUserReply` (an agent waiting for an answer is already
+listening). Reading the queue — with `listenToUser`, or a `waitForUserReply` that
+returns the message — returns the state to `idle`.
+
+**The floor is not instantaneous.** A command already executing when the person
+takes the floor completes; the refusal applies from the next command, and a
+multi-step command stops before its next step.
+
+While the dialog is open the bridge makes sure the person can hear: it lifts
+suppression as `askUser` does, and re-suppresses afterwards, marked audibly as
+§6.1 rule 4 requires. Nothing spoken while the dialog is open is captured, so an
+agent never reads the person's drafts as the application's speech. The
+inactivity watchdog does not run while the person is typing, and `listenToUser`
+resets it as an ordinary command does, so an agent that only waits for the
+person is not abandoned. `ping` still resets nothing.
+
 ## 7. Index semantics
 
 Captured speech and braille each form an append-only log with **monotonically
@@ -828,14 +1029,39 @@ effect land".
 ## 8. Versioning policy
 
 - Compatibility is decided by **exact `protocolVersion` equality** at `hello`
-  (§3). There is no negotiation yet.
-- Two forward-compatibility rules soften that: unknown **object fields** are
-  ignored (§2), and unknown **capability strings** are ignored (§4).
-- `protocolVersion` 1 is pre-release: it may be amended in place until an external
-  (non-Python) bridge depends on it. After that, an incompatible change bumps the
-  version and ships a new `specs/wire/vN/` directory.
+  (§3). There is no negotiation.
+- Three forward-compatibility rules soften that: unknown **object fields** are
+  ignored (§2), an unknown value of an **open enum** is kept (§4), and an
+  addition made under §4's growth rules is one a released peer never sees or
+  safely ignores.
+- **Version 1 is frozen at `specs/wire/v1/baseline.json`**, a committed copy of
+  `schema.json` as last released. Against it, a change may only add, and never:
+  remove or rename a command, a `$defs` type, a property or a feature; move a
+  command to a different feature; change a property's type; make an optional
+  property required, or add a required one; add, remove or change a default;
+  remove a value from an enum, or add one to a closed enum; set
+  `additionalProperties` to anything but `true`. Every property added after the
+  baseline has a default and declares `x-ignorable` or `x-requires`, and every
+  command added after it names a feature the baseline lacks. `poe gate-freeze`
+  checks all of it.
+- **Only a release moves the baseline**: the PR that bumps a component's version
+  runs `uv run poe freeze-wire`, which copies `schema.json` over it. Until
+  `0.1.0` is tagged, a hand edit needs the maintainer's approval in
+  conversation; after it, none.
+- **Anything the freeze forbids is version 2**, in a new `specs/wire/v2/`. The
+  server keeps a list of the versions it accepts, so a version-2 server keeps 1
+  for as long as released bridges speak it.
 
-**Amendments made in place under that rule**, newest first:
+**Amendments made in place before the freeze**, newest first. This list is
+closed: the baseline was written by the last of them.
+
+- **2026-12-04** — the last in-place amendment, made before the first release
+  (specs 0060 and 0061). `HelloResult.capabilities` is replaced by `features`
+  (§4), and `Capability` leaves the contract; `HelloResult.machine` is added
+  (§3); `pressGesture`'s ids move from each reader's own notation to the
+  contract's (§5); `ErrorInfo.data` and `ErrorCode.invalidGesture` are added
+  (§2); `Feature`, `Platform` and `ErrorCode` are declared open (§4). The
+  baseline is written from the result.
 
 - **2026-08-29** — §1 rewritten around the **local endpoint** (spec 0044): the
   named pipe becomes one host's spelling of it, POSIX gets the Unix-socket

@@ -2,9 +2,9 @@
 //
 // ROLE: generated adapter. The server's private binding of the published wire
 // contract -- envelope types, per-command params and results, the command and
-// capability constants, and the supported protocol versions. NO BEHAVIOUR
+// feature constants, and the supported protocol versions. NO BEHAVIOUR
 // beyond marshalling.
-// IMPORTED BY: adapters/bridge only. Nothing under domain/ may import this
+// IMPORTED BY: adapters/bridge, and adapters/mcp for the key tables. Nothing under domain/ may import this
 // package; that rule is what keeps a future wire v2 from rewriting the domain,
 // and tests/architecture/imports_test.go enforces it.
 //
@@ -74,6 +74,7 @@ const (
 	CommandSetLogLevel           Command = "setLogLevel"
 	CommandGetGuidance           Command = "getGuidance"
 	CommandGetDocumentSnapshot   Command = "getDocumentSnapshot"
+	CommandListenToUser          Command = "listenToUser"
 	CommandBye                   Command = "bye"
 )
 
@@ -87,24 +88,6 @@ const (
 	BrowseModeNone   BrowseMode = "none"
 )
 
-// Capability is a closed value set in the wire contract.
-type Capability string
-
-// The values Capability may take.
-const (
-	CapabilitySpeech   Capability = "speech"
-	CapabilityBraille  Capability = "braille"
-	CapabilityGestures Capability = "gestures"
-	CapabilityFocus    Capability = "focus"
-	CapabilityState    Capability = "state"
-	CapabilityConfig   Capability = "config"
-	CapabilityInteract Capability = "interact"
-	CapabilityTyping   Capability = "typing"
-	CapabilityLog      Capability = "log"
-	CapabilityGuidance Capability = "guidance"
-	CapabilityDocument Capability = "document"
-)
-
 // CaptureMode is a closed value set in the wire contract.
 type CaptureMode string
 
@@ -112,6 +95,49 @@ type CaptureMode string
 const (
 	CaptureModeSilent CaptureMode = "silent"
 	CaptureModeLive   CaptureMode = "live"
+)
+
+// ConversationState is a closed value set in the wire contract.
+type ConversationState string
+
+// The values ConversationState may take.
+const (
+	ConversationStateIdle   ConversationState = "idle"
+	ConversationStateTyping ConversationState = "typing"
+	ConversationStateSent   ConversationState = "sent"
+)
+
+// ErrorCode is an open value set: a peer may send a value not listed here, and it is kept.
+type ErrorCode string
+
+// The values ErrorCode may take.
+const (
+	ErrorCodeUserIsTyping   ErrorCode = "userIsTyping"
+	ErrorCodeListenFirst    ErrorCode = "listenFirst"
+	ErrorCodeInvalidGesture ErrorCode = "invalidGesture"
+)
+
+// Feature is an open value set: a peer may send a value not listed here, and it is kept.
+type Feature string
+
+// The values Feature may take.
+const (
+	FeatureInputKeys                   Feature = "input.keys"
+	FeatureInputText                   Feature = "input.text"
+	FeatureInteractAnnounce            Feature = "interact.announce"
+	FeatureInteractAsk                 Feature = "interact.ask"
+	FeatureInteractListen              Feature = "interact.listen"
+	FeatureQuerySpeech                 Feature = "query.speech"
+	FeatureQueryBraille                Feature = "query.braille"
+	FeatureQueryFocus                  Feature = "query.focus"
+	FeatureQueryState                  Feature = "query.state"
+	FeatureQueryConfig                 Feature = "query.config"
+	FeatureQueryLog                    Feature = "query.log"
+	FeatureQueryPage                   Feature = "query.page"
+	FeatureQueryGuidance               Feature = "query.guidance"
+	FeatureControlScreenReaderState    Feature = "controlScreenReader.state"
+	FeatureControlScreenReaderConfig   Feature = "controlScreenReader.config"
+	FeatureControlScreenReaderLogLevel Feature = "controlScreenReader.logLevel"
 )
 
 // LogLevel is a closed value set in the wire contract.
@@ -125,6 +151,15 @@ const (
 	LogLevelInfo         LogLevel = "info"
 	LogLevelWarning      LogLevel = "warning"
 	LogLevelError        LogLevel = "error"
+)
+
+// Platform is an open value set: a peer may send a value not listed here, and it is kept.
+type Platform string
+
+// The values Platform may take.
+const (
+	PlatformWindows Platform = "windows"
+	PlatformMacos   Platform = "macos"
 )
 
 // TruncatedBy is a closed value set in the wire contract.
@@ -155,6 +190,17 @@ type AskUserParams struct {
 // AskUserResult is the wire shape of the same name.
 type AskUserResult struct {
 	Ticket string `json:"ticket"`
+}
+
+// AuthenticateRequest is the wire shape of the same name.
+type AuthenticateRequest struct {
+	Type     string `json:"type"`
+	Password string `json:"password"`
+}
+
+// Authenticated is the wire shape of the same name.
+type Authenticated struct {
+	Type string `json:"type"`
 }
 
 // BrailleEntry is the wire shape of the same name.
@@ -207,7 +253,9 @@ type EchoResult struct {
 
 // ErrorInfo is the wire shape of the same name.
 type ErrorInfo struct {
-	Message string `json:"message"`
+	Message string            `json:"message"`
+	Code    *ErrorCode        `json:"code,omitempty"`
+	Data    map[string]string `json:"data,omitempty"`
 }
 
 // FocusInfoResult is the wire shape of the same name.
@@ -283,7 +331,8 @@ type HelloParams struct {
 type HelloResult struct {
 	ProtocolVersion int                 `json:"protocolVersion"`
 	Reader          ReaderInfo          `json:"reader"`
-	Capabilities    []Capability        `json:"capabilities"`
+	Machine         MachineInfo         `json:"machine"`
+	Features        []Feature           `json:"features"`
 	Mode            CaptureMode         `json:"mode"`
 	Synth           string              `json:"synth"`
 	LogPath         string              `json:"logPath"`
@@ -300,6 +349,12 @@ type LastSpeechResult struct {
 	Index       int     `json:"index"`
 	LogPosition *int    `json:"logPosition,omitempty"`
 	EmittedAt   *string `json:"emittedAt,omitempty"`
+}
+
+// ListenToUserResult is the wire shape of the same name.
+type ListenToUserResult struct {
+	State    ConversationState `json:"state"`
+	Messages []UserMessage     `json:"messages"`
 }
 
 // LogLevelResult is the wire shape of the same name.
@@ -326,6 +381,14 @@ type LogSliceResult struct {
 	ToCommandId     *int     `json:"toCommandId,omitempty"`
 }
 
+// MachineInfo is the wire shape of the same name.
+type MachineInfo struct {
+	Platform        Platform `json:"platform"`
+	PlatformVersion string   `json:"platformVersion"`
+	Language        string   `json:"language"`
+	KeyboardLayout  string   `json:"keyboardLayout"`
+}
+
 // NextIndexResult is the wire shape of the same name.
 type NextIndexResult struct {
 	Index int `json:"index"`
@@ -341,8 +404,9 @@ type NormalizedSetting struct {
 
 // PingResult is the wire shape of the same name.
 type PingResult struct {
-	OK          *bool `json:"ok,omitempty"`
-	Suppressing *bool `json:"suppressing,omitempty"`
+	OK           *bool              `json:"ok,omitempty"`
+	Suppressing  *bool              `json:"suppressing,omitempty"`
+	Conversation *ConversationState `json:"conversation,omitempty"`
 }
 
 // PressGestureParams is the wire shape of the same name.
@@ -356,6 +420,13 @@ type PressGestureParams struct {
 type ReaderInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+}
+
+// Refused is the wire shape of the same name.
+type Refused struct {
+	Type    string `json:"type"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
 }
 
 // Request is the wire shape of the same name.
@@ -446,6 +517,15 @@ type TypeResult struct {
 	State      *StateResult  `json:"state,omitempty"`
 }
 
+// UserMessage is the wire shape of the same name.
+type UserMessage struct {
+	Text      string  `json:"text"`
+	Cancelled bool    `json:"cancelled"`
+	SentAt    string  `json:"sentAt"`
+	ReplyTo   *string `json:"replyTo,omitempty"`
+	FocusNote *string `json:"focusNote,omitempty"`
+}
+
 // WaitForLogParams is the wire shape of the same name.
 type WaitForLogParams struct {
 	Timeout  *float64  `json:"timeout,omitempty"`
@@ -496,4 +576,238 @@ type WaitToFinishParams struct {
 // WaitToFinishResult is the wire shape of the same name.
 type WaitToFinishResult struct {
 	Finished bool `json:"finished"`
+}
+
+// CommandFeature is the feature a bridge must list before it is sent cmd; false is a lifecycle command,
+// which belongs to none, or a command this binding does not know.
+func CommandFeature(cmd Command) (Feature, bool) {
+	switch cmd {
+	case CommandPressGesture:
+		return "input.keys", true
+	case CommandTypeText:
+		return "input.text", true
+	case CommandGetSpeech:
+		return "query.speech", true
+	case CommandGetLastSpeech:
+		return "query.speech", true
+	case CommandGetNextSpeechIndex:
+		return "query.speech", true
+	case CommandWaitForSpeech:
+		return "query.speech", true
+	case CommandWaitForSpeechToFinish:
+		return "query.speech", true
+	case CommandGetBraille:
+		return "query.braille", true
+	case CommandGetFocusInfo:
+		return "query.focus", true
+	case CommandGetState:
+		return "query.state", true
+	case CommandSetState:
+		return "controlScreenReader.state", true
+	case CommandGetConfig:
+		return "query.config", true
+	case CommandSetConfig:
+		return "controlScreenReader.config", true
+	case CommandAnnounce:
+		return "interact.announce", true
+	case CommandAskUser:
+		return "interact.ask", true
+	case CommandWaitForUserReply:
+		return "interact.ask", true
+	case CommandGetLog:
+		return "query.log", true
+	case CommandGetLogPosition:
+		return "query.log", true
+	case CommandWaitForLog:
+		return "query.log", true
+	case CommandSetLogLevel:
+		return "controlScreenReader.logLevel", true
+	case CommandGetGuidance:
+		return "query.guidance", true
+	case CommandGetDocumentSnapshot:
+		return "query.page", true
+	case CommandListenToUser:
+		return "interact.listen", true
+	}
+	return "", false
+}
+
+// KeyNotation is one platform's key names, each lower-case spelling mapped to its name.
+type KeyNotation struct {
+	Modifiers   map[string]string
+	Keys        map[string]string
+	Corrections map[string]string
+}
+
+// ReaderKey is the screen reader's own key, on every platform.
+const ReaderKey = "sr"
+
+// ReaderKeyAliases is each reader's own spelling of ReaderKey, keyed by reader name.
+func ReaderKeyAliases() map[string]string {
+	return map[string]string{
+		"nvda":      "nvda",
+		"voiceover": "vo",
+	}
+}
+
+// KeyNotations is every platform's table, built afresh on each call.
+func KeyNotations() map[Platform]KeyNotation {
+	return map[Platform]KeyNotation{
+		PlatformWindows: {
+			Modifiers: map[string]string{
+				"alt":     "alt",
+				"control": "control",
+				"ctrl":    "control",
+				"shift":   "shift",
+				"win":     "windows",
+				"windows": "windows",
+			},
+			Keys: map[string]string{
+				"applications":   "applications",
+				"backspace":      "backspace",
+				"capslock":       "capsLock",
+				"delete":         "delete",
+				"down":           "downArrow",
+				"downarrow":      "downArrow",
+				"end":            "end",
+				"enter":          "enter",
+				"esc":            "escape",
+				"escape":         "escape",
+				"f1":             "f1",
+				"f10":            "f10",
+				"f11":            "f11",
+				"f12":            "f12",
+				"f13":            "f13",
+				"f14":            "f14",
+				"f15":            "f15",
+				"f16":            "f16",
+				"f17":            "f17",
+				"f18":            "f18",
+				"f19":            "f19",
+				"f2":             "f2",
+				"f20":            "f20",
+				"f21":            "f21",
+				"f22":            "f22",
+				"f23":            "f23",
+				"f24":            "f24",
+				"f3":             "f3",
+				"f4":             "f4",
+				"f5":             "f5",
+				"f6":             "f6",
+				"f7":             "f7",
+				"f8":             "f8",
+				"f9":             "f9",
+				"home":           "home",
+				"insert":         "insert",
+				"left":           "leftArrow",
+				"leftarrow":      "leftArrow",
+				"numlock":        "numLock",
+				"numpad0":        "numpad0",
+				"numpad1":        "numpad1",
+				"numpad2":        "numpad2",
+				"numpad3":        "numpad3",
+				"numpad4":        "numpad4",
+				"numpad5":        "numpad5",
+				"numpad6":        "numpad6",
+				"numpad7":        "numpad7",
+				"numpad8":        "numpad8",
+				"numpad9":        "numpad9",
+				"numpaddecimal":  "numpadDecimal",
+				"numpaddivide":   "numpadDivide",
+				"numpadenter":    "numpadEnter",
+				"numpadminus":    "numpadMinus",
+				"numpadmultiply": "numpadMultiply",
+				"numpadplus":     "numpadPlus",
+				"pagedown":       "pageDown",
+				"pageup":         "pageUp",
+				"pause":          "pause",
+				"printscreen":    "printScreen",
+				"right":          "rightArrow",
+				"rightarrow":     "rightArrow",
+				"scrolllock":     "scrollLock",
+				"space":          "space",
+				"tab":            "tab",
+				"up":             "upArrow",
+				"uparrow":        "upArrow",
+			},
+			Corrections: map[string]string{
+				"forwarddelete": "delete",
+				"return":        "enter",
+			},
+		},
+		PlatformMacos: {
+			Modifiers: map[string]string{
+				"alt":     "option",
+				"cmd":     "command",
+				"command": "command",
+				"control": "control",
+				"ctrl":    "control",
+				"fn":      "fn",
+				"option":  "option",
+				"shift":   "shift",
+			},
+			Keys: map[string]string{
+				"capslock":       "capsLock",
+				"delete":         "delete",
+				"down":           "downArrow",
+				"downarrow":      "downArrow",
+				"end":            "end",
+				"enter":          "return",
+				"esc":            "escape",
+				"escape":         "escape",
+				"f1":             "f1",
+				"f10":            "f10",
+				"f11":            "f11",
+				"f12":            "f12",
+				"f13":            "f13",
+				"f14":            "f14",
+				"f15":            "f15",
+				"f16":            "f16",
+				"f17":            "f17",
+				"f18":            "f18",
+				"f19":            "f19",
+				"f2":             "f2",
+				"f20":            "f20",
+				"f3":             "f3",
+				"f4":             "f4",
+				"f5":             "f5",
+				"f6":             "f6",
+				"f7":             "f7",
+				"f8":             "f8",
+				"f9":             "f9",
+				"forwarddelete":  "forwardDelete",
+				"home":           "home",
+				"left":           "leftArrow",
+				"leftarrow":      "leftArrow",
+				"numpad0":        "numpad0",
+				"numpad1":        "numpad1",
+				"numpad2":        "numpad2",
+				"numpad3":        "numpad3",
+				"numpad4":        "numpad4",
+				"numpad5":        "numpad5",
+				"numpad6":        "numpad6",
+				"numpad7":        "numpad7",
+				"numpad8":        "numpad8",
+				"numpad9":        "numpad9",
+				"numpaddecimal":  "numpadDecimal",
+				"numpaddivide":   "numpadDivide",
+				"numpadenter":    "numpadEnter",
+				"numpadminus":    "numpadMinus",
+				"numpadmultiply": "numpadMultiply",
+				"numpadplus":     "numpadPlus",
+				"pagedown":       "pageDown",
+				"pageup":         "pageUp",
+				"return":         "return",
+				"right":          "rightArrow",
+				"rightarrow":     "rightArrow",
+				"space":          "space",
+				"tab":            "tab",
+				"up":             "upArrow",
+				"uparrow":        "upArrow",
+			},
+			Corrections: map[string]string{
+				"backspace": "delete",
+			},
+		},
+	}
 }

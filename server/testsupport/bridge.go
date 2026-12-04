@@ -21,8 +21,11 @@ type BridgeOptions struct {
 	// Zero value announces a generic reader.
 	Reader wire.ReaderInfo
 
-	// Nil announces every group; an empty non-nil slice announces none.
-	Capabilities []wire.Capability
+	// Nil lists every feature; an empty non-nil slice lists none.
+	Features []wire.Feature
+
+	// Zero value describes a generic Windows machine.
+	Machine wire.MachineInfo
 
 	// Zero means this server's own version.
 	ProtocolVersion int
@@ -48,20 +51,35 @@ type FakeBridge struct {
 
 	mu       sync.Mutex
 	handlers map[wire.Command]func(params json.RawMessage) (any, error)
-	received []wire.Command
-	byeSeen  bool
-	persona  string
-	conn     net.Conn
+	// conversation nil answers a ping without the field, as a bridge without `interact.listen` does.
+	conversation *wire.ConversationState
+	received     []wire.Command
+	byeSeen      bool
+	persona      string
+	conn         net.Conn
 }
 
-func EveryWireCapability() []wire.Capability {
-	return []wire.Capability{
-		wire.CapabilitySpeech, wire.CapabilityBraille, wire.CapabilityGestures,
-		wire.CapabilityFocus, wire.CapabilityState, wire.CapabilityConfig,
-		wire.CapabilityInteract, wire.CapabilityTyping, wire.CapabilityLog,
-		wire.CapabilityGuidance,
+func EveryWireFeature() []wire.Feature {
+	return []wire.Feature{
+		wire.FeatureInputKeys, wire.FeatureInputText,
+		wire.FeatureInteractAnnounce, wire.FeatureInteractAsk, wire.FeatureInteractListen,
+		wire.FeatureQuerySpeech, wire.FeatureQueryBraille, wire.FeatureQueryFocus,
+		wire.FeatureQueryState, wire.FeatureQueryConfig, wire.FeatureQueryLog,
+		wire.FeatureQueryPage, wire.FeatureQueryGuidance,
+		wire.FeatureControlScreenReaderState, wire.FeatureControlScreenReaderConfig,
+		wire.FeatureControlScreenReaderLogLevel,
 	}
 }
+
+// Refusal is a handler error that the bridge answers with an error code as well as its message.
+type Refusal struct {
+	Code    wire.ErrorCode
+	Message string
+	// Data is sent as the error's details; nil sends none.
+	Data map[string]string
+}
+
+func (r *Refusal) Error() string { return r.Message }
 
 // DefaultGuidanceText is unlike anything the server writes, so it could only have come from the bridge.
 const DefaultGuidanceText = "# fakereader's own guidance\n\nPress the fake key to do the fake thing.\n"
@@ -70,8 +88,16 @@ func NewFakeBridge(opts BridgeOptions) *FakeBridge {
 	if opts.Reader.Name == "" {
 		opts.Reader = wire.ReaderInfo{Name: "fakereader", Version: "1.0"}
 	}
-	if opts.Capabilities == nil {
-		opts.Capabilities = EveryWireCapability()
+	if opts.Features == nil {
+		opts.Features = EveryWireFeature()
+	}
+	if opts.Machine.Platform == "" {
+		opts.Machine = wire.MachineInfo{
+			Platform:        wire.PlatformWindows,
+			PlatformVersion: "Windows 11 24H2",
+			Language:        "en_US",
+			KeyboardLayout:  "US",
+		}
 	}
 	if opts.ProtocolVersion == 0 {
 		opts.ProtocolVersion = wire.ProtocolVersion
@@ -90,6 +116,13 @@ func (b *FakeBridge) Handle(cmd wire.Command, fn func(params json.RawMessage) (a
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.handlers[cmd] = fn
+}
+
+// SetConversation is what every later ping reports.
+func (b *FakeBridge) SetConversation(state wire.ConversationState) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.conversation = &state
 }
 
 func (b *FakeBridge) Received() []wire.Command {
@@ -138,6 +171,7 @@ func (b *FakeBridge) serve(conn net.Conn) {
 		b.mu.Lock()
 		b.received = append(b.received, command)
 		handler, hasHandler := b.handlers[command]
+		conversation := b.conversation
 		if command == wire.CommandBye {
 			b.byeSeen = true
 		}
@@ -153,7 +187,7 @@ func (b *FakeBridge) serve(conn net.Conn) {
 			result = b.helloResult()
 		case command == wire.CommandPing:
 			ok := true
-			result = wire.PingResult{OK: &ok, Suppressing: b.opts.Suppressing}
+			result = wire.PingResult{OK: &ok, Suppressing: b.opts.Suppressing, Conversation: conversation}
 		case command == wire.CommandBye:
 			ok := true
 			result = wire.AckResult{OK: &ok}
@@ -201,14 +235,15 @@ func (b *FakeBridge) helloResult() wire.HelloResult {
 	result := wire.HelloResult{
 		ProtocolVersion: b.opts.ProtocolVersion,
 		Reader:          b.opts.Reader,
-		Capabilities:    b.opts.Capabilities,
+		Machine:         b.opts.Machine,
+		Features:        b.opts.Features,
 		Mode:            wire.CaptureModeSilent,
 		Synth:           b.opts.Synth,
 		LogPath:         b.opts.LogPath,
 		SilenceCap:      b.opts.SilenceCap,
 		Attended:        b.opts.Attended,
 	}
-	if !b.opts.OmitHandshakeGuidance && b.announces(wire.CapabilityGuidance) {
+	if !b.opts.OmitHandshakeGuidance && b.announces(wire.FeatureQueryGuidance) {
 		result.Guidance = b.guidanceDocument()
 	}
 	return result
@@ -239,9 +274,9 @@ func (b *FakeBridge) handlerFor(command wire.Command) func(json.RawMessage) (any
 	return b.handlers[command]
 }
 
-func (b *FakeBridge) announces(capability wire.Capability) bool {
-	for _, announced := range b.opts.Capabilities {
-		if announced == capability {
+func (b *FakeBridge) announces(feature wire.Feature) bool {
+	for _, listed := range b.opts.Features {
+		if listed == feature {
 			return true
 		}
 	}
@@ -252,6 +287,11 @@ func (b *FakeBridge) respond(conn net.Conn, id int, result any, failure error) e
 	response := wire.Response{ID: id}
 	if failure != nil {
 		response.Error = &wire.ErrorInfo{Message: failure.Error()}
+		var refusal *Refusal
+		if errors.As(failure, &refusal) {
+			response.Error.Code = &refusal.Code
+			response.Error.Data = refusal.Data
+		}
 	} else if result != nil {
 		encoded, err := json.Marshal(result)
 		if err != nil {

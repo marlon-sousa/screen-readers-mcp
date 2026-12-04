@@ -18,8 +18,16 @@ from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
 from .protocol import (
 	COMMAND_SHAPES,
+	KEY_NOTATION,
+	OPEN_ENUMS,
+	PREAMBLE_SHAPES,
 	PROTOCOL_VERSION,
+	READER_KEY,
+	READER_KEY_ALIASES,
+	WIRE_IGNORABLE,
+	WIRE_REQUIRES,
 	Command,
+	PreambleType,
 	Request,
 	Response,
 )
@@ -77,9 +85,16 @@ def _schema_for(tp: Any, defs: dict[str, Any]) -> dict[str, Any]:
 			defs[name] = _object_schema(tp, defs)
 		return {"$ref": f"#/$defs/{name}"}
 
-	# Enums are all ``StrEnum`` in this contract: a closed set of string values.
+	# Enums are all ``StrEnum``; an open one lists the values known today, and a consumer keeps any other.
 	if isinstance(tp, type) and issubclass(tp, enum.Enum):
-		return {"type": "string", "enum": [cast("Any", m).value for m in tp]}
+		fragment: dict[str, Any] = {
+			"title": tp.__name__,
+			"type": "string",
+			"enum": [cast("Any", m).value for m in tp],
+		}
+		if tp in OPEN_ENUMS:
+			fragment["x-open"] = True
+		return fragment
 
 	# Scalars. bool before int: bool is an int subclass but a distinct JSON type.
 	if tp is bool:
@@ -120,6 +135,10 @@ def _object_schema(tp: type[Any], defs: dict[str, Any]) -> dict[str, Any]:
 	required: list[str] = []
 	for f in dataclasses.fields(tp):
 		properties[f.name] = _schema_for(hints[f.name], defs)
+		if f.metadata.get(WIRE_IGNORABLE):
+			properties[f.name]["x-ignorable"] = True
+		if WIRE_REQUIRES in f.metadata:
+			properties[f.name]["x-requires"] = str(f.metadata[WIRE_REQUIRES])
 		default = _default_of(f)
 		if default is _NO_DEFAULT:
 			required.append(f.name)
@@ -139,10 +158,12 @@ def build_wire_schema() -> dict[str, Any]:
 		"request": _schema_for(Request, defs),
 		"response": _schema_for(Response, defs),
 	}
+	preamble = {kind.value: _schema_for(PREAMBLE_SHAPES[kind], defs) for kind in PreambleType}
 	commands: dict[str, Any] = {}
 	for command in Command:
 		shape = COMMAND_SHAPES[command]
 		commands[command.value] = {
+			"feature": None if shape.feature is None else shape.feature.value,
 			"params": None if shape.params is None else _schema_for(shape.params, defs),
 			"result": _schema_for(shape.result, defs),
 		}
@@ -152,7 +173,25 @@ def build_wire_schema() -> dict[str, Any]:
 		"protocolVersion": PROTOCOL_VERSION,
 		"$defs": {name: defs[name] for name in sorted(defs)},
 		"envelope": envelope,
+		"preamble": preamble,
 		"commands": commands,
+		"keyNotation": _key_notation(),
+	}
+
+
+def _key_notation() -> dict[str, Any]:
+	"""Each platform's tables, every lower-case spelling mapped to its name, sorted to diff cleanly."""
+	return {
+		"readerKey": READER_KEY,
+		"readerKeyAliases": dict(sorted(READER_KEY_ALIASES.items())),
+		"platforms": {
+			platform.value: {
+				"modifiers": dict(sorted(notation.modifiers.items())),
+				"keys": dict(sorted(notation.keys.items())),
+				"corrections": dict(sorted(notation.corrections.items())),
+			}
+			for platform, notation in KEY_NOTATION.items()
+		},
 	}
 
 

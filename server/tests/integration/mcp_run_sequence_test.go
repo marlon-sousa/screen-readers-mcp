@@ -154,8 +154,8 @@ func TestAPlanCarriesSeveralIntentionsAndComesBackAsOneWindow(t *testing.T) {
 
 func TestARefusedPlanDeliversNoKeystroke(t *testing.T) {
 	h := testsupport.StartMCP(t, testsupport.BridgeOptions{
-		Reader:       wire.ReaderInfo{Name: "nvda", Version: "2026.1"},
-		Capabilities: []wire.Capability{wire.CapabilityGestures, wire.CapabilityInteract},
+		Reader:   wire.ReaderInfo{Name: "nvda", Version: "2026.1"},
+		Features: []wire.Feature{wire.FeatureInputKeys, wire.FeatureInteractAnnounce},
 	})
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
@@ -190,8 +190,8 @@ func TestARefusedPlanDeliversNoKeystroke(t *testing.T) {
 	if !strings.Contains(result.Text, "step 2") {
 		t.Errorf("the refusal %q does not name the step that asked", result.Text)
 	}
-	if !strings.Contains(result.Text, "typing") {
-		t.Errorf("the refusal %q does not name the missing capability", result.Text)
+	if !strings.Contains(result.Text, "input.text") {
+		t.Errorf("the refusal %q does not name the missing feature", result.Text)
 	}
 }
 

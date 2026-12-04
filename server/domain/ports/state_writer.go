@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the StateWriter port (part of the `state` capability).
+// screenreader-mcp domain -- the StateWriter port (the `controlScreenReader.state` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
 // ROLE: domain port, arrives at a reader mode idempotently.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
 // USED BY: the set_state tool controller.
-// HANDED OUT BY: the handshake, only when the reader announced `state`.
+// HANDED OUT BY: the handshake, only when the reader listed `controlScreenReader.state`.
 package ports
 
 type StateWriter interface {

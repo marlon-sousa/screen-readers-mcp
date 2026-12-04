@@ -33,3 +33,14 @@ def test_ping_reports_the_suppression_state(clock: FakeClock) -> None:
 def test_ping_says_nothing_about_speech_before_hello(clock: FakeClock) -> None:
 	# No adapters before hello, so None: neither boolean would be honest.
 	assert PingHandler().execute(make_context(clock), request("ping")).suppressing is None
+
+
+def test_ping_reports_who_holds_the_floor(clock: FakeClock) -> None:
+	ctx = make_context(clock, adapters=adapters_from(FakeAdapterFactory()))
+	assert PingHandler().execute(ctx, request("ping")).conversation is p.ConversationState.IDLE
+	ctx.conversation.take_floor()
+	assert PingHandler().execute(ctx, request("ping")).conversation is p.ConversationState.TYPING
+
+
+def test_ping_answers_while_the_person_holds_the_floor() -> None:
+	assert PingHandler.allowed_while_floor_held is True

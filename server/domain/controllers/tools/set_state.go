@@ -1,6 +1,6 @@
 // screenreader-mcp domain -- the set_state tool.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-// ROLE: controller, gated on state, the same capability as get_state.
+// ROLE: controller, gated on controlScreenReader.state, which get_state's query.state does not imply.
 // USES: ports.StateWriter, through ToolContext.StateWriter().
 // LISTED BY: registry.go.
 // The compare-and-set happens inside the reader, so there is no window between the read and the write.
@@ -20,7 +20,7 @@ var _ Tool = (*SetState)(nil)
 
 func (t *SetState) Name() string { return "set_state" }
 
-func (t *SetState) Capability() entities.Capability { return entities.CapabilityState }
+func (t *SetState) Feature() entities.Feature { return entities.FeatureControlState }
 
 func (t *SetState) Description() string {
 	return "Put the screen reader INTO a mode, rather than toggling it and hoping. " +

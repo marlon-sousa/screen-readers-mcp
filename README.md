@@ -35,15 +35,15 @@ Three links, each talking only to the next:
 ```mermaid
 flowchart LR
     accTitle: The chain from an AI agent to NVDA
-    accDescr: An MCP client speaks MCP over stdio to the screenreader-mcp server. The server speaks JSON lines over a local named pipe or loopback TCP to the NVDA MCP Bridge add-on. The add-on drives NVDA.
+    accDescr: An MCP client speaks MCP over stdio to the screenreader-mcp server. The server speaks JSON lines to the NVDA MCP Bridge add-on, over a local named pipe on the same computer or over TLS from another one. The add-on drives NVDA.
     A["Your MCP client<br/>(Claude Code, …)"] -->|MCP over stdio| B["screenreader-mcp<br/>the server"]
-    B -->|JSON lines over a local<br/>pipe or loopback TCP| C["NVDA MCP Bridge<br/>the add-on"]
+    B -->|JSON lines over a local<br/>pipe, or TLS from<br/>another computer| C["NVDA MCP Bridge<br/>the add-on"]
     C --> D["NVDA"]
 ```
 
 1. **Your MCP client** — Claude Code, or any MCP client — launches the server
    and calls its tools.
-2. **`screenreader-mcp`**, a single Windows executable, translates those tool
+2. **`screenreader-mcp`**, a single executable, translates those tool
    calls into commands for one connected reader. It never connects on its own:
    the agent asks it to.
 3. **NVDA MCP Bridge**, an NVDA add-on, does the work inside NVDA — captures
@@ -52,32 +52,36 @@ flowchart LR
 The two halves are separate programs on purpose. Restarting NVDA is itself
 something a test may want to do, and the server has to survive it.
 
-Everything stays on your machine. The bridge listens on a Windows named pipe, or
-on loopback TCP — never on a routable address.
+By default everything stays on your computer: the bridge listens on a Windows
+named pipe that only your own account can open. To let an agent on another
+computer drive your NVDA, you switch the bridge to TLS in its dialog and choose a
+password; the agent's side then needs the address, the port and the bridge's key
+fingerprint. The add-on's README covers your side, and the server's README,
+under "A reader on another machine", covers theirs.
 
 ## Getting started
 
-There are no published downloads yet; you build both halves from a checkout. You
-need [Go](https://go.dev/dl/) 1.25+, [uv](https://docs.astral.sh/uv/), and NVDA
-2026.1 or later installed.
+You need NVDA 2026.1 or later. Both halves are on the project's
+[Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases), and each has its own version number. They do not need to
+match: what has to match is the **wire protocol version**, which every release
+names in its notes. A server and an add-on that speak the same protocol version
+work together.
 
-### 1. Build the server
+### 1. Download the server
 
-```sh
-uv run poe build-server
-```
+From the newest `screenreader-mcp` release, download
+`screenreader-mcp-<version>-windows-amd64.exe` and keep it anywhere you like. It
+is one file with no runtime to install.
 
-You get `server/screenreader-mcp` — `server/screenreader-mcp.exe` on Windows —
-one statically linked file with no runtime to install.
+On macOS or Linux, for an agent there that drives NVDA on another computer over
+TLS, build the server from source as [CONTRIBUTING.md](CONTRIBUTING.md#building-from-source)
+describes.
 
-### 2. Build and install the add-on
+### 2. Install the add-on
 
-```sh
-uv run poe build-bridge
-```
-
-Open the resulting `nvdaMcpBridge-<version>.nvda-addon` with NVDA and restart
-when prompted.
+From the newest NVDA MCP Bridge release, download
+`nvdaMcpBridge-<version>.nvda-addon`, open it with NVDA, and restart NVDA when
+prompted.
 
 ### 3. Start the bridge
 
@@ -85,9 +89,9 @@ Nothing listens until you say so. Open **NVDA menu (NVDA+n) → Tools → NVDA M
 Bridge…**, and press **Start**. Tick **Start bridge automatically when NVDA
 loads** if you would rather not do this again after every restart.
 
-The same dialog chooses the connection mode — named pipe (the default) or
-loopback TCP — sets what happens when an agent keeps you silent for too long,
-and shows what the bridge is doing right now.
+The same dialog chooses the connection mode — named pipe (the default), or TLS
+for an agent on another computer — sets what happens when an agent keeps you
+silent for too long, and shows what the bridge is doing right now.
 
 ### 4. Register the server with your MCP client
 
@@ -95,9 +99,9 @@ For Claude Code:
 
 ```sh
 # Windows
-claude mcp add --scope user screenreader -- C:\path\to\screen-readers-mcp\server\screenreader-mcp.exe
-# macOS / Linux
-claude mcp add --scope user screenreader -- /path/to/screen-readers-mcp/server/screenreader-mcp
+claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
+# macOS / Linux, built from source
+claude mcp add --scope user screenreader -- /path/to/screenreader-mcp
 ```
 
 No arguments are needed: the binary ships knowing where our bridges listen.
@@ -110,13 +114,15 @@ Ask an agent to check something, and this is the shape of what it does:
 
 1. **`list_readers`** — which readers do I know, and is one listening?
 2. **`connect_reader`** with `reader: "nvda"`, a **capture mode** and a
-   **persona**. The session opens; the reader answers with what it can do, the
-   stance that persona puts the agent under, and what this machine does about
-   long silences.
+   **persona**. The session opens with a one-sentence summary — the reader and
+   its version, the operating system, the reader's language, the keyboard layout,
+   and what this reader does not offer — then the features it lists, the stance
+   that persona puts the agent under, and what this machine does about long
+   silences.
 3. Read **`screenreader://reader-guidance`** — the connected reader's own list
    of the commands that stance may use, resolved out of the running reader
    rather than transcribed, so it is right even where you rebound something.
-4. **`press_gesture`** `["NVDA+control+f"]` — press the keys a user would press,
+4. **`press_gesture`** `["sr+control+f"]` — press the keys a user would press,
    **and read back what the reader said in the same answer**.
 5. Decide whether that is right, and press the next thing.
 6. **`disconnect_reader`** at the end; NVDA gets its speech back.
@@ -169,37 +175,43 @@ retrofitted onto a run that already happened.
 | `validator` | The same driving vocabulary and the same limits, so that "reachable" means the same thing in the agent's report as in a user's, plus introspection to characterise what it finds. It may step outside the vocabulary only to describe a failure it has **already** found, never to get past one, and it says so when it does. |
 | `expert` | Nothing is off limits — the reader's own log, configuration and internals are the instruments it came for — because it is working out how the thing behaves rather than returning a verdict. |
 
-The server states the **rule**; the connected reader states the **instances**.
-Which of NVDA's own commands fall inside an ordinary user's vocabulary is
-something only the NVDA bridge can answer, and it answers it by asking NVDA —
-`inputCore.manager.getAllGestureMappings()`, the same question the Input Gestures
-dialog asks — so a rebound key is described as it actually is on that machine,
-not as the manual says it should be.
+The server states the **rule**; the connected reader states the **instances**:
+which of its own commands fall inside an ordinary user's vocabulary. The reader
+reads them out of itself while it runs, so a rebound key is described as it
+actually is on that machine, not as the manual says it should be. How NVDA does
+this is in [the add-on's README](bridges/nvda/README.md).
 
 ## The tools
 
-Twenty-six tools, and **every one of them is advertised from the moment the
+Twenty-seven tools, and **every one of them is advertised from the moment the
 server starts**. Four work with no session at all; the rest are *gated* — they
 exist, they are listed, and they refuse with a precondition until a reader is
-connected **and** has announced the capability that tool needs. Connecting does
-not add tools and disconnecting does not withdraw them; what changes is what
-they can do.
+connected **and** has listed the **feature** that tool needs — a dotted name
+such as `query.braille` or `input.keys`. NVDA lists all sixteen features;
+VoiceOver lists seven, and has no braille, mode state, configuration, log, page
+snapshot or person-speaks-first. Connecting does not add tools and
+disconnecting does not withdraw them; what changes is what they can do.
+
+When a tool fails, its answer is two text blocks: a sentence to read, then JSON
+to branch on — `{"error": "featureNotOffered", "feature": "query.braille"}`,
+`{"error": "notConnected"}`, `{"error": "invalidGesture", "gesture": …,
+"reason": …}` and so on — so an agent never has to match the wording.
 
 ### Finding and connecting
 
 | Tool | What it does |
 |---|---|
-| `list_readers` | The readers this server can reach, their endpoints in the order they will be tried, and whether something is listening. Liveness is `listening` or `not listening` for a local endpoint, and `unknown` for TCP, which cannot be tested without connecting. |
+| `list_readers` | The readers this server can reach, their endpoints in the order they will be tried, and whether something is listening. Liveness is `listening` or `not listening` for a local endpoint, and `unknown` for TLS, which cannot be tested without connecting. |
 | `connect_reader` | Opens the session. Takes the reader name, a **capture mode** and a **persona** — all three required — and optionally `normalize` and a reader log level. |
 | `disconnect_reader` | Ends the session. The reader restores everything it changed. |
 | `status` | The connection right now — and with a session live it makes a real round trip, so the answer is proof rather than a cached guess. |
 
 **Capture mode** is chosen at connect time and fixed for the session:
 
-- **`silent`** — NVDA's speech is captured and suppressed. The human hears
+- **`silent`** — the reader's speech is captured and suppressed. The human hears
   nothing, capture is deterministic, and nothing waits on audio. This is what an
   automated run wants, and it is the right choice for almost every session.
-- **`live`** — NVDA speaks normally and is captured by observation. Choose it
+- **`live`** — the reader speaks normally and is captured by observation. Choose it
   when a human needs to hear the run as it happens, or when how something
   *sounds* is itself what you are testing.
 
@@ -212,12 +224,8 @@ Silent mode captures speech **in full**: the bridge copies every utterance
 before suppressing it, so nothing an agent reads back is lost, and each
 utterance still carries the log position it was captured at.
 
-It costs one specific thing. NVDA logs the text it is about to speak *after* the
-point where the bridge hands back an empty sequence, so those "Speaking …"
-entries are missing from a silent session. That only shows up if you asked for
-the `debug` or `io` log level, which is the only level they appear at anyway;
-everything else NVDA logs — events, focus changes, script execution, errors — is
-identical either way.
+On NVDA it costs one kind of entry in NVDA's own log, at its most verbose
+levels; [the add-on's README](bridges/nvda/README.md) says which.
 
 **`normalize`** is the other connect-time choice, and most agents should leave
 it alone. Some of what a reader tells you is a **sound** rather than words — the
@@ -240,11 +248,15 @@ session ends.
 | `run_sequence` | Several intentions in **one** call: up to 32 steps and about 30 seconds, dispatched back to back, answered with one merged speech window and a bookmark per step. |
 | `set_state` | Puts the reader **into** a mode, rather than toggling it and hoping. |
 
-**On NVDA**, gestures are written the way NVDA's own User Guide writes them:
-`NVDA+f7`, `control+home`, `downArrow`, `alt+tab`. Not internal identifiers —
-the notation you would read in the documentation or type into Input Gestures.
-Do not copy a combination from memory of a different reader; ask
-`screenreader://reader-guidance`, which reads them out of the running NVDA.
+Keys are written the way the **platform's** own documentation writes them —
+`windows+d` and `control+home` on Windows, `command+q` on a Mac — and the screen
+reader's own key is `sr` on every reader (`nvda` is also accepted on NVDA, `vo`
+on VoiceOver). `+` presses keys together, and the list is a sequence, so a
+layered command is two entries: `["sr+control+shift+a", "m"]`. The bridge
+checks the whole list before pressing anything and refuses, by name, a key its
+platform does not have, pressing nothing. `screenreader://key-notation` lists
+every name; which combinations do what on this reader is
+`screenreader://reader-guidance`, which reads them out of the running reader.
 
 **`run_sequence` has six kinds of step**: `press_gesture`, `type_text`, `delay`
 (a fixed wait, for the *application's* known timing), `settle` (wait for the
@@ -253,7 +265,7 @@ until an utterance contains your text, then carry straight on) and `read`
 (orient afterwards). Steps reach the reader a fraction of a millisecond apart,
 so timing that is impossible across separate calls — interrupting a command that
 finishes in a second and a half — is expressible here. The whole plan is checked
-against what this reader announced **before the first keystroke**, so a plan
+against the features this reader listed **before the first keystroke**, so a plan
 naming something it cannot do is refused entire, naming the step. A plan aborts
 on the first failure and nothing is undone: keystrokes cannot be un-pressed. And
 a plan is a bet placed in advance — its steps cannot react to what they hear,
@@ -314,15 +326,15 @@ way to read is still the reader's own navigation commands.
 | `get_config` | Reads one setting from the reader's own configuration, by key path. |
 | `set_config` | Writes one. This changes a live setting on a real person's screen reader: read it first, and put it back. |
 
-**On NVDA**, roles, states and key paths are NVDA's own vocabulary —
-`["speech", "symbolLevel"]`, `["braille", "translationTable"]`.
+Roles, states and key paths are the reader's own vocabulary — on NVDA, a key
+path looks like `["speech", "symbolLevel"]`.
 
 These are for **asserting** and for **surveying**, not for finding out where you
 are. A user finds that out by pressing the reader's report-focus command and
 listening; an agent that orients by reading the object model is testing the
 platform's accessibility API rather than the screen reader. They also earn their
-keep when NVDA answers with a beep rather than words — toggling browse mode, for
-one — where there is no speech to assert on.
+keep when the reader answers with a sound rather than words, where there is no
+speech to assert on.
 
 ### Following the reader's own log
 
@@ -333,10 +345,9 @@ one — where there is no speech to assert on.
 | `wait_for_log` | Blocks until a matching record appears, or the timeout elapses. How you catch an intermittent fault, and how you assert nothing went wrong. |
 | `set_log_level` | Raises verbosity for the rest of the session. |
 
-A log level **cannot be raised retroactively**: Python's logging decides at the
-*logger* whether a record exists at all, so if NVDA's root logger was at `info`
-when something ran, the debug records were never created and no filter can
-recover them. Raise the level, re-run the thing you are debugging, then read.
+A log level **cannot be raised retroactively**: what was not logged when it ran
+was never recorded, and no filter can recover it. Raise the level, re-run the
+thing you are debugging, then read.
 
 Speech entries carry the log position they were captured at, so an agent can
 jump from "it said the wrong thing" straight to what the reader was doing
@@ -352,33 +363,31 @@ They are, for the duration, dependent on these tools.
 |---|---|
 | `announce` | Speaks a message out loud, audible even in silent mode. It only tells — there is no way to reply. Use it when you genuinely need someone's attention, not to narrate progress. `press_gesture` and `run_sequence` take an `announce` of their own, spoken before anything is pressed and costing no extra round trip. |
 | `ask_user` | Asks a question or requests an action, and returns immediately with a ticket. Speech is handed back while the question is open, so the human can actually do what was asked. |
-| `wait_for_user_reply` | Polls that ticket until the human answers or the window expires. |
+| `wait_for_user_reply` | Polls that ticket until the human answers or the window expires. The answer carries the words they sent, when they sent any. |
+| `listen_to_user` | Reads what the human sent **unasked**. On a reader with the `interact.listen` feature the person can stop the agent at any moment and send it a message, and every other tool on the reader is refused until the agent has listened. Waits up to its timeout when nothing has been sent, so a long call left running in the background keeps the agent reachable while it works. |
 
 What comes back confirms a message was **said**, never that it was heard.
 
-**On NVDA**, `ask_user` plays two low beeps — deliberately different from the
-announce cue, so the person can tell a question from a hint before the words
-start — then speaks the question and the key that answers it:
-**NVDA+control+shift+a**.
-
-And whatever else is happening, **NVDA+control+shift+b** stops the bridge dead:
-the session is torn down, speech comes back, and NVDA says so. It does not
-depend on the agent, the server, or the connection being healthy. That is the
-entire point of it.
+How the person hears a question, answers it, writes to the agent first, and
+stops everything is the reader's part, described in its own README. On NVDA, one
+gesture, **NVDA+control+shift+a**, leads to all of it, including a panic key
+that ends the session and gives speech back whatever state the agent, the server
+or the connection is in. [the add-on's README](bridges/nvda/README.md) has the details.
 
 ## What the agent can read
 
-Besides tools, the server publishes five documents an MCP client can fetch:
+Besides tools, the server publishes six documents an MCP client can fetch:
 
 | Resource | What it holds |
 |---|---|
 | `screenreader://guidance` | **How to drive a screen reader** — what a screen reader is, who you can connect *as* and the full profile of each persona, the act-and-listen loop, what a successful result does and does not mean. Static, so an agent can read it *before* connecting, which is when it needs it. Worth reading yourself. |
 | `screenreader://reader-guidance` | **The connected reader's own account of the stance you declared** — which of *its* commands make up the ordinary vocabulary, which of them reach past focus and are therefore out of bounds, and what that reader cannot do for you at all. Readable only once a session exists, because the reader is what fixes the platform. |
-| `screenreader://tools` | **Every tool this build has**, with the capability that gates it and the shape of what it takes and returns. Served live and never cached, so it describes the server that is actually running — which is what makes it the answer when a client is holding a tool list from an older build. |
-| `screenreader://info` | Which reader is connected, its version, the capture mode, the persona, what it can do — **and whether a human is expected at that machine**. Re-readable at any time: an agent that has lost its context recovers these facts here instead of throwing the session away to ask for them again. |
+| `screenreader://tools` | **Every tool this build has**, with the feature that gates it and the shape of what it takes and returns. Served live and never cached, so it describes the server that is actually running — which is what makes it the answer when a client is holding a tool list from an older build. |
+| `screenreader://key-notation` | **How to write a key for `press_gesture`** — every key name the platform accepts, its other spellings, and the names it refuses with a correction. For the connected reader's platform, or for every platform when nothing is connected. |
+| `screenreader://info` | Which reader is connected, its version, the machine it runs on — operating system, the reader's language, the keyboard layout — the capture mode, the persona, the features it listed and what each means — **and whether a human is expected at that machine**. Re-readable at any time: an agent that has lost its context recovers these facts here instead of throwing the session away to ask for them again. |
 | `screenreader://session-record` | What this session has done so far, from the server's own traffic. |
 
-The split between the first two is deliberate and is the whole of spec 0029: the
+The split between the first two is deliberate: the
 server states the **rule** — *a command that re-reads what is already there is
 available to everyone; a command that reaches what focus cannot is not* — and the
 bridge states the **instances**, because they are keystrokes on NVDA and touch
@@ -388,39 +397,35 @@ until the handshake answers.
 ## Safety
 
 The failure that matters here is a screen reader that has gone silent on a blind
-user. Four properties exist to prevent it:
+user. A bridge is held to four rules that prevent it:
 
-- **Nothing listens until you start it.** Auto-start is off by default, and even
-  a listening bridge installs nothing with a side effect until a session
-  connects. The add-on is safe to leave permanently installed.
-- **Your synthesizer is never swapped.** Silent mode does not replace your synth
-  with a spy driver — the synth you configured stays loaded and valid the whole
-  time, so ending a session restores speech instantly, with no reload that could
-  itself fail.
-- **A silence has a ceiling.** On an attended machine the bridge warns you after
-  45 seconds of unbroken silence and gives your speech back after 90 — both
-  adjustable in its own dialog, and both a property of *your* machine that no
-  tool in this server can change. An agent that could raise its own ceiling does
-  not have one. Capture is unaffected when it lifts: the agent keeps every
-  entry, every index and every timestamp; what changes is that the words also
-  reach the speakers.
+- **Nothing listens until the person at the machine starts it**, and a
+  listening bridge changes nothing until a session connects, so it is safe to
+  leave installed.
+- **Speech comes back on every way a session can end**: the agent
+  disconnecting, an error, a timeout, a lost connection, the reader shutting
+  down, and the person's own panic key.
+- **A silence has a ceiling, set at the reader's machine.** The person is warned
+  when nothing has been said to them for a while, and gets their speech back if
+  it goes on. No tool in this server can change that limit: an agent that could
+  raise its own ceiling does not have one. Capture is unaffected when it lifts.
 - **The agent is told whether anybody is there.** `connect_reader` and
   `screenreader://info` both carry it, so a well-behaved agent narrates before a
   long stretch of work on an attended machine — which resets the clock, so a
-  narrating agent never meets the cap at all — and does not spend round trips
-  talking to an empty room on an unattended one.
+  narrating agent never meets the ceiling at all — and does not spend round
+  trips talking to an empty room on an unattended one.
 
-On top of that, speech is restored on **every** teardown path: `bye`,
-disconnect, error, timeout, NVDA shutdown, add-on unload, and the panic gesture.
-Because NVDA holds speech filters by weak reference, even an add-on that dies
-outright lifts its own suppression.
+One session at a time, in either transport. While a session runs, the bridge
+hangs up on any other connection at once, and that caller is told the bridge is
+most likely in use.
 
-One session at a time, in either transport. A second client waits.
+How NVDA keeps each of these — it never swaps your synthesizer, and the
+ceiling's defaults are 45 seconds to the warning and 90 to the restore — is in
+[the add-on's README](bridges/nvda/README.md).
 
 This is a development tool. It injects keystrokes and reads back what the reader
 says, and it is not designed for — and should not be relied on in — secure
-screens. Where NVDA's GUI is unavailable, the Tools menu item is simply not
-added.
+screens.
 
 ## More reading
 
@@ -428,8 +433,7 @@ added.
   and what to do when something does not work.
 - [bridges/nvda/README.md](bridges/nvda/README.md) — the NVDA add-on, feature by
   feature.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — building, testing and developing this
-  project, including how it is developed with an agent.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — building from source and contributing.
 
 ## License
 

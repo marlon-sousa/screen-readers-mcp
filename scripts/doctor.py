@@ -472,7 +472,7 @@ def check_trampolines() -> list[Result]:
 
 def check_conformance_python() -> Result:
 	"""Must mirror `pythonInterpreter` and `probePython` in server/tests/conformance/python_bridge_test.go."""
-	probe = "import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)"
+	probe = "import sys, cryptography; sys.exit(0 if sys.version_info >= (3, 13) else 1)"
 	override = os.environ.get("CONFORMANCE_PYTHON")
 	if override and override.strip():
 		command = override.split()
@@ -483,23 +483,17 @@ def check_conformance_python() -> Result:
 		return Result(
 			FAIL,
 			"conformance python",
-			f"CONFORMANCE_PYTHON={override} is not a Python 3.13 that runs",
-			"unset it and let the tier find one, or point it at a real 3.13",
+			f"CONFORMANCE_PYTHON={override} is not a Python 3.13 with cryptography that runs",
+			"unset it to use the bridge's environment, or point it at a Python that has cryptography",
 		)
-	candidates = [["python"], ["python3.13"], ["python3"]]
-	if HOST is Host.WINDOWS:
-		candidates.append(["py", "-3.13"])
-	for candidate in candidates:
-		if shutil.which(candidate[0]) is None:
-			continue
-		if _run([*candidate, "-c", probe])[0] == 0:
-			shown = _run([*candidate, "--version"])[1].splitlines()
-			return Result(OK, "conformance python", f"{' '.join(candidate)} -- {shown[0] if shown else 'ok'}")
+	candidate = ["uv", "run", "--directory", str(ROOT / "bridges" / "nvda"), "--python", "3.13", "python"]
+	if _run([*candidate, "-c", probe])[0] == 0:
+		return Result(OK, "conformance python", "the NVDA bridge's environment, with cryptography")
 	return Result(
 		WARN,
 		"conformance python",
-		"no Python 3.13 on PATH; the conformance tier will fail rather than skip",
-		"py -3.13" if HOST is Host.WINDOWS else "uv python install 3.13, or set CONFORMANCE_PYTHON",
+		"the NVDA bridge's environment cannot run the conformance bridge; the tier will fail, not skip",
+		"uv run poe fix, or set CONFORMANCE_PYTHON to a Python 3.13 that has cryptography",
 	)
 
 

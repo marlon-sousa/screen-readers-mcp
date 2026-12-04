@@ -36,6 +36,9 @@ type SessionOptions struct {
 type PingReport struct {
 	// Suppressing nil means the bridge did not say, which is an older build.
 	Suppressing *bool
+
+	// Conversation is empty from a bridge without `converse`.
+	Conversation ConversationState
 }
 
 type SessionLifecycle interface {
@@ -50,8 +53,8 @@ type SessionLifecycle interface {
 	Close() error
 }
 
-// ReaderConnection capability ports are nil exactly when the reader did not
-// announce the matching capability.
+// ReaderConnection's feature ports are nil exactly when the reader did not
+// list the matching feature.
 type ReaderConnection struct {
 	Session entities.ReaderSession
 
@@ -59,20 +62,24 @@ type ReaderConnection struct {
 
 	Lifecycle SessionLifecycle
 
-	Speech   SpeechReader
-	Braille  BrailleReader
-	Gestures GestureSender
-	Focus    FocusInspector
-	State    StateInspector
-	// StateWrite is handed out on the same `state` capability as State.
-	StateWrite StateWriter
-	Config     ConfigAccessor
-	Interact   Interact
-	Text       TextTyper
-	ReaderLog  LogReader
-	Document   DocumentReader
+	// Each port is nil unless the reader listed its feature.
+	Speech      SpeechReader
+	Braille     BrailleReader
+	Gestures    GestureSender
+	Focus       FocusInspector
+	State       StateInspector
+	StateWrite  StateWriter
+	ConfigRead  ConfigInspector
+	ConfigWrite ConfigSetter
+	Announcer   Announcer
+	Asker       Asker
+	Text        TextTyper
+	ReaderLog   LogReader
+	LogLevel    LogLevelSetter
+	Document    DocumentReader
+	Listener    UserListener
 
-	// Guidance is nil unless announced, and is reached only when the handshake
+	// Guidance is nil unless listed, and is reached only when the handshake
 	// carried no GuidanceDocument.
 	Guidance GuidanceReader
 

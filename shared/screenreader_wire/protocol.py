@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import dataclasses
+import difflib
 import enum
 import json
 from collections.abc import Mapping
@@ -33,25 +34,39 @@ __all__ = [
 	"DEFAULT_PIPE_NAME",
 	"DEFAULT_PORT",
 	"DEFAULT_TYPE_GRACE_MS",
+	"KEY_NOTATION",
+	"LIFECYCLE_COMMANDS",
+	"OPEN_ENUMS",
+	"PREAMBLE_SHAPES",
 	"PROTOCOL_VERSION",
+	"READER_KEY",
+	"READER_KEY_ALIASES",
+	"WIRE_IGNORABLE",
+	"WIRE_REQUIRES",
 	"AckResult",
 	"AnnounceParams",
 	"AskUserParams",
 	"AskUserResult",
+	"AuthenticateRequest",
+	"Authenticated",
 	"BrailleResult",
 	"BrowseMode",
-	"Capability",
 	"CaptureMode",
 	"Command",
 	"CommandShape",
 	"ConfigResult",
+	"ConversationState",
 	"DocumentSnapshotParams",
 	"DocumentSnapshotResult",
 	"EchoParams",
 	"EchoResult",
+	"ErrorCode",
 	"ErrorInfo",
+	"Feature",
 	"FocusInfoResult",
+	"GestureNotationError",
 	"GesturePress",
+	"GestureRefusal",
 	"GestureResult",
 	"GetBrailleParams",
 	"GetConfigParams",
@@ -60,15 +75,23 @@ __all__ = [
 	"GetSpeechParams",
 	"HelloParams",
 	"HelloResult",
+	"KeyChord",
+	"KeyNotation",
 	"LastSpeechResult",
+	"ListenToUserResult",
 	"LogLevel",
 	"LogLevelResult",
 	"LogSliceResult",
+	"MachineInfo",
 	"NextIndexResult",
 	"NormalizedSetting",
 	"PingResult",
+	"Platform",
+	"PreambleType",
 	"PressGestureParams",
 	"ReaderInfo",
+	"RefusalReason",
+	"Refused",
 	"Request",
 	"Response",
 	"SetConfigParams",
@@ -82,6 +105,7 @@ __all__ = [
 	"TruncatedBy",
 	"TypeParams",
 	"TypeResult",
+	"UserMessage",
 	"ValidationError",
 	"WaitForSpeechParams",
 	"WaitForSpeechResult",
@@ -92,6 +116,10 @@ __all__ = [
 	"decode_message",
 	"encode_message",
 	"from_dict",
+	"ignorable",
+	"parse_gesture",
+	"parse_gestures",
+	"requires",
 	"to_dict",
 ]
 
@@ -123,22 +151,35 @@ class LogLevel(StrEnum):
 	ERROR = "error"
 
 
-class Capability(StrEnum):
-	"""What a bridge can do, announced in ``hello``; a consumer must ignore an unknown capability."""
+class Feature(StrEnum):
+	"""One thing a bridge serves whole, listed in ``hello``; a consumer keeps a name it does not know."""
 
-	SPEECH = "speech"
-	BRAILLE = "braille"
-	GESTURES = "gestures"
-	FOCUS = "focus"
-	STATE = "state"
-	CONFIG = "config"
-	INTERACT = "interact"
-	TYPING = "typing"
-	LOG = "log"
-	#: Gates the bridge's reader-specific guidance; omitted when it has nothing reader-specific to say.
-	GUIDANCE = "guidance"
-	#: The reader can hand over its flat browse-mode text buffer whole; gates ``getDocumentSnapshot``.
-	DOCUMENT = "document"
+	INPUT_KEYS = "input.keys"
+	INPUT_TEXT = "input.text"
+	INTERACT_ANNOUNCE = "interact.announce"
+	INTERACT_ASK = "interact.ask"
+	#: The person can start a conversation and send words.
+	INTERACT_LISTEN = "interact.listen"
+	QUERY_SPEECH = "query.speech"
+	QUERY_BRAILLE = "query.braille"
+	QUERY_FOCUS = "query.focus"
+	QUERY_STATE = "query.state"
+	QUERY_CONFIG = "query.config"
+	QUERY_LOG = "query.log"
+	#: The reader can hand over its flat browse-mode text buffer whole.
+	QUERY_PAGE = "query.page"
+	#: Omitted when the bridge has nothing reader-specific to say.
+	QUERY_GUIDANCE = "query.guidance"
+	CONTROL_SCREEN_READER_STATE = "controlScreenReader.state"
+	CONTROL_SCREEN_READER_CONFIG = "controlScreenReader.config"
+	CONTROL_SCREEN_READER_LOG_LEVEL = "controlScreenReader.logLevel"
+
+
+class Platform(StrEnum):
+	"""The operating system a reader runs on; a consumer keeps a value it does not know."""
+
+	WINDOWS = "windows"
+	MACOS = "macos"
 
 
 class BrowseMode(StrEnum):
@@ -155,6 +196,39 @@ class TruncatedBy(StrEnum):
 	NONE = "none"
 	MAX_LINES = "maxLines"
 	MAX_CHARS = "maxChars"
+
+
+class PreambleType(StrEnum):
+	"""The ``type`` of each line a TLS connection exchanges before ``hello``."""
+
+	AUTHENTICATE = "authenticate"
+	AUTHENTICATED = "authenticated"
+	REFUSED = "refused"
+
+
+class RefusalReason(StrEnum):
+	WRONG_PASSWORD = "wrong-password"
+	#: The message says when this address may try again.
+	LOCKED_OUT = "locked-out"
+
+
+class ErrorCode(StrEnum):
+	"""What a server acts on in a refused command; the error's ``message`` stays the text for people."""
+
+	#: The person is typing a message; the floor is theirs until they send or cancel.
+	USER_IS_TYPING = "userIsTyping"
+	#: The person sent a message nobody has read yet; ``listenToUser`` reads it.
+	LISTEN_FIRST = "listenFirst"
+	#: A gesture id the bridge refused before pressing anything; ``data`` carries ``gesture`` and ``reason``.
+	INVALID_GESTURE = "invalidGesture"
+
+
+class ConversationState(StrEnum):
+	IDLE = "idle"
+	#: The person's message dialog is open.
+	TYPING = "typing"
+	#: At least one message the person sent is unread.
+	SENT = "sent"
 
 
 class Command(StrEnum):
@@ -183,11 +257,30 @@ class Command(StrEnum):
 	SET_LOG_LEVEL = "setLogLevel"
 	GET_GUIDANCE = "getGuidance"
 	GET_DOCUMENT_SNAPSHOT = "getDocumentSnapshot"
+	LISTEN_TO_USER = "listenToUser"
 	BYE = "bye"
 
 
 class ValidationError(ValueError):
 	"""Raised by :func:`from_dict`; the message names the offending field path."""
+
+
+#: Enums whose consumers keep a value they do not know, as its string, instead of rejecting it.
+OPEN_ENUMS: Final[frozenset[type[enum.Enum]]] = frozenset({Feature, Platform, ErrorCode})
+
+#: The field-metadata keys ``schema.py`` publishes as ``x-ignorable`` and ``x-requires``.
+WIRE_IGNORABLE: Final = "screenreader_wire.ignorable"
+WIRE_REQUIRES: Final = "screenreader_wire.requires"
+
+
+def ignorable() -> Mapping[str, Any]:
+	"""Field metadata for a field added after the baseline that an older peer may safely ignore."""
+	return {WIRE_IGNORABLE: True}
+
+
+def requires(feature: Feature) -> Mapping[str, Any]:
+	"""Field metadata for a field added after the baseline, sent only to a bridge listing ``feature``."""
+	return {WIRE_REQUIRES: feature}
 
 
 _NONE_TYPE: Final = type(None)
@@ -249,6 +342,8 @@ def _coerce(expected: Any, value: Any, path: str) -> Any:
 		try:
 			return expected(value)
 		except ValueError as exc:
+			if expected in OPEN_ENUMS and isinstance(value, str):
+				return value
 			raise ValidationError(f"{path}: {value!r} is not a valid {expected.__name__}") from exc
 
 	# bool is an int subclass; keep them distinct so a stray ``true`` is never read as ``1``.
@@ -325,9 +420,17 @@ class Request:
 	params: dict[str, Any] = field(default_factory=_empty_dict)
 
 
+def _empty_str_dict() -> dict[str, str]:
+	return {}
+
+
 @dataclass
 class ErrorInfo:
 	message: str
+	#: ``None`` means an ordinary failure, the only kind there was before codes existed.
+	code: ErrorCode | None = None
+	#: The details of ``code``; empty when it has none.
+	data: dict[str, str] = field(default_factory=_empty_str_dict)
 
 
 @dataclass
@@ -337,6 +440,47 @@ class Response:
 	id: int
 	result: Any = None
 	error: ErrorInfo | None = None
+
+
+def _require_preamble_type(name: str, actual: str, expected: PreambleType) -> None:
+	if actual != expected:
+		raise ValidationError(f"{name}.type: expected {expected.value!r}, got {actual!r}")
+
+
+@dataclass
+class AuthenticateRequest:
+	"""The dialer's first line over TLS, sent only after the bridge's key matched the pin."""
+
+	#: Always :attr:`PreambleType.AUTHENTICATE`; any other value fails validation.
+	type: str
+	password: str
+
+	def __post_init__(self) -> None:
+		_require_preamble_type("AuthenticateRequest", self.type, PreambleType.AUTHENTICATE)
+
+
+@dataclass
+class Authenticated:
+	#: Always :attr:`PreambleType.AUTHENTICATED`; any other value fails validation.
+	type: str
+
+	def __post_init__(self) -> None:
+		_require_preamble_type("Authenticated", self.type, PreambleType.AUTHENTICATED)
+
+
+@dataclass
+class Refused:
+	"""The bridge closes the connection after sending this."""
+
+	#: Always :attr:`PreambleType.REFUSED`; any other value fails validation.
+	type: str
+	#: A :class:`RefusalReason` value, as a plain ``str`` so an unknown reason still reads as a refusal.
+	reason: str
+	#: For a person to read; never says how many attempts remain.
+	message: str
+
+	def __post_init__(self) -> None:
+		_require_preamble_type("Refused", self.type, PreambleType.REFUSED)
 
 
 @dataclass
@@ -357,6 +501,19 @@ class HelloParams:
 class ReaderInfo:
 	name: str
 	version: str
+
+
+@dataclass(frozen=True)
+class MachineInfo:
+	"""The machine the reader runs on; an empty string means this bridge cannot tell, never a guess."""
+
+	platform: Platform
+	#: The operating system's own description of itself.
+	platformVersion: str
+	#: The reader's language as a locale code, such as ``pt_BR``.
+	language: str
+	#: The active input layout's display name.
+	keyboardLayout: str
 
 
 @dataclass(frozen=True)
@@ -389,7 +546,9 @@ def _no_normalized() -> list[NormalizedSetting]:
 class HelloResult:
 	protocolVersion: int
 	reader: ReaderInfo
-	capabilities: list[Capability]
+	machine: MachineInfo
+	#: Each feature this bridge serves whole; an unknown name is kept and enables nothing.
+	features: list[Feature]
 	mode: CaptureMode
 	synth: str
 	#: The bridge's session transcript on the reader's disk; a convenience, not a contract.
@@ -428,7 +587,7 @@ DEFAULT_TYPE_GRACE_MS: int = 0
 
 @dataclass
 class PressGestureParams:
-	#: NVDA gesture ids, pressed in order, blocking until each is processed.
+	#: Gesture ids in the key notation of the reader's platform, pressed in order; see :func:`parse_gesture`.
 	gestures: list[str]
 	#: Milliseconds to wait after each gesture for the speech it caused; ``0`` opts out.
 	graceMs: int = DEFAULT_GRACE_MS
@@ -651,6 +810,8 @@ class PingResult:
 	ok: bool = True
 	#: Whether words are withheld from the human right now; ``None`` from a bridge that does not say.
 	suppressing: bool | None = None
+	#: ``None`` from a bridge without the ``interact.listen`` feature.
+	conversation: ConversationState | None = None
 
 
 @dataclass
@@ -676,8 +837,34 @@ class WaitForUserReplyParams:
 @dataclass
 class WaitForUserReplyResult:
 	answered: bool
-	#: Always empty while the acknowledgement is a gesture, which carries no text.
+	#: What the person sent; empty when they acknowledged without words.
 	text: str = ""
+
+
+@dataclass
+class UserMessage:
+	"""One entry the person queued for the agent, sent or cancelled."""
+
+	#: Empty for a cancellation.
+	text: str
+	#: True when the person opened the message dialog and sent nothing.
+	cancelled: bool
+	#: Wall clock on the same clock as ``SpeechEntry.emittedAt``, in its format.
+	sentAt: str
+	#: The ``askUser`` ticket this answered; ``None`` when it answered none.
+	replyTo: str | None = None
+	#: Set only when focus did not return where it was before the dialog, naming both places.
+	focusNote: str | None = None
+
+
+@dataclass
+class ListenToUserResult:
+	"""Every unread message, which this call marks read; it never waits, even while the person types."""
+
+	#: The conversation state after this call.
+	state: ConversationState
+	#: Oldest first.
+	messages: list[UserMessage]
 
 
 @dataclass
@@ -812,34 +999,262 @@ class CommandShape:
 
 	params: type | None
 	result: type
+	#: ``None`` only for the lifecycle commands, which belong to no feature.
+	feature: Feature | None
 
 
-#: Every wire command's param and result types; the JSON Schema is generated from this.
+#: Every wire command's param and result types, and its feature; the JSON Schema is generated from this.
 COMMAND_SHAPES: Final[Mapping[Command, CommandShape]] = {
-	Command.HELLO: CommandShape(HelloParams, HelloResult),
-	Command.PING: CommandShape(None, PingResult),
-	Command.ECHO: CommandShape(EchoParams, EchoResult),
-	Command.PRESS_GESTURE: CommandShape(PressGestureParams, GestureResult),
-	Command.TYPE_TEXT: CommandShape(TypeParams, TypeResult),
-	Command.GET_SPEECH: CommandShape(GetSpeechParams, SpeechResult),
-	Command.GET_LAST_SPEECH: CommandShape(None, LastSpeechResult),
-	Command.GET_NEXT_SPEECH_INDEX: CommandShape(None, NextIndexResult),
-	Command.WAIT_FOR_SPEECH: CommandShape(WaitForSpeechParams, WaitForSpeechResult),
-	Command.WAIT_FOR_SPEECH_TO_FINISH: CommandShape(WaitToFinishParams, WaitToFinishResult),
-	Command.GET_BRAILLE: CommandShape(GetBrailleParams, BrailleResult),
-	Command.GET_FOCUS_INFO: CommandShape(None, FocusInfoResult),
-	Command.GET_STATE: CommandShape(None, StateResult),
-	Command.SET_STATE: CommandShape(SetStateParams, SetStateResult),
-	Command.GET_CONFIG: CommandShape(GetConfigParams, ConfigResult),
-	Command.SET_CONFIG: CommandShape(SetConfigParams, ConfigResult),
-	Command.ANNOUNCE: CommandShape(AnnounceParams, AckResult),
-	Command.ASK_USER: CommandShape(AskUserParams, AskUserResult),
-	Command.WAIT_FOR_USER_REPLY: CommandShape(WaitForUserReplyParams, WaitForUserReplyResult),
-	Command.GET_LOG: CommandShape(GetLogParams, LogSliceResult),
-	Command.GET_LOG_POSITION: CommandShape(None, LogPositionResult),
-	Command.WAIT_FOR_LOG: CommandShape(WaitForLogParams, WaitForLogResult),
-	Command.SET_LOG_LEVEL: CommandShape(SetLogLevelParams, LogLevelResult),
-	Command.GET_GUIDANCE: CommandShape(None, GetGuidanceResult),
-	Command.GET_DOCUMENT_SNAPSHOT: CommandShape(DocumentSnapshotParams, DocumentSnapshotResult),
-	Command.BYE: CommandShape(None, AckResult),
+	Command.HELLO: CommandShape(HelloParams, HelloResult, None),
+	Command.PING: CommandShape(None, PingResult, None),
+	Command.ECHO: CommandShape(EchoParams, EchoResult, None),
+	Command.PRESS_GESTURE: CommandShape(PressGestureParams, GestureResult, Feature.INPUT_KEYS),
+	Command.TYPE_TEXT: CommandShape(TypeParams, TypeResult, Feature.INPUT_TEXT),
+	Command.GET_SPEECH: CommandShape(GetSpeechParams, SpeechResult, Feature.QUERY_SPEECH),
+	Command.GET_LAST_SPEECH: CommandShape(None, LastSpeechResult, Feature.QUERY_SPEECH),
+	Command.GET_NEXT_SPEECH_INDEX: CommandShape(None, NextIndexResult, Feature.QUERY_SPEECH),
+	Command.WAIT_FOR_SPEECH: CommandShape(WaitForSpeechParams, WaitForSpeechResult, Feature.QUERY_SPEECH),
+	Command.WAIT_FOR_SPEECH_TO_FINISH: CommandShape(
+		WaitToFinishParams, WaitToFinishResult, Feature.QUERY_SPEECH
+	),
+	Command.GET_BRAILLE: CommandShape(GetBrailleParams, BrailleResult, Feature.QUERY_BRAILLE),
+	Command.GET_FOCUS_INFO: CommandShape(None, FocusInfoResult, Feature.QUERY_FOCUS),
+	Command.GET_STATE: CommandShape(None, StateResult, Feature.QUERY_STATE),
+	Command.SET_STATE: CommandShape(SetStateParams, SetStateResult, Feature.CONTROL_SCREEN_READER_STATE),
+	Command.GET_CONFIG: CommandShape(GetConfigParams, ConfigResult, Feature.QUERY_CONFIG),
+	Command.SET_CONFIG: CommandShape(SetConfigParams, ConfigResult, Feature.CONTROL_SCREEN_READER_CONFIG),
+	Command.ANNOUNCE: CommandShape(AnnounceParams, AckResult, Feature.INTERACT_ANNOUNCE),
+	Command.ASK_USER: CommandShape(AskUserParams, AskUserResult, Feature.INTERACT_ASK),
+	Command.WAIT_FOR_USER_REPLY: CommandShape(
+		WaitForUserReplyParams, WaitForUserReplyResult, Feature.INTERACT_ASK
+	),
+	Command.GET_LOG: CommandShape(GetLogParams, LogSliceResult, Feature.QUERY_LOG),
+	Command.GET_LOG_POSITION: CommandShape(None, LogPositionResult, Feature.QUERY_LOG),
+	Command.WAIT_FOR_LOG: CommandShape(WaitForLogParams, WaitForLogResult, Feature.QUERY_LOG),
+	Command.SET_LOG_LEVEL: CommandShape(
+		SetLogLevelParams, LogLevelResult, Feature.CONTROL_SCREEN_READER_LOG_LEVEL
+	),
+	Command.GET_GUIDANCE: CommandShape(None, GetGuidanceResult, Feature.QUERY_GUIDANCE),
+	Command.GET_DOCUMENT_SNAPSHOT: CommandShape(
+		DocumentSnapshotParams, DocumentSnapshotResult, Feature.QUERY_PAGE
+	),
+	Command.LISTEN_TO_USER: CommandShape(None, ListenToUserResult, Feature.INTERACT_LISTEN),
+	Command.BYE: CommandShape(None, AckResult, None),
 }
+
+#: The shape of each preamble line, keyed by its ``type``; the JSON Schema is generated from this too.
+PREAMBLE_SHAPES: Final[Mapping[PreambleType, type]] = {
+	PreambleType.AUTHENTICATE: AuthenticateRequest,
+	PreambleType.AUTHENTICATED: Authenticated,
+	PreambleType.REFUSED: Refused,
+}
+
+#: How a session exists, so they belong to no feature.
+LIFECYCLE_COMMANDS: Final[frozenset[Command]] = frozenset(
+	{Command.HELLO, Command.PING, Command.ECHO, Command.BYE}
+)
+
+
+#: The screen reader's own key, on every platform.
+READER_KEY: Final = "sr"
+
+#: Each reader's spelling of :data:`READER_KEY`, keyed by ``ReaderInfo.name``; accepted on that reader only.
+READER_KEY_ALIASES: Final[Mapping[str, str]] = {"nvda": "nvda", "voiceover": "vo"}
+
+
+@dataclass(frozen=True)
+class KeyNotation:
+	"""One platform's key names as its documentation writes them, each lower-cased spelling to its name."""
+
+	modifiers: Mapping[str, str]
+	keys: Mapping[str, str]
+	#: Another platform's name for a key this platform names differently; refused, naming this one's.
+	corrections: Mapping[str, str]
+
+
+def _spellings(*groups: tuple[str, ...]) -> dict[str, str]:
+	return {spelling.lower(): group[0] for group in groups for spelling in group}
+
+
+_SHARED_KEYS: Final[tuple[tuple[str, ...], ...]] = (
+	("space",),
+	("tab",),
+	("escape", "esc"),
+	("leftArrow", "left"),
+	("rightArrow", "right"),
+	("upArrow", "up"),
+	("downArrow", "down"),
+	("home",),
+	("end",),
+	("pageUp",),
+	("pageDown",),
+	("capsLock",),
+	*((f"f{n}",) for n in range(1, 21)),
+	*((f"numpad{n}",) for n in range(10)),
+	("numpadPlus",),
+	("numpadMinus",),
+	("numpadMultiply",),
+	("numpadDivide",),
+	("numpadDecimal",),
+	("numpadEnter",),
+)
+
+#: ``delete`` is a different key on each platform: Windows' erases forward and Apple's erases backward.
+KEY_NOTATION: Final[Mapping[Platform, KeyNotation]] = {
+	Platform.WINDOWS: KeyNotation(
+		modifiers=_spellings(("control", "ctrl"), ("alt",), ("shift",), ("windows", "win")),
+		keys=_spellings(
+			*_SHARED_KEYS,
+			("enter",),
+			("backspace",),
+			("delete",),
+			("insert",),
+			("applications",),
+			("printScreen",),
+			("scrollLock",),
+			("pause",),
+			("numLock",),
+			*((f"f{n}",) for n in range(21, 25)),
+		),
+		corrections={"return": "enter", "forwarddelete": "delete"},
+	),
+	Platform.MACOS: KeyNotation(
+		modifiers=_spellings(("control", "ctrl"), ("option", "alt"), ("shift",), ("command", "cmd"), ("fn",)),
+		keys=_spellings(*_SHARED_KEYS, ("return", "enter"), ("delete",), ("forwardDelete",)),
+		corrections={"backspace": "delete"},
+	),
+}
+
+_PLATFORM_NAMES: Final[Mapping[Platform, str]] = {Platform.WINDOWS: "Windows", Platform.MACOS: "macOS"}
+
+
+class GestureRefusal(StrEnum):
+	"""Why a gesture id was refused; travels as ``ErrorInfo.data["reason"]``."""
+
+	MALFORMED = "malformed"
+	SOURCE_PREFIX = "sourcePrefix"
+	MODIFIER_AFTER_KEY = "modifierAfterKey"
+	REPEATED = "repeated"
+	NOT_ON_PLATFORM = "notOnPlatform"
+	OTHER_READER = "otherReader"
+	UNKNOWN_NAME = "unknownName"
+	#: Raised by a bridge, not :func:`parse_gesture`: the active layout has no key for the character.
+	UNREACHABLE_CHARACTER = "unreachableCharacter"
+	#: Raised by a bridge, not :func:`parse_gesture`: the machine's screen reader key cannot be read.
+	READER_KEY_UNRESOLVED = "readerKeyUnresolved"
+
+
+class GestureNotationError(ValidationError):
+	"""A gesture id refused before anything was pressed; the message says what would be accepted."""
+
+	def __init__(self, gesture: str, reason: GestureRefusal, message: str) -> None:
+		super().__init__(message)
+		self.gesture = gesture
+		self.reason = reason
+
+
+@dataclass(frozen=True)
+class KeyChord:
+	"""One gesture id: the modifiers held, in the order written, while the keys are pressed together.
+
+	A key of one character is that character, lower-cased, for the active layout to place; any longer
+	key is a name from :data:`KEY_NOTATION`. No keys means the modifiers are pressed alone.
+	"""
+
+	modifiers: tuple[str, ...]
+	keys: tuple[str, ...]
+
+
+def parse_gesture(gesture_id: str, platform: Platform, reader: str) -> KeyChord:
+	"""Parse one id in ``platform``'s notation for ``reader``; raises :class:`GestureNotationError`."""
+	notation = KEY_NOTATION[platform]
+	own_alias = READER_KEY_ALIASES.get(reader)
+	name = _PLATFORM_NAMES[platform]
+
+	def refuse(reason: GestureRefusal, why: str) -> GestureNotationError:
+		return GestureNotationError(gesture_id, reason, f"{gesture_id!r}: {why}")
+
+	if not gesture_id or any(ch.isspace() for ch in gesture_id):
+		raise refuse(
+			GestureRefusal.MALFORMED, "a gesture id has no spaces; join keys pressed together with +"
+		)
+	tokens = gesture_id.split("+")
+	if "" in tokens:
+		raise refuse(
+			GestureRefusal.MALFORMED, "a + with no key beside it; the + key itself is written 'plus'"
+		)
+
+	modifiers: list[str] = []
+	keys: list[str] = []
+	for token in tokens:
+		lowered = token.lower()
+		if len(token) > 1 and ":" in token:
+			rest = gesture_id.split(":", 1)[1]
+			raise refuse(GestureRefusal.SOURCE_PREFIX, f"there is no source prefix; write {rest!r}")
+		modifier = _modifier(lowered, notation, own_alias)
+		if modifier is not None:
+			if keys:
+				raise refuse(
+					GestureRefusal.MODIFIER_AFTER_KEY,
+					f"modifiers come before keys, and {token!r} follows one",
+				)
+			if modifier in modifiers:
+				raise refuse(GestureRefusal.REPEATED, f"{token!r} is written twice")
+			modifiers.append(modifier)
+			continue
+		key = _key(token, lowered, notation)
+		if key is None:
+			raise _unknown(refuse, token, lowered, platform, name, own_alias)
+		if key in keys:
+			raise refuse(GestureRefusal.REPEATED, f"{token!r} is written twice")
+		keys.append(key)
+	return KeyChord(tuple(modifiers), tuple(keys))
+
+
+def parse_gestures(gesture_ids: list[str], platform: Platform, reader: str) -> list[KeyChord]:
+	"""Parse every id before any is pressed, so a mistake in one leaves nothing half done."""
+	return [parse_gesture(gesture_id, platform, reader) for gesture_id in gesture_ids]
+
+
+def _modifier(lowered: str, notation: KeyNotation, own_alias: str | None) -> str | None:
+	if lowered in (READER_KEY, own_alias):
+		return READER_KEY
+	return notation.modifiers.get(lowered)
+
+
+def _key(token: str, lowered: str, notation: KeyNotation) -> str | None:
+	if lowered == "plus":
+		return "+"
+	if len(token) == 1:
+		return lowered
+	return notation.keys.get(lowered)
+
+
+def _unknown(
+	refuse: Any, token: str, lowered: str, platform: Platform, name: str, own_alias: str | None
+) -> GestureNotationError:
+	notation = KEY_NOTATION[platform]
+	if lowered in READER_KEY_ALIASES.values():
+		write = f"'{READER_KEY}'" + (f" or '{own_alias}'" if own_alias else "")
+		return refuse(GestureRefusal.OTHER_READER, f"{token!r} is another screen reader's key; write {write}")
+	if lowered in notation.corrections:
+		return refuse(
+			GestureRefusal.NOT_ON_PLATFORM,
+			f"{token!r} is not a {name} key name; {name} calls that key {notation.corrections[lowered]!r}",
+		)
+	for other, other_notation in KEY_NOTATION.items():
+		if other is platform:
+			continue
+		if lowered in other_notation.modifiers:
+			own = ", ".join(sorted(set(notation.modifiers.values())))
+			return refuse(
+				GestureRefusal.NOT_ON_PLATFORM,
+				f"{token!r} is not a {name} key; {name}'s modifiers are {own}, "
+				f"and {READER_KEY} for the screen reader's",
+			)
+		if lowered in other_notation.keys:
+			return refuse(GestureRefusal.NOT_ON_PLATFORM, f"{token!r} does not exist on {name}")
+	known = sorted({*notation.modifiers.values(), *notation.keys.values(), READER_KEY})
+	near = difflib.get_close_matches(token, known, n=3)
+	hint = f"; did you mean {', '.join(near)}?" if near else ""
+	return refuse(GestureRefusal.UNKNOWN_NAME, f"{token!r} is not a key name on {name}{hint}")

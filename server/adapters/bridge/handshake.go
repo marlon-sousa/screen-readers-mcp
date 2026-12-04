@@ -49,15 +49,26 @@ func (h *Handshake) Dial(reader entities.ConfiguredReader, opts ports.SessionOpt
 			return connection, nil
 		}
 
-		var mismatch *ports.ProtocolMismatchError
-		if errors.As(err, &mismatch) {
-			// A bridge answered with a version mismatch; trying its other transport would bury that answer.
-			return nil, err
+		if isFinalAnswer(err) {
+			// A bridge answered, or the wrong one did; trying another endpoint would bury that answer.
+			var closed *ClosedAtOnceError
+			if errors.As(err, &closed) {
+				h.log.Debugf("reader %q: endpoint %s closed at once: %v", reader.Name, endpoint, closed.Cause)
+			}
+			return nil, fmt.Errorf("reader %q at %s: %w", reader.Name, endpoint, err)
 		}
 		h.log.Debugf("reader %q: endpoint %s did not answer: %v", reader.Name, endpoint, err)
 		failures = append(failures, fmt.Errorf("%s: %w", endpoint, err))
 	}
 	return nil, fmt.Errorf("reader %q: no endpoint answered: %w", reader.Name, errors.Join(failures...))
+}
+
+func isFinalAnswer(err error) bool {
+	var mismatch *ports.ProtocolMismatchError
+	var refused *RefusedError
+	var pin *entities.PinMismatchError
+	var closed *ClosedAtOnceError
+	return errors.As(err, &mismatch) || errors.As(err, &refused) || errors.As(err, &pin) || errors.As(err, &closed)
 }
 
 // dialOne opens one endpoint and completes the handshake over it.
@@ -102,6 +113,9 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 
 	var result wire.HelloResult
 	if err := client.call(wire.CommandHello, params, &result, DefaultCallTimeout); err != nil {
+		if errors.Is(err, ErrConnectionLost) {
+			return nil, &ClosedAtOnceError{Cause: err}
+		}
 		return nil, err
 	}
 
@@ -112,20 +126,27 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 		}
 	}
 
-	announced := make([]string, len(result.Capabilities))
-	for i, capability := range result.Capabilities {
-		// Unknown capability strings are kept so `screenreader://info` describes the reader honestly.
-		announced[i] = string(capability)
+	listed := make([]string, len(result.Features))
+	for i, feature := range result.Features {
+		// Unknown names are kept so `screenreader://info` describes the reader honestly.
+		listed[i] = string(feature)
 	}
-	capabilities := entities.NewSet(announced)
+	features := entities.NewSet(listed)
+	client.listFeatures(features)
 
 	session := entities.ReaderSession{
 		Reader: entities.ReaderIdentity{
 			Name:    result.Reader.Name,
 			Version: result.Reader.Version,
 		},
-		Capabilities: capabilities,
-		Mode:         entities.CaptureMode(result.Mode),
+		Machine: entities.Machine{
+			Platform:        string(result.Machine.Platform),
+			PlatformVersion: result.Machine.PlatformVersion,
+			Language:        result.Machine.Language,
+			KeyboardLayout:  result.Machine.KeyboardLayout,
+		},
+		Features: features,
+		Mode:     entities.CaptureMode(result.Mode),
 		// The persona the agent declared, not one the bridge confirmed.
 		Persona:         opts.Persona,
 		Synth:           result.Synth,
@@ -162,40 +183,53 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 		Endpoint:  endpoint,
 		Lifecycle: client,
 	}
-	// A port is handed over only when the reader announced it, so a missing capability yields a nil collaborator.
-	if capabilities.Has(entities.CapabilitySpeech) {
+	// A port is handed over only when the reader listed its feature, so a missing feature yields a nil collaborator.
+	if features.Has(entities.FeatureQuerySpeech) {
 		connection.Speech = client
 	}
-	if capabilities.Has(entities.CapabilityBraille) {
+	if features.Has(entities.FeatureQueryBraille) {
 		connection.Braille = client
 	}
-	if capabilities.Has(entities.CapabilityGestures) {
+	if features.Has(entities.FeatureInputKeys) {
 		connection.Gestures = client
 	}
-	if capabilities.Has(entities.CapabilityFocus) {
-		connection.Focus = client
-	}
-	if capabilities.Has(entities.CapabilityState) {
-		connection.State = client
-		// Both halves ride the one capability; the reader's per-field write limits are enforced at the bridge.
-		connection.StateWrite = client
-	}
-	if capabilities.Has(entities.CapabilityConfig) {
-		connection.Config = client
-	}
-	if capabilities.Has(entities.CapabilityLog) {
-		connection.ReaderLog = client
-	}
-	if capabilities.Has(entities.CapabilityInteract) {
-		connection.Interact = client
-	}
-	if capabilities.Has(entities.CapabilityTyping) {
+	if features.Has(entities.FeatureInputText) {
 		connection.Text = client
 	}
-	if capabilities.Has(entities.CapabilityGuidance) {
+	if features.Has(entities.FeatureQueryFocus) {
+		connection.Focus = client
+	}
+	if features.Has(entities.FeatureQueryState) {
+		connection.State = client
+	}
+	if features.Has(entities.FeatureControlState) {
+		connection.StateWrite = client
+	}
+	if features.Has(entities.FeatureQueryConfig) {
+		connection.ConfigRead = client
+	}
+	if features.Has(entities.FeatureControlConfig) {
+		connection.ConfigWrite = client
+	}
+	if features.Has(entities.FeatureQueryLog) {
+		connection.ReaderLog = client
+	}
+	if features.Has(entities.FeatureControlLogLevel) {
+		connection.LogLevel = client
+	}
+	if features.Has(entities.FeatureInteractAnnounce) {
+		connection.Announcer = client
+	}
+	if features.Has(entities.FeatureInteractAsk) {
+		connection.Asker = client
+	}
+	if features.Has(entities.FeatureInteractListen) {
+		connection.Listener = client
+	}
+	if features.Has(entities.FeatureQueryGuidance) {
 		connection.Guidance = client
 	}
-	if capabilities.Has(entities.CapabilityDocument) {
+	if features.Has(entities.FeatureQueryPage) {
 		connection.Document = client
 	}
 	// Absent from an older bridge, in which case the controller falls back to a getGuidance round trip.

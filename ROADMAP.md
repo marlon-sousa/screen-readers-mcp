@@ -285,8 +285,15 @@ it (11.11–11.13, specs 0024–0026). They had precedence, so the external-run
 entries were renumbered to 11.14–11.17 on 2026-08-16 rather than the other way
 round, and #51 could not merge at all until that was untangled. Nearly every PR
 edits this file, so **a number that is free on main is not necessarily free**.
-The next free board number is **11.38** in the convergence series and **13.34**
-in lane 3, and the next free spec number is **0056**. Board numbers **13.32** and
+The next free board number is **11.42** in the convergence series and **13.35**
+in lane 3, and the next free spec number is **0062**. Specs **0060** and **0061**
+and board numbers **11.40** and **11.41** were spent on 2026-12-04 by freezing
+wire version 1, and spec
+**0059** is held for the project site, planned in the same conversation as
+0.1.0. Spec **0056** is PR #101's;
+specs **0057** and **0058** and board numbers **11.38**, **11.39** and **13.34** were
+spent on 2026-12-03 by the conversation that planned 0.1.0, and this line moved in
+the same commit. Board numbers **13.32** and
 **13.33** were spent on 2026-09-03 by 13.31's own live checklist -- a restore
 script that does not restore, and a launcher that dies when it asks a human a
 question -- and neither took a spec number of its own, the 13.11 precedent. Spec **0055** and board
@@ -2275,6 +2282,15 @@ rule intends.
     an `NSApplication` of its own, or `UserPrompter` is not reachable from it and says
     so by name rather than crashing. Spec: none yet.
 
+13.34. **Not started** -- **The VoiceOver bridge drops plain TCP** (lane 3). Opened
+    by [spec 0057](specs/0057-a-reader-on-another-machine.md), which makes TCP mean
+    TLS and a password for every bridge and stops the server dialing plain `tcp:`
+    (11.38b). From then on nothing dials this bridge's loopback TCP listener, so it
+    is harmless but dead: this entry deletes `TCPListener`, its tests and the
+    `ConnectionMode` member, leaving the local socket as the bridge's only
+    transport. TLS for VoiceOver is a later entry of its own. Spec: none needed
+    beyond 0057 Part 6.4.
+
 ## Convergence (requires C and D both Done)
 
 **Entry 11 was resequenced on 2026-07-23** (agreed in conversation). It
@@ -4177,6 +4193,72 @@ rather than before it.
     Spec: [0029-connecting-as-somebody.md](specs/0029-connecting-as-somebody.md)
     (agreed 2026-08-17; shared with 11.19, which is Done — this is the half that
     remains).
+11.38. **Done** — **A reader on another machine** (both lanes). The server
+    reaches a bridge on another machine over TLS 1.3, pinning the bridge's public
+    key and proving a password before `hello`; plain TCP stops being a transport.
+    Part 1 of the spec also records the rules every deployment flavor obeys, agreed
+    on 2026-12-03, so later entries (the hub, the remote front hop) build on them.
+    Two PRs, one spec:
+    - **11.38a** (lane 1, **Done**) — the NVDA bridge's TLS mode: no default bind address or
+      port, validated fields, the password set by a dialog and stored as an
+      Argon2id hash, the key fingerprint and Copy fingerprint, blocking an address after
+      five wrong passwords until a person unblocks it in a dialog, with the blocks saved, the
+      announcements of every connection and every failed attempt, and closing a
+      second caller's connection before TLS while a session runs. Before any code, Argon2id
+      and certificate generation are measured inside a running NVDA (spec Part 9).
+    - **11.38b** (lane 2, **Done**) — the server dials `tls:` endpoints: the user
+      configuration file, credentials from the environment or a credentials file,
+      and the `pair` and `unpair` commands. Carries the live checklist.
+    Spec: [0057-a-reader-on-another-machine.md](specs/0057-a-reader-on-another-machine.md)
+    (agreed 2026-12-03).
+11.39. **Done** — **The person can speak first** (both lanes). One
+    gesture, NVDA+control+shift+a, enters the agent layer, and its **M** opens a
+    message dialog with quick replies and a message field, so the person can
+    interrupt the agent at any moment without ending the session or losing
+    speech; while they type, and until the agent calls `listen_to_user`, every
+    command that would touch the machine is refused with the reason. Both 11.38
+    and 11.39 ship in **0.1.0**, the first release of the server and the NVDA
+    bridge. Two PRs, one spec:
+    - **11.39a** (lane 1, **Done**) — the NVDA bridge and the wire additions. The
+      contract gains `listenToUser`, the `converse` capability, `ping`'s
+      conversation state and an error `code` (`userIsTyping`, `listenFirst`), in
+      all three bindings. NVDA+control+shift+a replaces the acknowledge and panic
+      gestures with a layer of single keys: A acknowledges, M opens the message
+      dialog, C the bridge dialog, S starts or stops the bridge with the
+      dialog's own checks, P is panic, H says the keys and Escape leaves; any
+      other key leaves with a beep. The floor is a `Conversation` entity the
+      dispatcher consults before every command not marked
+      `allowed_while_floor_held`, and the session watchdog stands still while
+      the person types. The dialog hands speech back in a silent session, sets
+      speech mode to talk if it was off, keeps the person's draft out of the
+      speech buffer, and reports where focus went if it did not come back.
+      `waitForUserReply` returns the person's words. Quick replies are edited
+      from the bridge dialog and stored in the bridge's settings.
+    - **11.39b** (lane 2, **Done**) — `listen_to_user` gated on `converse`, the
+      floor's refusals in the server's own words chosen by the error code, its
+      server-side wait (a ping every half second, a read every 30 seconds), and
+      the background-listen guidance. Carries the live checklist.
+    Spec: [0058-the-person-can-speak-first.md](specs/0058-the-person-can-speak-first.md)
+    (agreed 2026-12-03).
+11.40. **A bridge lists its features, and version 1 is frozen at the release**
+    (every half, one PR with 11.41). `hello` lists features, one name each in
+    four groups (`input`, `interact`, `query`, `controlScreenReader`), instead of
+    capabilities claimed whole; the server uses only what is listed and tells the
+    agent what is not offered. A committed baseline of the schema may then only
+    be added to: a new command or a field an old peer would get wrong needs a new
+    feature name, anything else is safe to ignore or is version 2. `poe
+    gate-freeze` enforces it. Precedes the `0.1.0-alpha.1` tags.
+    Spec: [0060-a-bridge-lists-its-features.md](specs/0060-a-bridge-lists-its-features.md)
+    (agreed 2026-12-04). Being implemented on PR #113, with 11.41.
+11.41. **One key notation for every reader** (every half, one PR with 11.40).
+    Keys are written as the platform's documentation writes them (`windows+d`,
+    `command+q`), from one table per platform in the contract, and `sr` is the
+    screen reader's own key; a bridge checks the whole list before pressing and
+    refuses by name what its platform lacks. `hello` describes the machine --
+    operating system and version, the reader's language, the keyboard layout --
+    and `connect_reader` opens with a sentence written from those fields.
+    Spec: [0061-one-key-notation-for-every-reader.md](specs/0061-one-key-notation-for-every-reader.md)
+    (agreed 2026-12-04). Being implemented on PR #113, with 11.40.
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).
@@ -4267,6 +4349,24 @@ incomplete:
   from the workflow every time and cannot have drifted). Those machine checks
   were the blocker: the `shared` job installs uv and nothing else, so the
   required `go` and `rg` aborted it before a single test ran.
+
+- **2026-12-03** — the READMEs, made ready for the first release. Decided in
+  conversation: **a README is written for the person using the tool**, and is
+  what the project site will be built from. Specs, design history and building
+  from source go to `CONTRIBUTING.md` and the AGENTS files, which stay off the
+  site.
+  - **Stale text fixed.** Loopback TCP, which spec 0057 removed, still appeared
+    in the root README, in its diagram and in the server's release notes. The
+    root README also said the bridge was never on a routable address and that a
+    second client waits. Spec 0057 made it refuse that client instead, and the
+    add-on README still described the `busy` refusal that 0057 also removed.
+  - **Getting started is now downloads.** Both READMEs used to start by building
+    from a checkout. Building moved to a new "Building from source" section in
+    `CONTRIBUTING.md`.
+  - **Smaller fixes.** Spec citations and design history left the READMEs. The
+    add-on's release notes called the server `nvda-mcp`. Its last-tested NVDA
+    version is now 2026.3.2, the version the live checklists of 11.38 and 11.39
+    ran on.
 
 ## Principles — **Decided**
 

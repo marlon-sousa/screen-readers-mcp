@@ -12,40 +12,40 @@ import (
 )
 
 func everything() entities.Set {
-	return entities.NewSet([]string{"speech", "braille", "gestures", "typing", "focus", "state"})
+	return entities.NewSet([]string{"query.speech", "query.braille", "input.keys", "input.text", "query.focus", "query.state"})
 }
 
 func press(gesture string) entities.SequenceStep {
 	return entities.SequenceStep{Kind: entities.StepPressGesture, Gesture: gesture}
 }
 
-func TestEveryStepKindNamesTheCapabilityItNeeds(t *testing.T) {
+func TestEveryStepKindNamesTheFeatureItNeeds(t *testing.T) {
 	for _, one := range []struct {
 		what string
 		step entities.SequenceStep
-		want []entities.Capability
+		want []entities.Feature
 	}{
-		{"press_gesture", press("a"), []entities.Capability{entities.CapabilityGestures}},
+		{"press_gesture", press("a"), []entities.Feature{entities.FeatureInputKeys}},
 		{
 			"type_text",
 			entities.SequenceStep{Kind: entities.StepTypeText, Text: "hello"},
-			[]entities.Capability{entities.CapabilityTyping},
+			[]entities.Feature{entities.FeatureInputText},
 		},
 		{"delay", entities.SequenceStep{Kind: entities.StepDelay, Delay: time.Second}, nil},
 		{
 			"settle",
 			entities.SequenceStep{Kind: entities.StepSettle},
-			[]entities.Capability{entities.CapabilitySpeech},
+			[]entities.Feature{entities.FeatureQuerySpeech},
 		},
 		{
 			"wait_for_speech",
 			entities.SequenceStep{Kind: entities.StepWaitForSpeech, Match: "ready"},
-			[]entities.Capability{entities.CapabilitySpeech},
+			[]entities.Feature{entities.FeatureQuerySpeech},
 		},
 		{
 			"read focus",
 			entities.SequenceStep{Kind: entities.StepRead, Read: []entities.ReadTarget{entities.ReadFocus}},
-			[]entities.Capability{entities.CapabilityFocus},
+			[]entities.Feature{entities.FeatureQueryFocus},
 		},
 		{
 			"read both",
@@ -53,17 +53,17 @@ func TestEveryStepKindNamesTheCapabilityItNeeds(t *testing.T) {
 				Kind: entities.StepRead,
 				Read: []entities.ReadTarget{entities.ReadFocus, entities.ReadBraille},
 			},
-			[]entities.Capability{entities.CapabilityFocus, entities.CapabilityBraille},
+			[]entities.Feature{entities.FeatureQueryFocus, entities.FeatureQueryBraille},
 		},
 	} {
 		t.Run(one.what, func(t *testing.T) {
-			got := one.step.Capabilities()
+			got := one.step.Features()
 			if len(got) != len(one.want) {
-				t.Fatalf("capabilities = %v, want %v", got, one.want)
+				t.Fatalf("features = %v, want %v", got, one.want)
 			}
-			for i, capability := range one.want {
-				if got[i] != capability {
-					t.Errorf("capability %d = %q, want %q", i, got[i], capability)
+			for i, feature := range one.want {
+				if got[i] != feature {
+					t.Errorf("feature %d = %q, want %q", i, got[i], feature)
 				}
 			}
 		})
@@ -75,14 +75,14 @@ func TestAReadStepGatesOnEachTargetIndependently(t *testing.T) {
 		press("a"),
 		{Kind: entities.StepRead, Read: []entities.ReadTarget{entities.ReadFocus, entities.ReadBraille}},
 	}}
-	announced := entities.NewSet([]string{"gestures", "focus"})
+	announced := entities.NewSet([]string{"input.keys", "query.focus"})
 
-	var missing *entities.MissingCapability
+	var missing *entities.MissingFeature
 	if err := plan.Validate(announced); !errors.As(err, &missing) {
 		t.Fatalf("Validate = %v, want the braille half refused", err)
 	}
-	if missing.Capability != entities.CapabilityBraille || missing.Step != 2 {
-		t.Errorf("refused %q at step %d, want braille at step 2", missing.Capability, missing.Step)
+	if missing.Feature != entities.FeatureQueryBraille || missing.Step != 2 {
+		t.Errorf("refused %q at step %d, want query.braille at step 2", missing.Feature, missing.Step)
 	}
 
 	onlyFocus := entities.SequencePlan{Steps: []entities.SequenceStep{
@@ -93,27 +93,27 @@ func TestAReadStepGatesOnEachTargetIndependently(t *testing.T) {
 	}
 }
 
-func TestAPlanNamingAnUnannouncedCapabilityIsRefusedAndNamesTheStep(t *testing.T) {
+func TestAPlanNamingAnUnannouncedFeatureIsRefusedAndNamesTheStep(t *testing.T) {
 	plan := entities.SequencePlan{Steps: []entities.SequenceStep{
 		press("a"),
 		{Kind: entities.StepDelay, Delay: 500 * time.Millisecond},
 		{Kind: entities.StepTypeText, Text: "hello"},
 	}}
 
-	var missing *entities.MissingCapability
-	err := plan.Validate(entities.NewSet([]string{"gestures"}))
+	var missing *entities.MissingFeature
+	err := plan.Validate(entities.NewSet([]string{"input.keys"}))
 	if !errors.As(err, &missing) {
-		t.Fatalf("Validate = %v, want a MissingCapability", err)
+		t.Fatalf("Validate = %v, want a MissingFeature", err)
 	}
 	if missing.Step != 3 {
 		t.Errorf("step = %d, want 3 -- the typing step, not the plan as a whole", missing.Step)
 	}
-	if missing.Capability != entities.CapabilityTyping {
-		t.Errorf("capability = %q, want typing", missing.Capability)
+	if missing.Feature != entities.FeatureInputText {
+		t.Errorf("feature = %q, want typing", missing.Feature)
 	}
 }
 
-func TestAMalformedStepIsReportedBeforeAnyCapabilityQuestion(t *testing.T) {
+func TestAMalformedStepIsReportedBeforeAnyFeatureQuestion(t *testing.T) {
 	plan := entities.SequencePlan{Steps: []entities.SequenceStep{
 		{Kind: entities.StepWaitForSpeech, Match: "ready"},
 		{Kind: entities.StepPressGesture}, // no gesture id
@@ -121,7 +121,7 @@ func TestAMalformedStepIsReportedBeforeAnyCapabilityQuestion(t *testing.T) {
 
 	// A reader with no speech, so the first step is ungated too.
 	err := plan.Validate(entities.NewSet(nil))
-	var missing *entities.MissingCapability
+	var missing *entities.MissingFeature
 	if errors.As(err, &missing) {
 		t.Fatalf("Validate = %v, want the malformed step reported first", err)
 	}

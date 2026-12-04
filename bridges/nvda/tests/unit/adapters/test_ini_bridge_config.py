@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import pytest
 from fakes.config_file import FakeConfigFile
 from fakes.log import FakeLog
 from nvdaMcpBridge.adapters.ini_bridge_config import IniBridgeConfig
 from nvdaMcpBridge.domain.entities.connection_mode import DEFAULT, ConnectionMode
 from nvdaMcpBridge.domain.entities.silence_cap import DEFAULT_LIFT_AFTER, DEFAULT_WARN_AFTER
+from nvdaMcpBridge.domain.ports.bridge_config import DEFAULT_QUICK_REPLIES
 
 
 def _ini(mode: str = "namedPipe", auto_start: str = "false") -> str:
@@ -27,8 +29,8 @@ def test_defaults_when_file_is_empty() -> None:
 
 
 def test_reads_connection_mode() -> None:
-	cfg = IniBridgeConfig(FakeConfigFile(_ini(mode="loopbackTcp")), FakeLog())
-	assert cfg.get_connection_mode() is ConnectionMode.LOOPBACK_TCP
+	cfg = IniBridgeConfig(FakeConfigFile(_ini(mode="tls")), FakeLog())
+	assert cfg.get_connection_mode() is ConnectionMode.TLS
 
 
 def test_reads_auto_start_true() -> None:
@@ -41,11 +43,19 @@ def test_unrecognised_mode_falls_back_to_default() -> None:
 	assert cfg.get_connection_mode() is DEFAULT
 
 
+@pytest.mark.parametrize("removed", ["loopbackTcp", "remoteTcp"])
+def test_a_removed_tcp_mode_falls_back_to_the_named_pipe_with_a_warning(removed: str) -> None:
+	log = FakeLog()
+	cfg = IniBridgeConfig(FakeConfigFile(_ini(mode=removed)), log)
+	assert cfg.get_connection_mode() is ConnectionMode.NAMED_PIPE
+	assert any(removed in message for message in log.warnings)
+
+
 def test_writes_connection_mode() -> None:
 	f = FakeConfigFile(_ini())
 	cfg = IniBridgeConfig(f, FakeLog())
-	cfg.set_connection_mode(ConnectionMode.LOOPBACK_TCP)
-	assert "connectionmode = loopbacktcp" in (f.read() or "").lower()
+	cfg.set_connection_mode(ConnectionMode.TLS)
+	assert "connectionmode = tls" in (f.read() or "").lower()
 
 
 def test_writes_auto_start() -> None:
@@ -64,8 +74,8 @@ def test_corrupt_file_returns_defaults() -> None:
 def test_round_trip_connection_mode() -> None:
 	f = FakeConfigFile(None)
 	cfg = IniBridgeConfig(f, FakeLog())
-	cfg.set_connection_mode(ConnectionMode.LOOPBACK_TCP)
-	assert cfg.get_connection_mode() is ConnectionMode.LOOPBACK_TCP
+	cfg.set_connection_mode(ConnectionMode.TLS)
+	assert cfg.get_connection_mode() is ConnectionMode.TLS
 
 
 def test_round_trip_auto_start() -> None:
@@ -137,8 +147,88 @@ def test_round_trip_the_cap_settings() -> None:
 def test_writing_one_setting_leaves_the_others_alone() -> None:
 	f = FakeConfigFile(None)
 	cfg = IniBridgeConfig(f, FakeLog())
-	cfg.set_connection_mode(ConnectionMode.LOOPBACK_TCP)
+	cfg.set_connection_mode(ConnectionMode.TLS)
 	cfg.set_auto_start(True)
 	cfg.set_unattended(True)
-	assert cfg.get_connection_mode() is ConnectionMode.LOOPBACK_TCP
+	assert cfg.get_connection_mode() is ConnectionMode.TLS
 	assert cfg.get_auto_start() is True
+
+
+def test_tls_settings_have_no_defaults() -> None:
+	cfg = IniBridgeConfig(FakeConfigFile(_ini()), FakeLog())
+	assert cfg.get_tls_address() is None
+	assert cfg.get_tls_port() is None
+	assert cfg.get_password_hash() is None
+
+
+def test_tls_settings_round_trip() -> None:
+	f = FakeConfigFile(None)
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_tls_address("192.168.1.20")
+	cfg.set_tls_port(8765)
+	cfg.set_password_hash("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA")
+	assert cfg.get_tls_address() == "192.168.1.20"
+	assert cfg.get_tls_port() == 8765
+	assert cfg.get_password_hash() == "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"
+
+
+def test_a_hash_with_a_percent_sign_is_read_back_verbatim() -> None:
+	cfg = IniBridgeConfig(FakeConfigFile(None), FakeLog())
+	cfg.set_password_hash("$fake$50%off")
+	assert cfg.get_password_hash() == "$fake$50%off"
+
+
+def test_an_empty_tls_value_reads_as_absent() -> None:
+	text = "[nvdaMcpBridge]\ntlsAddress = \ntlsPort =\npasswordHash = \n"
+	cfg = IniBridgeConfig(FakeConfigFile(text), FakeLog())
+	assert cfg.get_tls_address() is None
+	assert cfg.get_tls_port() is None
+	assert cfg.get_password_hash() is None
+
+
+@pytest.mark.parametrize("raw", ["eighty", "-1", "8_765", "+8765"])
+def test_an_unusable_port_reads_as_absent_with_a_warning(raw: str) -> None:
+	log = FakeLog()
+	cfg = IniBridgeConfig(FakeConfigFile(f"[nvdaMcpBridge]\ntlsPort = {raw}\n"), log)
+	assert cfg.get_tls_port() is None
+	assert any("tlsPort" in message for message in log.warnings)
+
+
+def test_writing_a_tls_setting_leaves_the_others_alone() -> None:
+	f = FakeConfigFile(_ini(mode="tls", auto_start="true"))
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_password_hash("$fake$x")
+	assert cfg.get_connection_mode() is ConnectionMode.TLS
+	assert cfg.get_auto_start() is True
+
+
+def test_quick_replies_default_when_none_were_stored() -> None:
+	cfg = IniBridgeConfig(FakeConfigFile(None), FakeLog())
+	assert cfg.get_quick_replies() == list(DEFAULT_QUICK_REPLIES)
+
+
+def test_quick_replies_default_to_the_list_the_adapter_was_given() -> None:
+	cfg = IniBridgeConfig(FakeConfigFile(None), FakeLog(), ["Sim", "Não"])
+	assert cfg.get_quick_replies() == ["Sim", "Não"]
+
+
+def test_quick_replies_round_trip_with_any_character() -> None:
+	f = FakeConfigFile(_ini())
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_quick_replies(["# not a comment", "50% done", " padded ", "", "café"])
+	stored = IniBridgeConfig(f, FakeLog()).get_quick_replies()
+	assert stored == ["# not a comment", "50% done", "padded", "café"]
+
+
+def test_removing_every_quick_reply_is_kept_rather_than_reset_to_the_defaults() -> None:
+	f = FakeConfigFile(_ini())
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_quick_replies([])
+	assert cfg.get_quick_replies() == []
+
+
+def test_unreadable_quick_replies_fall_back_to_the_defaults_with_a_warning() -> None:
+	log = FakeLog()
+	cfg = IniBridgeConfig(FakeConfigFile(_ini() + "quickReplies = {not json\n"), log)
+	assert cfg.get_quick_replies() == list(DEFAULT_QUICK_REPLIES)
+	assert any("quickReplies" in message for message in log.warnings)

@@ -17,7 +17,7 @@ var _ Tool = (*GetNextSpeechIndex)(nil)
 
 func (t *GetNextSpeechIndex) Name() string { return "get_next_speech_index" }
 
-func (t *GetNextSpeechIndex) Capability() entities.Capability { return entities.CapabilitySpeech }
+func (t *GetNextSpeechIndex) Feature() entities.Feature { return entities.FeatureQuerySpeech }
 
 func (t *GetNextSpeechIndex) Description() string {
 	return "Get the index the NEXT captured utterance will take -- a bookmark for " +

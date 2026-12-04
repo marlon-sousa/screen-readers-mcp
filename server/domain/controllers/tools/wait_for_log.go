@@ -20,8 +20,8 @@ type WaitForLog struct{}
 
 var _ Tool = (*WaitForLog)(nil)
 
-func (t *WaitForLog) Name() string                    { return "wait_for_log" }
-func (t *WaitForLog) Capability() entities.Capability { return entities.CapabilityLog }
+func (t *WaitForLog) Name() string              { return "wait_for_log" }
+func (t *WaitForLog) Feature() entities.Feature { return entities.FeatureQueryLog }
 
 func (t *WaitForLog) Description() string {
 	return "Wait until the screen reader logs a record matching min_level and/or " +

@@ -15,10 +15,10 @@ func catalog() entities.ToolCatalog {
 		{Name: "connect_reader"},
 		{Name: "disconnect_reader"},
 		{Name: "status"},
-		{Name: "get_speech", Capability: entities.CapabilitySpeech},
-		{Name: "get_last_speech", Capability: entities.CapabilitySpeech},
-		{Name: "get_braille", Capability: entities.CapabilityBraille},
-		{Name: "press_gesture", Capability: entities.CapabilityGestures},
+		{Name: "get_speech", Feature: entities.FeatureQuerySpeech},
+		{Name: "get_last_speech", Feature: entities.FeatureQuerySpeech},
+		{Name: "get_braille", Feature: entities.FeatureQueryBraille},
+		{Name: "press_gesture", Feature: entities.FeatureInputKeys},
 	})
 }
 
@@ -32,7 +32,7 @@ func TestAllIsEveryToolInRegistryOrder(t *testing.T) {
 	}
 }
 
-func TestAllTakesNoAnnouncedCapabilitiesAtAll(t *testing.T) {
+func TestAllTakesNoAnnouncedFeaturesAtAll(t *testing.T) {
 	first := catalog().All()
 	second := catalog().All()
 
@@ -40,37 +40,37 @@ func TestAllTakesNoAnnouncedCapabilitiesAtAll(t *testing.T) {
 		t.Errorf("All() = %v then %v; the advertised list must be a constant", first, second)
 	}
 	if !slices.Contains(first, "get_braille") {
-		t.Error("All() omitted get_braille; every tool is advertised regardless of capability")
+		t.Error("All() omitted get_braille; every tool is advertised regardless of feature")
 	}
 }
 
-func TestCapabilityOfDistinguishesOurToolsFromStrangers(t *testing.T) {
-	capability, known := catalog().CapabilityOf("get_braille")
-	if !known || capability != entities.CapabilityBraille {
-		t.Errorf("CapabilityOf(get_braille) = %q, %v; want braille, true", capability, known)
+func TestFeatureOfDistinguishesOurToolsFromStrangers(t *testing.T) {
+	feature, known := catalog().FeatureOf("get_braille")
+	if !known || feature != entities.FeatureQueryBraille {
+		t.Errorf("FeatureOf(get_braille) = %q, %v; want query.braille, true", feature, known)
 	}
 
-	capability, known = catalog().CapabilityOf("list_readers")
-	if !known || capability != "" {
-		t.Errorf("CapabilityOf(list_readers) = %q, %v; want ungated, true", capability, known)
+	feature, known = catalog().FeatureOf("list_readers")
+	if !known || feature != "" {
+		t.Errorf("FeatureOf(list_readers) = %q, %v; want ungated, true", feature, known)
 	}
 
-	if _, known := catalog().CapabilityOf("nonsense"); known {
-		t.Error("CapabilityOf(nonsense) claimed to know a tool that does not exist")
+	if _, known := catalog().FeatureOf("nonsense"); known {
+		t.Error("FeatureOf(nonsense) claimed to know a tool that does not exist")
 	}
 }
 
-func TestCapabilitiesAreTheDistinctGatesSorted(t *testing.T) {
-	want := []entities.Capability{
-		entities.CapabilityBraille, entities.CapabilityGestures, entities.CapabilitySpeech,
+func TestFeaturesAreTheDistinctGatesSorted(t *testing.T) {
+	want := []entities.Feature{
+		entities.FeatureInputKeys, entities.FeatureQueryBraille, entities.FeatureQuerySpeech,
 	}
-	if got := catalog().Capabilities(); !slices.Equal(got, want) {
-		t.Errorf("Capabilities() = %v, want %v", got, want)
+	if got := catalog().Features(); !slices.Equal(got, want) {
+		t.Errorf("Features() = %v, want %v", got, want)
 	}
 }
 
 func TestTheCatalogCopiesTheGatesItWasGiven(t *testing.T) {
-	gates := []entities.ToolGate{{Name: "get_braille", Capability: entities.CapabilityBraille}}
+	gates := []entities.ToolGate{{Name: "get_braille", Feature: entities.FeatureQueryBraille}}
 	built := entities.NewToolCatalog(gates)
 
 	gates[0].Name = "mutated"

@@ -2,9 +2,9 @@
 //
 // ROLE: generated adapter. The server's private binding of the published wire
 // contract -- envelope types, per-command params and results, the command and
-// capability constants, and the supported protocol versions. NO BEHAVIOUR
+// feature constants, and the supported protocol versions. NO BEHAVIOUR
 // beyond marshalling.
-// IMPORTED BY: adapters/bridge only. Nothing under domain/ may import this
+// IMPORTED BY: adapters/bridge, and adapters/mcp for the key tables. Nothing under domain/ may import this
 // package; that rule is what keeps a future wire v2 from rewriting the domain,
 // and tests/architecture/imports_test.go enforces it.
 //
@@ -62,6 +62,23 @@ const (
 	CaptureModeLive   CaptureMode = "live"
 )
 
+// Feature is an open value set: a peer may send a value not listed here, and it is kept.
+type Feature string
+
+// The values Feature may take.
+const (
+	FeatureQuerySpeech                 Feature = "query.speech"
+	FeatureControlScreenReaderLogLevel Feature = "controlScreenReader.logLevel"
+)
+
+// Platform is an open value set: a peer may send a value not listed here, and it is kept.
+type Platform string
+
+// The values Platform may take.
+const (
+	PlatformWindows Platform = "windows"
+)
+
 // Inner is the wire shape of the same name.
 type Inner struct {
 	ID int `json:"id"`
@@ -69,17 +86,66 @@ type Inner struct {
 
 // Sample is the wire shape of the same name.
 type Sample struct {
-	Name             string          `json:"name"`
-	Count            int             `json:"count"`
-	Ratio            float64         `json:"ratio"`
-	OK               bool            `json:"ok"`
-	OptionalNote     *string         `json:"optionalNote,omitempty"`
-	RequiredNullable *string         `json:"requiredNullable"`
-	OptionalNullable *int            `json:"optionalNullable,omitempty"`
-	Inners           []Inner         `json:"inners"`
-	Modes            []CaptureMode   `json:"modes"`
-	Opaque           json.RawMessage `json:"opaque"`
-	Bag              json.RawMessage `json:"bag"`
-	NVDALogPath      string          `json:"nvdaLogPath"`
-	Inner            Inner           `json:"inner"`
+	Name             string            `json:"name"`
+	Count            int               `json:"count"`
+	Ratio            float64           `json:"ratio"`
+	OK               bool              `json:"ok"`
+	OptionalNote     *string           `json:"optionalNote,omitempty"`
+	RequiredNullable *string           `json:"requiredNullable"`
+	OptionalNullable *int              `json:"optionalNullable,omitempty"`
+	Inners           []Inner           `json:"inners"`
+	Modes            []CaptureMode     `json:"modes"`
+	Opaque           json.RawMessage   `json:"opaque"`
+	Bag              json.RawMessage   `json:"bag"`
+	NVDALogPath      string            `json:"nvdaLogPath"`
+	Inner            Inner             `json:"inner"`
+	Features         []Feature         `json:"features"`
+	Details          map[string]string `json:"details,omitempty"`
+	Platform         Platform          `json:"platform"`
+}
+
+// CommandFeature is the feature a bridge must list before it is sent cmd; false is a lifecycle command,
+// which belongs to none, or a command this binding does not know.
+func CommandFeature(cmd Command) (Feature, bool) {
+	switch cmd {
+	case CommandGetSpeech:
+		return "query.speech", true
+	}
+	return "", false
+}
+
+// KeyNotation is one platform's key names, each lower-case spelling mapped to its name.
+type KeyNotation struct {
+	Modifiers   map[string]string
+	Keys        map[string]string
+	Corrections map[string]string
+}
+
+// ReaderKey is the screen reader's own key, on every platform.
+const ReaderKey = "sr"
+
+// ReaderKeyAliases is each reader's own spelling of ReaderKey, keyed by reader name.
+func ReaderKeyAliases() map[string]string {
+	return map[string]string{
+		"nvda": "nvda",
+	}
+}
+
+// KeyNotations is every platform's table, built afresh on each call.
+func KeyNotations() map[Platform]KeyNotation {
+	return map[Platform]KeyNotation{
+		PlatformWindows: {
+			Modifiers: map[string]string{
+				"control": "control",
+				"ctrl":    "control",
+			},
+			Keys: map[string]string{
+				"esc":    "escape",
+				"escape": "escape",
+			},
+			Corrections: map[string]string{
+				"return": "enter",
+			},
+		},
+	}
 }

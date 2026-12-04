@@ -11,9 +11,14 @@ public let maxPollTimeout: Double = 110.0
 
 public struct CommandError: Error, Equatable, CustomStringConvertible {
 	public let description: String
+	/// nil means an ordinary failure, sent with no code.
+	public let code: ErrorCode?
+	public let data: [String: String]
 
-	public init(_ description: String) {
+	public init(_ description: String, code: ErrorCode? = nil, data: [String: String] = [:]) {
 		self.description = description
+		self.code = code
+		self.data = data
 	}
 }
 

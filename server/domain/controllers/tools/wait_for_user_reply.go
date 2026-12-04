@@ -1,6 +1,6 @@
 // screenreader-mcp domain -- the wait_for_user_reply tool.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-// ROLE: controller, gated on interact.
+// ROLE: controller, gated on asker.
 // USES: ports.Interact, through ToolContext.Interact().
 // LISTED BY: registry.go.
 // Answers answered=false on a poll miss; an expired or cancelled ticket is an error.
@@ -25,13 +25,17 @@ var _ Tool = (*WaitForUserReply)(nil)
 
 func (t *WaitForUserReply) Name() string { return "wait_for_user_reply" }
 
-func (t *WaitForUserReply) Capability() entities.Capability { return entities.CapabilityInteract }
+func (t *WaitForUserReply) Feature() entities.Feature { return entities.FeatureInteractAsk }
 
 func (t *WaitForUserReply) Description() string {
 	return "Poll for the human's answer to a prompt you made with ask_user. " +
 		"Pass the ticket ask_user gave you. If the human has not answered yet " +
 		"this returns answered=false at its timeout; re-call until answered=true " +
-		"or the bridge returns an error (the window expired). The timeout you " +
+		"or the bridge returns an error (the window expired). The human may answer " +
+		"by acknowledging, which carries no words, or by typing a reply or choosing " +
+		"a quick reply, which arrives as `text`; a reader that lists " +
+		"`interact.listen` counts a reply returned here as read, so listen_to_user will not " +
+		"return it again. The timeout you " +
 		"pass bounds THIS poll, not the whole window -- the window's own 300 s " +
 		"deadline is the bridge's business, so re-poll rather than asking for one " +
 		"long wait (a single poll is capped at 110 s)."
@@ -68,7 +72,7 @@ func (t *WaitForUserReply) OutputSchema() json.RawMessage {
 		},
 		"text": {
 			"type": "string",
-			"description": "What the human said, when the bridge collects a reply. Empty when they only acknowledged, and when the poll returned unanswered."
+			"description": "What the human replied, in their own words or as the quick reply they chose. Empty when they only acknowledged, which carries no words, and when the poll returned unanswered."
 		}
 	},
 	"required": ["answered", "text"]
@@ -86,7 +90,7 @@ type waitForUserReplyResult struct {
 }
 
 func (t *WaitForUserReply) Execute(ctx ToolContext, params json.RawMessage) (any, error) {
-	interact, err := ctx.Interact()
+	asker, err := ctx.Asker()
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +107,7 @@ func (t *WaitForUserReply) Execute(ctx ToolContext, params json.RawMessage) (any
 		timeout = maxPollTimeout
 	}
 
-	reply, err := interact.WaitForUserReply(request.Ticket, timeout)
+	reply, err := asker.WaitForUserReply(request.Ticket, timeout)
 	if err != nil {
 		return nil, err
 	}

@@ -3,15 +3,13 @@
     {
       "name": "nvda",
       "endpoints": [
-        "local:nvdaMcpBridge",
-        "tcp:127.0.0.1:8765"
+        "local:nvdaMcpBridge"
       ]
     },
     {
       "name": "voiceover",
       "endpoints": [
-        "local:voiceoverMcpBridge",
-        "tcp:127.0.0.1:8765"
+        "local:voiceoverMcpBridge"
       ]
     }
   ]

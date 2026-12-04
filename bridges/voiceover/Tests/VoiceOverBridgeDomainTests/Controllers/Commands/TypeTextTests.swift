@@ -147,7 +147,7 @@ struct TypeTextTests {
 		_ = try handler.execute(context(), bare)
 	}
 
-	@Test("`state` is never sampled: this bridge announces no `state` capability")
+	@Test("`state` is never sampled: this bridge lists no `query.state` feature")
 	func stateIsAlwaysNil() throws {
 		let value = try handler.execute(context(), request("hello"))
 		#expect(try #require(value as? TypeResult).state == nil)

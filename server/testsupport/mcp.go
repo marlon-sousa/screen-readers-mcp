@@ -1,13 +1,16 @@
 // screenreader-mcp testsupport -- a real MCP client driving the real server.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-// ROLE: test scaffolding assembling the whole production stack with only the bridge faked, reached over loopback.
+// ROLE: test scaffolding assembling the whole production stack with only the bridge faked, reached over loopback TLS
+// through a paired user directory of its own.
 // USED BY: server/tests/integration/ and the conformance tier.
 package testsupport
 
 import (
 	"context"
 	"encoding/json"
-	"net"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,7 +23,12 @@ type MCPHarness struct {
 	Session *sdk.ClientSession
 
 	// Nil when the server under test is a separate process, as in the conformance tier.
-	Server *wiring.Server
+	Server        *wiring.Server
+	ServerSession *sdk.ServerSession
+
+	// DropClient ends the client's stream at once, as a client process dying does, with calls still in flight; nil
+	// when the server under test is a separate process.
+	DropClient func()
 
 	// Nil when the bridge is real.
 	Bridge *FakeBridge
@@ -32,11 +40,9 @@ func StartMCP(t *testing.T, options BridgeOptions) *MCPHarness {
 	t.Helper()
 
 	bridge := NewFakeBridge(options)
-	address := listen(t, bridge)
+	listener := ListenTLS(t, bridge, TLSOptions{})
 
-	server, err := wiring.Build(wiring.Options{
-		ReaderFlags: []string{"nvda=tcp:" + address},
-	})
+	server, err := wiring.Build(wiring.Options{UserDir: PairedUserDir(t, "nvda", listener)})
 	if err != nil {
 		t.Fatalf("building the server: %v", err)
 	}
@@ -51,8 +57,11 @@ func StartMCP(t *testing.T, options BridgeOptions) *MCPHarness {
 	}
 	t.Cleanup(func() { _ = serverSession.Close() })
 
-	harness := AttachMCP(t, clientTransport)
+	droppable := &droppableTransport{Transport: clientTransport}
+	harness := AttachMCP(t, droppable)
 	harness.Server = server
+	harness.ServerSession = serverSession
+	harness.DropClient = droppable.drop
 	harness.Bridge = bridge
 	return harness
 }
@@ -80,24 +89,33 @@ func AttachMCP(t *testing.T, transport sdk.Transport) *MCPHarness {
 	return &MCPHarness{Session: session, ToolsChanged: changed}
 }
 
-func listen(t *testing.T, bridge *FakeBridge) string {
+// PairedUserDir writes what `pair` would: readers.json naming the TLS bridge, and credentials.json holding its
+// password.
+func PairedUserDir(t *testing.T, name string, bridge *TLSBridge) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listening on loopback: %v", err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
+	dir := t.TempDir()
+	readers := map[string]any{"readers": []any{map[string]any{
+		"name": name,
+		"endpoints": []any{map[string]string{
+			"address":    bridge.Endpoint.String(),
+			"pin":        bridge.Endpoint.Pin.String(),
+			"credential": bridge.Endpoint.Credential,
+		}},
+	}}}
+	writeJSON(t, filepath.Join(dir, "readers.json"), readers)
+	writeJSON(t, filepath.Join(dir, "credentials.json"), map[string]string{bridge.Endpoint.Credential: bridge.Password})
+	return dir
+}
 
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			go bridge.Serve(conn)
-		}
-	}()
-	return listener.Addr().String()
+func writeJSON(t *testing.T, path string, value any) {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("encoding %s: %v", path, err)
+	}
+	if err := os.WriteFile(path, encoded, 0o600); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
 }
 
 func (h *MCPHarness) ToolNames(t *testing.T) []string {
@@ -127,6 +145,9 @@ type ToolResult struct {
 	Text string
 
 	IsError bool
+
+	// Failure is the JSON block a failed call carries after its sentence; nil on success.
+	Failure map[string]string
 }
 
 func (h *MCPHarness) Call(t *testing.T, name string, arguments map[string]any) ToolResult {
@@ -141,6 +162,19 @@ func (h *MCPHarness) Call(t *testing.T, name string, arguments map[string]any) T
 	if len(result.Content) > 0 {
 		if text, ok := result.Content[0].(*sdk.TextContent); ok {
 			answer.Text = text.Text
+		}
+	}
+	if result.IsError {
+		if len(result.Content) != 2 {
+			t.Fatalf("tools/call %s failed with %d content blocks, want the sentence and the JSON block",
+				name, len(result.Content))
+		}
+		block, ok := result.Content[1].(*sdk.TextContent)
+		if !ok {
+			t.Fatalf("tools/call %s: the failure's second block is not text", name)
+		}
+		if err := json.Unmarshal([]byte(block.Text), &answer.Failure); err != nil {
+			t.Fatalf("tools/call %s: the failure's JSON block %q: %v", name, block.Text, err)
 		}
 	}
 	return answer
@@ -239,5 +273,28 @@ func (h *MCPHarness) AssertNoToolsChanged(t *testing.T) {
 	case <-h.ToolsChanged:
 		t.Error("the server emitted tools/list_changed; the advertised list must be a constant")
 	case <-time.After(250 * time.Millisecond):
+	}
+}
+
+type droppableTransport struct {
+	sdk.Transport
+
+	mu   sync.Mutex
+	conn sdk.Connection
+}
+
+func (t *droppableTransport) Connect(ctx context.Context) (sdk.Connection, error) {
+	conn, err := t.Transport.Connect(ctx)
+	t.mu.Lock()
+	t.conn = conn
+	t.mu.Unlock()
+	return conn, err
+}
+
+func (t *droppableTransport) drop() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.conn != nil {
+		_ = t.conn.Close()
 	}
 }

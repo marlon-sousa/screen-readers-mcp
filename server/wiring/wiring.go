@@ -6,9 +6,11 @@ package wiring
 
 import (
 	"context"
+	"os"
 
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters"
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/bridge"
+	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/credentials"
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/discovery"
 	mcpadapter "github.com/marlon-sousa/screen-readers-mcp/server/adapters/mcp"
 	"github.com/marlon-sousa/screen-readers-mcp/server/config"
@@ -22,6 +24,9 @@ type Options struct {
 	ConfigPath string
 
 	ReaderFlags []string
+
+	// UserDir empty means the operating system's own, from config.UserDir.
+	UserDir string
 
 	Verbose bool
 }
@@ -45,8 +50,10 @@ func Build(opts Options) (*Server, error) {
 	log := adapters.NewStderrLog(opts.Verbose)
 	clock := adapters.NewSystemClock()
 
+	userFile, credentialStore := userLayer(opts.UserDir, log)
 	endpoints, err := config.Load(config.Options{
 		ConfigPath:  opts.ConfigPath,
+		UserFile:    userFile,
 		ReaderFlags: opts.ReaderFlags,
 	})
 	if err != nil {
@@ -55,7 +62,8 @@ func Build(opts Options) (*Server, error) {
 
 	probe := discovery.NewLocalProbe(discovery.NewLocalDirectory())
 
-	dialer := bridge.NewHandshake(bridge.DialerFor, clock, log)
+	authenticator := bridge.NewAuthenticator(credentialStore, bridge.DialPinned, clock)
+	dialer := bridge.NewHandshake(bridge.Dialers(authenticator), clock, log)
 
 	registry := tools.BuildRegistry()
 
@@ -82,6 +90,21 @@ func Build(opts Options) (*Server, error) {
 		Clock:      clock,
 		Log:        log,
 	}, nil
+}
+
+// userLayer degrades to no user file and environment-only credentials on a host with no configuration directory,
+// so local readers still work there.
+func userLayer(dir string, log ports.Log) (*config.UserFile, *credentials.Store) {
+	if dir == "" {
+		found, err := config.UserDir()
+		if err != nil {
+			log.Infof("%v; only the environment can supply credentials", err)
+			return nil, credentials.NewStore(os.LookupEnv, nil)
+		}
+		dir = found
+	}
+	file := credentials.NewOSSecretFile(config.CredentialsPath(dir))
+	return config.NewUserFile(dir), credentials.NewStore(os.LookupEnv, file)
 }
 
 // Run serves MCP over stdio until the host closes stdin. The heartbeat runs for

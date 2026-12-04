@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from nvdaMcpBridge import protocol as p
-from nvdaMcpBridge.adapters.ports.transport import Transport
+from nvdaMcpBridge.adapters.ports.transport import LOCAL_PEER, Transport
 
 from .script import ClosedEvent, ScriptedQueue, TimeoutEvent
 
@@ -24,10 +24,16 @@ class FakeTransport(Transport):
 		clock: FakeClock | None = None,
 		timeout_advance: float = 5.0,
 		on_empty: str = "closed",
+		peer: str = LOCAL_PEER,
 	) -> None:
 		self._queue = ScriptedQueue(list(events or []), clock, timeout_advance, on_empty)
 		self.outbox = bytearray()
 		self.closed = False
+		self._peer = peer
+
+	@property
+	def peer(self) -> str:
+		return self._peer
 
 	def recv(self) -> bytes:
 		event = self._queue.next_event()

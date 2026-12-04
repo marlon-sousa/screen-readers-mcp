@@ -59,13 +59,16 @@ struct DecodingTests {
 		let constructed = HelloResult(
 			protocolVersion: 1,
 			reader: ReaderInfo(name: "VoiceOver", version: "15.0"),
-			capabilities: [],
+			machine: MachineInfo(
+				platform: .macos, platformVersion: "15", language: "", keyboardLayout: ""),
+			features: [],
 			mode: .silent,
 			synth: "Capture Voice",
 			logPath: "/tmp/x"
 		)
 		let json = """
-		{"protocolVersion":1,"reader":{"name":"VoiceOver","version":"15.0"},"capabilities":[],\
+		{"protocolVersion":1,"reader":{"name":"VoiceOver","version":"15.0"},"features":[],\
+		"machine":{"platform":"macos","platformVersion":"15","language":"","keyboardLayout":""},\
 		"mode":"silent","synth":"Capture Voice","logPath":"/tmp/x"}
 		"""
 		#expect(try constructed == WireJSON.decode(HelloResult.self, json))

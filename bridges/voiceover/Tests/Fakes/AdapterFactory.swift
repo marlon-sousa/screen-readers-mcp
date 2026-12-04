@@ -16,6 +16,7 @@ public final class FakeAdapterFactory: AdapterFactory {
 	public let focusInspector = FakeFocusInspector()
 	public let announcer = FakeAnnouncer()
 	public let userPrompter = FakeUserPrompter()
+	public let machineDescriber = FakeMachineDescriber()
 	public var refusal: AdapterFactoryError?
 
 	/// Healthy by default, including a reader that answers the capture probe; `captureProbeSpeaks: false` gives the machine where nothing comes back.
@@ -48,7 +49,8 @@ public final class FakeAdapterFactory: AdapterFactory {
 			permissions: permissions,
 			focusInspector: focusInspector,
 			announcer: announcer,
-			userPrompter: userPrompter
+			userPrompter: userPrompter,
+			machineDescriber: machineDescriber
 		)
 	}
 }

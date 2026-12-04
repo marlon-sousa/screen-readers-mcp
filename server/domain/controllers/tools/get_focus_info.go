@@ -18,7 +18,7 @@ var _ Tool = (*GetFocusInfo)(nil)
 
 func (t *GetFocusInfo) Name() string { return "get_focus_info" }
 
-func (t *GetFocusInfo) Capability() entities.Capability { return entities.CapabilityFocus }
+func (t *GetFocusInfo) Feature() entities.Feature { return entities.FeatureQueryFocus }
 
 func (t *GetFocusInfo) Description() string {
 	return "Describe the object the screen reader currently has focus on: its name, " +

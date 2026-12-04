@@ -19,7 +19,7 @@ var _ Tool = (*SetConfig)(nil)
 
 func (t *SetConfig) Name() string { return "set_config" }
 
-func (t *SetConfig) Capability() entities.Capability { return entities.CapabilityConfig }
+func (t *SetConfig) Feature() entities.Feature { return entities.FeatureControlConfig }
 
 func (t *SetConfig) Description() string {
 	return "Write one value into the screen reader's own configuration, addressed by a " +
@@ -62,7 +62,7 @@ func (t *SetConfig) OutputSchema() json.RawMessage {
 }
 
 func (t *SetConfig) Execute(ctx ToolContext, params json.RawMessage) (any, error) {
-	config, err := ctx.Config()
+	config, err := ctx.ConfigSetter()
 	if err != nil {
 		return nil, err
 	}

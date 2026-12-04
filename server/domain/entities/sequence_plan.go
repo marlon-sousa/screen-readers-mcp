@@ -56,23 +56,23 @@ type SequenceStep struct {
 	Read []ReadTarget
 }
 
-// Capabilities is empty for a delay, the one step kind that runs on a session with no capabilities.
-func (s SequenceStep) Capabilities() []Capability {
+// Features is empty for a delay, the one step kind that runs on a session with no features.
+func (s SequenceStep) Features() []Feature {
 	switch s.Kind {
 	case StepPressGesture:
-		return []Capability{CapabilityGestures}
+		return []Feature{FeatureInputKeys}
 	case StepTypeText:
-		return []Capability{CapabilityTyping}
+		return []Feature{FeatureInputText}
 	case StepSettle, StepWaitForSpeech:
-		return []Capability{CapabilitySpeech}
+		return []Feature{FeatureQuerySpeech}
 	case StepRead:
-		needed := make([]Capability, 0, len(s.Read))
+		needed := make([]Feature, 0, len(s.Read))
 		for _, target := range s.Read {
 			switch target {
 			case ReadFocus:
-				needed = append(needed, CapabilityFocus)
+				needed = append(needed, FeatureQueryFocus)
 			case ReadBraille:
-				needed = append(needed, CapabilityBraille)
+				needed = append(needed, FeatureQueryBraille)
 			}
 		}
 		return needed
@@ -91,25 +91,25 @@ type SequencePlan struct {
 // stands in for one.
 func (p SequencePlan) ReadsBraille() bool {
 	for _, step := range p.Steps {
-		if slices.Contains(step.Capabilities(), CapabilityBraille) {
+		if slices.Contains(step.Features(), FeatureQueryBraille) {
 			return true
 		}
 	}
 	return false
 }
 
-type MissingCapability struct {
-	Step       int
-	Capability Capability
+type MissingFeature struct {
+	Step    int
+	Feature Feature
 }
 
-func (e *MissingCapability) Error() string {
-	return fmt.Sprintf("step %d needs the %q capability", e.Step, e.Capability)
+func (e *MissingFeature) Error() string {
+	return fmt.Sprintf("step %d needs the %q feature", e.Step, e.Feature)
 }
 
 // Validate refuses the whole plan before the first keystroke, reporting every
-// malformed step before any missing capability.
-func (p SequencePlan) Validate(announced Set) error {
+// malformed step before any missing feature.
+func (p SequencePlan) Validate(listed Set) error {
 	if len(p.Steps) == 0 {
 		return errors.New("a plan needs at least one step")
 	}
@@ -123,9 +123,9 @@ func (p SequencePlan) Validate(announced Set) error {
 		}
 	}
 	for i, step := range p.Steps {
-		for _, capability := range step.Capabilities() {
-			if !announced.Has(capability) {
-				return &MissingCapability{Step: i + 1, Capability: capability}
+		for _, feature := range step.Features() {
+			if !listed.Has(feature) {
+				return &MissingFeature{Step: i + 1, Feature: feature}
 			}
 		}
 	}

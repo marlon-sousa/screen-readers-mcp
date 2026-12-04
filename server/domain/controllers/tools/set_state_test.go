@@ -23,7 +23,7 @@ type setStateOutput struct {
 }
 
 func TestSetStateMovesTheModeAndSaysSo(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityState)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryState, entities.FeatureControlState)
 	built.StateWrite.SetHeldState(ports.ReaderState{BrowseMode: "focus", SpeechMode: "talk"})
 	call := testsupport.NewToolCall(&tools.SetState{}).WithConnection(built.Connection)
 
@@ -44,7 +44,7 @@ func TestSetStateMovesTheModeAndSaysSo(t *testing.T) {
 
 func TestSetStateAlreadyThereChangesNothing(t *testing.T) {
 	// An empty changed is a success meaning the reader was already there; a failed write is an error.
-	built := testsupport.NewConnection("nvda", entities.CapabilityState)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryState, entities.FeatureControlState)
 	built.StateWrite.SetHeldState(ports.ReaderState{BrowseMode: "browse", SpeechMode: "talk"})
 	call := testsupport.NewToolCall(&tools.SetState{}).WithConnection(built.Connection)
 
@@ -68,7 +68,7 @@ func TestSetStateAlreadyThereChangesNothing(t *testing.T) {
 }
 
 func TestSetStateNeedsAModeToSet(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityState)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryState, entities.FeatureControlState)
 	call := testsupport.NewToolCall(&tools.SetState{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{}`); err == nil {
@@ -80,7 +80,7 @@ func TestSetStateNeedsAModeToSet(t *testing.T) {
 }
 
 func TestSetStateForwardsTheReadersRefusal(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityState)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryState, entities.FeatureControlState)
 	built.StateWrite.FailWith(errors.New("the focused object is not a browsable document"))
 	call := testsupport.NewToolCall(&tools.SetState{}).WithConnection(built.Connection)
 
@@ -94,15 +94,15 @@ func TestSetStateForwardsTheReadersRefusal(t *testing.T) {
 }
 
 func TestSetStateIsGatedOnState(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityFocus)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryFocus)
 	call := testsupport.NewToolCall(&tools.SetState{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"browse_mode":"browse"}`)
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("want a CapabilityError, got %v", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("want a FeatureError, got %v", err)
 	}
-	if capability.Capability != entities.CapabilityState {
-		t.Errorf("gate: got %q, want state", capability.Capability)
+	if feature.Feature != entities.FeatureControlState {
+		t.Errorf("gate: got %q, want controlScreenReader.state", feature.Feature)
 	}
 }

@@ -40,7 +40,7 @@ public final class TypeTextHandler: CommandHandler {
 			speech: Observation.speechEntries(read.entries),
 			speechFrom: read.fromIndex,
 			speechTo: read.toIndex,
-			// Nil: this bridge announces no `state` capability.
+			// Nil: this bridge does not list `query.state`.
 			state: nil
 		)
 	}

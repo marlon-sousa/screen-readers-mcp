@@ -37,7 +37,8 @@ public struct HelloParams: Codable, Equatable, Sendable {
 public struct HelloResult: Codable, Equatable, Sendable {
 	public var protocolVersion: Int
 	public var reader: ReaderInfo
-	public var capabilities: [Capability]
+	public var machine: MachineInfo
+	public var features: [Feature]
 	public var mode: CaptureMode
 	public var synth: String
 	public var logPath: String
@@ -51,7 +52,8 @@ public struct HelloResult: Codable, Equatable, Sendable {
 	public init(
 		protocolVersion: Int,
 		reader: ReaderInfo,
-		capabilities: [Capability],
+		machine: MachineInfo,
+		features: [Feature],
 		mode: CaptureMode,
 		synth: String,
 		logPath: String,
@@ -63,7 +65,8 @@ public struct HelloResult: Codable, Equatable, Sendable {
 	) {
 		self.protocolVersion = protocolVersion
 		self.reader = reader
-		self.capabilities = capabilities
+		self.machine = machine
+		self.features = features
 		self.mode = mode
 		self.synth = synth
 		self.logPath = logPath
@@ -78,7 +81,8 @@ public struct HelloResult: Codable, Equatable, Sendable {
 		let box = try decoder.container(keyedBy: CodingKeys.self)
 		protocolVersion = try box.decode(Int.self, forKey: .protocolVersion)
 		reader = try box.decode(ReaderInfo.self, forKey: .reader)
-		capabilities = try box.decode([Capability].self, forKey: .capabilities)
+		machine = try box.decode(MachineInfo.self, forKey: .machine)
+		features = try box.decode([Feature].self, forKey: .features)
 		mode = try box.decode(CaptureMode.self, forKey: .mode)
 		synth = try box.decode(String.self, forKey: .synth)
 		logPath = try box.decode(String.self, forKey: .logPath)

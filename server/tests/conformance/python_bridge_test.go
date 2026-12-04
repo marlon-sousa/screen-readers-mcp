@@ -32,6 +32,10 @@ const bridgeStartTimeout = 60 * time.Second
 type pythonBridge struct {
 	Endpoint string
 
+	// Pin and Password are the throwaway identity's, and empty unless the transport is tls.
+	Pin      string
+	Password string
+
 	command *exec.Cmd
 	stdin   io.WriteCloser
 	stderr  *syncBuffer
@@ -66,19 +70,26 @@ func startPythonBridge(t *testing.T, transport string) *pythonBridge {
 	bridge := &pythonBridge{command: command, stdin: stdin, stderr: stderr}
 	t.Cleanup(func() { bridge.stop(t) })
 
-	bridge.Endpoint = awaitEndpoint(t, bridge, stdout)
+	announced := awaitEndpoint(t, bridge, stdout)
+	bridge.Endpoint, bridge.Pin, bridge.Password = announced.Endpoint, announced.Pin, announced.Password
+	if strings.HasPrefix(bridge.Endpoint, "tls:") && (bridge.Pin == "" || bridge.Password == "") {
+		t.Fatalf("the real bridge announced %s without its pin and password", bridge.Endpoint)
+	}
 	t.Logf("the real Python bridge is listening on %s", bridge.Endpoint)
 	return bridge
 }
 
-func awaitEndpoint(t *testing.T, bridge *pythonBridge, stdout io.Reader) string {
+type announcement struct {
+	Endpoint string `json:"endpoint"`
+	Pin      string `json:"pin"`
+	Password string `json:"password"`
+	line     string
+	err      error
+}
+
+func awaitEndpoint(t *testing.T, bridge *pythonBridge, stdout io.Reader) announcement {
 	t.Helper()
 
-	type announcement struct {
-		Endpoint string `json:"endpoint"`
-		line     string
-		err      error
-	}
 	announced := make(chan announcement, 1)
 	go func() {
 		reader := bufio.NewReader(stdout)
@@ -101,11 +112,11 @@ func awaitEndpoint(t *testing.T, bridge *pythonBridge, stdout io.Reader) string 
 			t.Fatalf("the real bridge announced an empty endpoint: %q\nstderr:\n%s",
 				result.line, bridge.stderr.String())
 		}
-		return result.Endpoint
+		return result
 	case <-time.After(bridgeStartTimeout):
 		t.Fatalf("the real bridge did not report an endpoint within %s.\nstderr:\n%s",
 			bridgeStartTimeout, bridge.stderr.String())
-		return ""
+		return announcement{}
 	}
 }
 
@@ -126,6 +137,8 @@ func (b *pythonBridge) stop(t *testing.T) {
 
 func (b *pythonBridge) Stderr() string { return b.stderr.String() }
 
+// pythonInterpreter is the bridge's own environment, which carries the cryptography the tls run needs;
+// scripts/doctor.py's check_conformance_python must choose the same way.
 func pythonInterpreter(t *testing.T) []string {
 	t.Helper()
 
@@ -137,29 +150,18 @@ func pythonInterpreter(t *testing.T) []string {
 		return candidate
 	}
 
-	candidates := [][]string{{"python"}, {"python3.13"}, {"python3"}}
-	if runtime.GOOS == "windows" {
-		candidates = append(candidates, []string{"py", "-3.13"})
+	candidate := []string{"uv", "run", "--directory", repoPath(t, "bridges", "nvda"), "--python", "3.13", "python"}
+	if err := probePython(candidate); err != nil {
+		t.Fatalf("the bridge's environment cannot run the real bridge, so this run would prove nothing "+
+			"about the wire contract.\n%s: %v\nRun `uv run poe fix`, or set CONFORMANCE_PYTHON to a "+
+			"Python 3.13 that has cryptography.", strings.Join(candidate, " "), err)
 	}
-
-	var refused []string
-	for _, candidate := range candidates {
-		if err := probePython(candidate); err != nil {
-			refused = append(refused, fmt.Sprintf("  %s: %v", strings.Join(candidate, " "), err))
-			continue
-		}
-		return candidate
-	}
-	t.Fatalf("no Python 3.13 interpreter could run the real bridge, so this run would "+
-		"prove nothing about the wire contract. Tried:\n%s\n"+
-		"Set CONFORMANCE_PYTHON to a working interpreter command.",
-		strings.Join(refused, "\n"))
-	return nil
+	return candidate
 }
 
 func probePython(candidate []string) error {
 	arguments := append(append([]string{}, candidate[1:]...),
-		"-c", "import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)")
+		"-c", "import sys, cryptography; sys.exit(0 if sys.version_info >= (3, 13) else 1)")
 	command := exec.Command(candidate[0], arguments...)
 	if output, err := command.CombinedOutput(); err != nil {
 		return fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(output)))
@@ -167,16 +169,40 @@ func probePython(candidate []string) error {
 	return nil
 }
 
-func startServer(t *testing.T, endpoint string) *testsupport.MCPHarness {
+// startServer reaches a tls bridge through a --config file and the child's environment, since --reader cannot
+// carry a pin or a credential.
+func startServer(t *testing.T, bridge *pythonBridge) *testsupport.MCPHarness {
 	t.Helper()
-	return startServerForReader(t, "nvda", endpoint)
+	if bridge.Pin == "" {
+		return startServerForReader(t, "nvda", bridge.Endpoint)
+	}
+
+	readers, err := json.Marshal(map[string]any{"readers": []any{map[string]any{
+		"name": "nvda",
+		"endpoints": []any{map[string]string{
+			"address": bridge.Endpoint, "pin": bridge.Pin, "credential": "conformance",
+		}},
+	}}})
+	if err != nil {
+		t.Fatalf("encoding the reader: %v", err)
+	}
+	configPath := filepath.Join(t.TempDir(), "readers.json")
+	if err := os.WriteFile(configPath, readers, 0o600); err != nil {
+		t.Fatalf("writing %s: %v", configPath, err)
+	}
+
+	command := exec.Command(buildServer(t), "--config", configPath, "--verbose")
+	command.Env = append(os.Environ(), "SCREENREADER_MCP_CREDENTIAL_CONFORMANCE="+bridge.Password)
+	return attachServer(t, command)
 }
 
 func startServerForReader(t *testing.T, reader, endpoint string) *testsupport.MCPHarness {
 	t.Helper()
+	return attachServer(t, exec.Command(buildServer(t), "--reader", reader+"="+endpoint, "--verbose"))
+}
 
-	binary := buildServer(t)
-	command := exec.Command(binary, "--reader", reader+"="+endpoint, "--verbose")
+func attachServer(t *testing.T, command *exec.Cmd) *testsupport.MCPHarness {
+	t.Helper()
 	stderr := &syncBuffer{}
 	command.Stderr = stderr
 	t.Cleanup(func() {

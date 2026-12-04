@@ -20,11 +20,11 @@ type statusAnswer struct {
 	LiveError   string `json:"liveError"`
 	Suppressing *bool  `json:"suppressing"`
 	Session     *struct {
-		Reader       string   `json:"reader"`
-		Endpoint     string   `json:"endpoint"`
-		Capabilities []string `json:"capabilities"`
-		Mode         string   `json:"mode"`
-		LogPath      string   `json:"logPath"`
+		Reader   string   `json:"reader"`
+		Endpoint string   `json:"endpoint"`
+		Features []string `json:"features"`
+		Mode     string   `json:"mode"`
+		LogPath  string   `json:"logPath"`
 	} `json:"session"`
 }
 
@@ -73,7 +73,7 @@ func TestWithNoSessionThereIsNoRoundTripToReport(t *testing.T) {
 
 func TestALiveSessionIsProvedByARealRoundTrip(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.Status{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 
@@ -95,8 +95,8 @@ func TestALiveSessionIsProvedByARealRoundTrip(t *testing.T) {
 	if answer.Session.Reader != "nvda" || answer.Session.Endpoint != "local:nvdaMcpBridge" {
 		t.Errorf("session = %+v, want the reader and endpoint that answered", *answer.Session)
 	}
-	if len(answer.Session.Capabilities) != len(testsupport.EveryCapability()) {
-		t.Errorf("capabilities = %v, want every capability", answer.Session.Capabilities)
+	if len(answer.Session.Features) != len(testsupport.EveryFeature()) {
+		t.Errorf("features = %v, want every feature", answer.Session.Features)
 	}
 	if answer.Session.LogPath == "" {
 		t.Error("session log path must be reported")
@@ -105,7 +105,7 @@ func TestALiveSessionIsProvedByARealRoundTrip(t *testing.T) {
 
 func TestARoundTripThatFailsReportsTheLossRatherThanFailing(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.Status{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 	call.Control.FailVerifyWith(ports.ErrConnectionLost)
@@ -153,11 +153,11 @@ func TestStatusTakesNoParameters(t *testing.T) {
 
 func TestARefusedPingStillLeavesTheSessionDescribed(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.Status{})
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 
-	call.Control.FailVerifyWith(errors.New("bridge refused ping: busy"))
+	call.Control.FailVerifyWith(errors.New("bridge refused ping: not now"))
 
 	answer := runStatus(t, call)
 	if answer.Session == nil {
@@ -170,7 +170,7 @@ func TestARefusedPingStillLeavesTheSessionDescribed(t *testing.T) {
 
 func TestStatusReportsSuppressionOffTheRoundTrip(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.Status{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 	call.Control.ReportSuppressing(true)
@@ -184,7 +184,7 @@ func TestStatusReportsSuppressionOffTheRoundTrip(t *testing.T) {
 
 func TestStatusIsHowALiftIsDiscovered(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.Status{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 	// The cap has restored speech, and the session is still live.
@@ -203,7 +203,7 @@ func TestStatusIsHowALiftIsDiscovered(t *testing.T) {
 func TestABridgeThatDoesNotSaySuppressesNothingIntoTheAnswer(t *testing.T) {
 	// Absent, not false: an older bridge has said nothing.
 	call := testsupport.NewToolCall(&tools.Status{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 
@@ -216,11 +216,11 @@ func TestABridgeThatDoesNotSaySuppressesNothingIntoTheAnswer(t *testing.T) {
 
 func TestAFailedRoundTripReportsNoSuppressionState(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.Status{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.WithConnection(built.Connection)
 	call.Control.SetStatus(entities.ConnectionStatus{State: entities.Connected})
 	call.Control.ReportSuppressing(true)
-	call.Control.FailVerifyWith(errors.New("bridge refused ping: busy"))
+	call.Control.FailVerifyWith(errors.New("bridge refused ping: not now"))
 
 	answer := runStatus(t, call)
 

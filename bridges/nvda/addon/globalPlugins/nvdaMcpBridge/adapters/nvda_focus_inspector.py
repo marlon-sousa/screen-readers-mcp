@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: adapter implementing FocusInspector.
 # BUILT BY: adapters/nvda_adapter_factory.py.
-# USED BY: the GetFocusInfoHandler.
+# USED BY: the GetFocusInfoHandler, and TalkToAgent for the focus note.
 # Every NVDA read is marshalled to the main thread. Roles and states are sent as enum names, never as
 # localized strings.
 

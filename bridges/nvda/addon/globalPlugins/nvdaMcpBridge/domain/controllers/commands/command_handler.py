@@ -20,7 +20,17 @@ MAX_POLL_TIMEOUT: float = 110.0
 
 
 class CommandError(Exception):
-	"""A handler-level failure that becomes an error Response."""
+	"""A handler-level failure that becomes an error Response carrying ``code`` and ``data``."""
+
+	def __init__(
+		self,
+		message: str,
+		code: protocol.ErrorCode | None = None,
+		data: dict[str, str] | None = None,
+	) -> None:
+		super().__init__(message)
+		self.code = code
+		self.data: dict[str, str] = dict(data or {})
 
 
 class CommandHandler(ABC):
@@ -35,6 +45,10 @@ class CommandHandler(ABC):
 
 	#: GetLogHandler sets this False, so a getLog call is not its own anchor.
 	marks_log: bool = True
+
+	#: True only for what must answer while the person holds the floor: ping, bye, listenToUser and
+	#: waitForUserReply; every other command is refused with the floor's error code.
+	allowed_while_floor_held: bool = False
 
 	@abstractmethod
 	def execute(self, ctx: SessionContext, request: protocol.Request) -> Any:

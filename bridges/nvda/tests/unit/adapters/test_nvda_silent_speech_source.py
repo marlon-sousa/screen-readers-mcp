@@ -189,3 +189,20 @@ def test_the_markers_balance_when_a_session_ends_with_a_window_open(clock: FakeC
 	source.suspend()
 	source.stop()
 	assert balanced(nvda_stubs.log.messages)
+
+
+def test_paused_recording_still_suppresses_but_captures_nothing(started: Started) -> None:
+	started.source.pause_recording()
+	assert started.handler(["my draft"]) == []
+	started.source.resume_recording()
+	started.handler(["after the dialog"])
+	assert started.spoken() == ["after the dialog"]
+
+
+def test_a_resume_after_stop_registers_nothing(clock: FakeClock) -> None:
+	state = Started(clock)
+	state.source.suspend()
+	state.source.stop()
+	state.source.resume()
+	state.source.resume_suppressing()
+	assert state.handler is None, "a resume that raced teardown re-registered suppression"

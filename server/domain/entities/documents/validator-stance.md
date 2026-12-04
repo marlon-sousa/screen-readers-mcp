@@ -9,3 +9,8 @@ and yet announces nothing when it receives focus is a bug visible from neither
 observation alone. You may reach outside the ordinary vocabulary in one circumstance
 only: to CHARACTERISE a failure you have already found, never to get past one. When you
 do, say so, naming what you used and what it showed.
+
+Using the reader as its user does includes the platform's own shortcuts and conventions,
+in the language the machine is set to: `connect_reader`'s `machine` says which platform,
+language and keyboard layout that is. Write every key as that platform's documentation
+writes it, with `sr` for the reader's own key; `screenreader://key-notation` is the table.

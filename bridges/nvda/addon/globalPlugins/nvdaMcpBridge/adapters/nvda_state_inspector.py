@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: adapter implementing StateInspector.
 # BUILT BY: adapters/nvda_adapter_factory.py.
-# USED BY: the GetStateHandler.
+# USED BY: the GetStateHandler, and TalkToAgent for the speech mode.
 # Every NVDA read is marshalled to the main thread.
 
 from __future__ import annotations

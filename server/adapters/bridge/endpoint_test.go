@@ -8,70 +8,85 @@ import (
 	"testing"
 
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/bridge"
+	adapterports "github.com/marlon-sousa/screen-readers-mcp/server/adapters/ports"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/entities"
+	"github.com/marlon-sousa/screen-readers-mcp/server/fakes"
 	"github.com/marlon-sousa/screen-readers-mcp/server/testsupport"
 )
 
-func TestDialerForAcceptsLoopbackTCP(t *testing.T) {
-	for _, spec := range []string{"tcp:127.0.0.1:8765", "tcp:localhost:8765", "tcp:[::1]:8765"} {
-		t.Run(spec, func(t *testing.T) {
-			dial, err := bridge.DialerFor(testsupport.Endpoint(t, spec))
-			if err != nil {
-				t.Fatalf("DialerFor(%s): %v", spec, err)
-			}
-			if dial == nil {
-				t.Error("no dialer returned for an acceptable endpoint")
+// countingDialer stands in for the TLS leaf and records whether anything was dialed.
+type countingDialer struct {
+	calls int
+}
+
+func (d *countingDialer) dial(string, entities.KeyPin) (adapterports.Transport, error) {
+	d.calls++
+	return fakes.NewFakeTransport(nil), nil
+}
+
+func dialers(credentials *fakes.FakeCredentialStore, leaf *countingDialer) bridge.DialerFactory {
+	return bridge.Dialers(bridge.NewAuthenticator(credentials, leaf.dial, fakes.NewFakeClock()))
+}
+
+func pairedEndpoint(t *testing.T) entities.Endpoint {
+	t.Helper()
+	endpoint := testsupport.Endpoint(t, "tls:192.168.1.20:8765")
+	endpoint.Pin = testsupport.NewIdentity(t).Pin
+	endpoint.Credential = "lab"
+	return endpoint
+}
+
+func TestDialersResolveTheLocalEndpointOnEveryPlatform(t *testing.T) {
+	for _, spec := range []string{"local:nvdaMcpBridge", "pipe:nvdaMcpBridge"} {
+		dial, err := dialers(fakes.NewFakeCredentialStore(), &countingDialer{})(testsupport.Endpoint(t, spec))
+		if err != nil || dial == nil {
+			t.Errorf("Dialers(%s) = %v, %v; want a dialer", spec, dial, err)
+		}
+	}
+}
+
+func TestDialersRefuseATLSEndpointWithoutItsPinOrCredential(t *testing.T) {
+	complete := pairedEndpoint(t)
+	noPin, noCredential := complete, complete
+	noPin.Pin = entities.KeyPin{}
+	noCredential.Credential = ""
+
+	for name, endpoint := range map[string]entities.Endpoint{"no pin": noPin, "no credential": noCredential} {
+		t.Run(name, func(t *testing.T) {
+			_, err := dialers(fakes.NewFakeCredentialStore(), &countingDialer{})(endpoint)
+			if err == nil || !strings.Contains(err.Error(), "pair") {
+				t.Errorf("err = %v, want a refusal pointing at pair", err)
 			}
 		})
 	}
 }
 
-func TestDialerForRefusesNonLoopbackTCP(t *testing.T) {
-	for _, spec := range []string{"tcp:192.168.1.10:8765", "tcp:example.com:8765", "tcp:0.0.0.0:8765"} {
-		t.Run(spec, func(t *testing.T) {
-			_, err := bridge.DialerFor(testsupport.Endpoint(t, spec))
-			if err == nil {
-				t.Fatalf("DialerFor(%s) succeeded; only loopback endpoints may be dialed", spec)
-			}
-			if !strings.Contains(err.Error(), spec[len("tcp:"):]) {
-				t.Errorf("error %q does not name the endpoint that was refused", err)
-			}
-		})
-	}
-}
-
-func TestDialerForResolvesTheLocalEndpointOnEveryPlatform(t *testing.T) {
-	dial, err := bridge.DialerFor(testsupport.Endpoint(t, "local:nvdaMcpBridge"))
+func TestATLSDialLooksUpTheCredentialBeforeConnecting(t *testing.T) {
+	leaf := &countingDialer{}
+	dial, err := dialers(fakes.NewFakeCredentialStore(), leaf)(pairedEndpoint(t))
 	if err != nil {
-		t.Fatalf("DialerFor(local): %v", err)
+		t.Fatalf("Dialers: %v", err)
 	}
-	if dial == nil {
-		t.Error("no dialer returned for a local endpoint")
-	}
-}
 
-// `pipe:` is an alias kept because it appears in shipped defaults and existing config files.
-func TestDialerForAcceptsThePipeAlias(t *testing.T) {
-	dial, err := bridge.DialerFor(testsupport.Endpoint(t, "pipe:nvdaMcpBridge"))
-	if err != nil {
-		t.Fatalf("DialerFor(pipe alias): %v", err)
+	if _, err := dial(); err == nil || !strings.Contains(err.Error(), `"lab"`) {
+		t.Errorf("err = %v, want the missing credential named", err)
 	}
-	if dial == nil {
-		t.Error("no dialer returned for the alias of an endpoint we do dial")
+	if leaf.calls != 0 {
+		t.Error("a connection was opened with no password to send")
 	}
 }
 
 // Windows has no sockaddr_un length limit, so the case is POSIX-only.
-func TestDialerForRefusesAnOverlongSocketPath(t *testing.T) {
+func TestDialersRefuseAnOverlongSocketPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("sockaddr_un has no counterpart in the named-pipe namespace")
 	}
 	address := "/tmp/" + strings.Repeat("a", entities.MaxLocalSocketPath) + ".sock"
 
-	_, err := bridge.DialerFor(testsupport.Endpoint(t, "local:"+address))
+	_, err := dialers(fakes.NewFakeCredentialStore(), &countingDialer{})(testsupport.Endpoint(t, "local:"+address))
 
 	if err == nil {
-		t.Fatal("DialerFor succeeded on a path no unix socket can carry")
+		t.Fatal("Dialers succeeded on a path no unix socket can carry")
 	}
 	if !strings.Contains(err.Error(), "bytes") {
 		t.Errorf("error %q does not say what the limit is", err)

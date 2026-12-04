@@ -1,0 +1,23 @@
+{
+  "description": "Test vectors for the TLS transport of protocol.md section 1.1, read by the Python and the Go tests so the two cannot drift on the encoding.",
+  "pins": {
+    "description": "A pin is 'sha256=' followed by the SHA-256 of the DER-encoded SubjectPublicKeyInfo, in unpadded base64url (RFC 4648 section 5): 43 characters after the prefix. 'spkiDerBase64' is the DER in standard, padded base64 (RFC 4648 section 4).",
+    "vectors": [
+      {
+        "description": "P-256, pin containing both '-' and '_'",
+        "spkiDerBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErXgxU072U/ewfmboqeHE0HUBjdSxSOHQ8l8p7gj4QcMvpRTrX4DbMNXWw5hgSQSA/SdP3o9s5iIJazQpnqU3AQ==",
+        "pin": "sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs"
+      },
+      {
+        "description": "P-256",
+        "spkiDerBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESPKjgdq9euieNRvDYdtHHrtN4pLtNFEPleAxCUuRvYYM5Af4E7wRCQ2+w3s7RADJioN+2AKJGW4+kpGu/FzKhg==",
+        "pin": "sha256=3oMmYt-P9fEwXLEAUvmxZy-L6DJMbfulBm6WjrPOA2A"
+      },
+      {
+        "description": "Ed25519; the pin is over whatever SPKI the certificate carries",
+        "spkiDerBase64": "MCowBQYDK2VwAyEAbJh3JT8WFHLm1C8HqAG57okMMnv11cSvLhLmNCD6DAU=",
+        "pin": "sha256=1hHqIKTduO-7W2j-QTlWLDxI7VyK1P_SMtVojrH0-J4"
+      }
+    ]
+  }
+}

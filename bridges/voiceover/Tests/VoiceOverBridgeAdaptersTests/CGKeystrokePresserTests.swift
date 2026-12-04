@@ -41,7 +41,7 @@ struct CGKeystrokePresserTests {
 		let layout = FakeKeyboardLayout()
 		let poster = FakeEventPoster()
 		try presser(layout: layout, poster: poster).press(
-			Keystroke(modifiers: [], keys: [.named(.enter)]))
+			Keystroke(modifiers: [], keys: [.named(.returnKey)]))
 
 		#expect(layout.asked.isEmpty)
 		#expect(poster.keyed.map(\.keyCode) == [0x24, 0x24])
@@ -49,18 +49,24 @@ struct CGKeystrokePresserTests {
 
 	@Test("every named key has a keycode, and f1 to f20 are not consecutive")
 	func everyNamedKeyResolves() throws {
-		#expect(CGKeystrokePresser.namedKeyCodes[.function(1)] == 0x7A)
-		#expect(CGKeystrokePresser.namedKeyCodes[.function(5)] == 0x60)
-		#expect(CGKeystrokePresser.namedKeyCodes[.function(20)] == 0x5A)
-		for number in 1...Keystroke.NamedKey.highestFunctionKey {
-			#expect(CGKeystrokePresser.namedKeyCodes[.function(number)] != nil)
+		for key in Keystroke.NamedKey.allCases {
+			#expect(CGKeystrokePresser.namedKeyCodes[key] != nil, "\(key.rawValue)")
 		}
-		for key in [
-			Keystroke.NamedKey.space, .enter, .tab, .escape, .backspace, .forwardDelete,
-			.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end, .pageUp, .pageDown,
-		] {
-			#expect(CGKeystrokePresser.namedKeyCodes[key] != nil)
-		}
+		#expect(CGKeystrokePresser.namedKeyCodes[.f1] == 0x7A)
+		#expect(CGKeystrokePresser.namedKeyCodes[.f5] == 0x60)
+		#expect(CGKeystrokePresser.namedKeyCodes[.f20] == 0x5A)
+	}
+
+	@Test("DELETE ERASES BACKWARD AND FORWARDDELETE FORWARD, as Apple names them")
+	func theTwoDeletesAreDistinct() {
+		#expect(CGKeystrokePresser.namedKeyCodes[.delete] == 0x33)
+		#expect(CGKeystrokePresser.namedKeyCodes[.forwardDelete] == 0x75)
+	}
+
+	@Test("no two named keys share a keycode")
+	func namedKeyCodesAreDistinct() {
+		let codes = Keystroke.NamedKey.allCases.compactMap { CGKeystrokePresser.namedKeyCodes[$0] }
+		#expect(Set(codes).count == codes.count)
 	}
 
 	@Test("each modifier becomes its flag")
@@ -116,7 +122,7 @@ struct CGKeystrokePresserTests {
 	@Test("a keystroke with NO modifiers posts no transitions at all")
 	func noModifiersNoTransitions() throws {
 		let poster = FakeEventPoster()
-		try presser(poster: poster).press(Keystroke(modifiers: [], keys: [.named(.enter)]))
+		try presser(poster: poster).press(Keystroke(modifiers: [], keys: [.named(.returnKey)]))
 		#expect(poster.flagTransitions.isEmpty)
 		#expect(poster.keyed.count == 2)
 	}
@@ -263,6 +269,16 @@ struct CGKeystrokePresserTests {
 		}
 		#expect(poster.keyed.isEmpty)
 		#expect(poster.posted.isEmpty)
+	}
+
+	@Test("THE BATCH CAN ASK BEFORE PRESSING which character the layout cannot reach")
+	func unreachableCharacterIsAnsweredWithoutPosting() {
+		let poster = FakeEventPoster()
+		let subject = presser(poster: poster)
+		#expect(subject.unreachableCharacter(in: Keystroke(modifiers: [.command], keys: [.character("z")])) == "z")
+		#expect(subject.unreachableCharacter(in: Keystroke(modifiers: [.command], keys: [.character("l")])) == nil)
+		#expect(subject.unreachableCharacter(in: Keystroke(modifiers: [], keys: [.named(.returnKey)])) == nil)
+		#expect(poster.sequence.isEmpty)
 	}
 
 	@Test("a posting failure is reported as the port's own error, not the seam's")

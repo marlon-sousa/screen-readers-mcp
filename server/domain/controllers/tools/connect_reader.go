@@ -8,6 +8,7 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/entities"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/ports"
@@ -22,15 +23,20 @@ var _ Tool = (*ConnectReader)(nil)
 
 func (t *ConnectReader) Name() string { return "connect_reader" }
 
-func (t *ConnectReader) Capability() entities.Capability { return "" }
+func (t *ConnectReader) Feature() entities.Feature { return "" }
 
 func (t *ConnectReader) Description() string {
 	return "Open a session with one screen reader. It does NOT change what tools " +
 		"you can see -- every tool is advertised from startup -- it changes what " +
 		"they can DO: a gated tool refuses until the reader it needs is connected " +
-		"and announced the capability. Tries the reader's endpoints in " +
+		"and listed the feature. Tries the reader's endpoints in " +
 		"the order list_readers shows and reports which one answered. " +
 		"Errors if a session is already live -- disconnect_reader first. " +
+		"The result OPENS WITH A SUMMARY: the reader, the operating system, the " +
+		"language and keyboard layout, and what this reader does not offer. " +
+		"Using a screen reader as its user includes the platform's own " +
+		"shortcuts and conventions, in the reader's language -- read machine " +
+		"before you write a key or wait for a word. " +
 		"It also tells you whether a HUMAN IS EXPECTED at that machine and what " +
 		"the reader does about long silences -- read silenceCap before you go " +
 		"quiet. " +
@@ -80,6 +86,21 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 	return json.RawMessage(`{
 	"type": "object",
 	"properties": {
+		"summary": {
+			"type": "string",
+			"description": "One sentence written from the fields below: the reader and its version, the operating system, the reader's language and the keyboard layout, the capture mode and persona, and in words what this reader does not offer. READ IT FIRST."
+		},
+		"machine": {
+			"type": "object",
+			"description": "Where the reader runs. An empty string is a field the bridge could not read, never a guess. The platform decides how keys are written (screenreader://key-notation) and which shortcuts exist; the language decides every word you wait for; the layout decides which characters a key produces.",
+			"properties": {
+				"platform": {"type": "string", "description": "The operating system family: windows or macos, or a name a newer bridge sends."},
+				"platformVersion": {"type": "string", "description": "The operating system's own description of itself."},
+				"language": {"type": "string", "description": "The reader's language, as a locale code such as pt_BR."},
+				"keyboardLayout": {"type": "string", "description": "The active input layout's display name."}
+			},
+			"required": ["platform", "platformVersion", "language", "keyboardLayout"]
+		},
 		"reader": {
 			"type": "string",
 			"description": "The reader that answered."
@@ -92,10 +113,10 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 			"type": "string",
 			"description": "Which of the reader's endpoints answered."
 		},
-		"capabilities": {
+		"features": {
 			"type": "array",
 			"items": {"type": "string"},
-			"description": "What this reader announced it can do, from the vocabulary screenreader://tools groups its tools by. This does not change the tool LIST, which is the same before and after connecting; it decides which of those tools will actually run. A tool gated on a capability absent from this list answers an error naming it."
+			"description": "What this reader listed that it can do, each a name screenreader://tools groups its tools by. This does not change the tool LIST, which is the same before and after connecting; it decides which of those tools will actually run. A tool needing a feature absent from this list answers an error naming it, with a JSON block {\"error\": \"featureNotOffered\", \"feature\": ...}."
 		},
 		"mode": {
 			"type": "string",
@@ -113,7 +134,7 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 		},
 		"readerGuidance": {
 			"type": "string",
-			"description": "Where THIS reader's own account of your stance can be read (screenreader://reader-guidance), for a re-read later. ABSENT when the bridge announced no 'guidance' capability, which is the honest answer that this reader publishes none."
+			"description": "Where THIS reader's own account of your stance can be read (screenreader://reader-guidance), for a re-read later. ABSENT when the bridge listed no 'query.guidance' feature, which is the honest answer that this reader publishes none."
 		},
 		"readerGuidanceText": {
 			"type": "string",
@@ -150,7 +171,7 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 			}
 		}
 	},
-	"required": ["reader", "readerVersion", "endpoint", "capabilities", "mode", "persona", "stance", "synth", "logPath", "silenceCap"]
+	"required": ["summary", "machine", "reader", "readerVersion", "endpoint", "features", "mode", "persona", "stance", "synth", "logPath", "silenceCap"]
 }`)
 }
 
@@ -164,14 +185,16 @@ type connectParams struct {
 }
 
 type connectResult struct {
-	Reader        string   `json:"reader"`
-	ReaderVersion string   `json:"readerVersion"`
-	Endpoint      string   `json:"endpoint"`
-	Capabilities  []string `json:"capabilities"`
-	Mode          string   `json:"mode"`
-	Persona       string   `json:"persona"`
-	Stance        string   `json:"stance"`
-	// ReaderGuidance is present only when the bridge announced guidance.
+	Summary       string        `json:"summary"`
+	Machine       machineResult `json:"machine"`
+	Reader        string        `json:"reader"`
+	ReaderVersion string        `json:"readerVersion"`
+	Endpoint      string        `json:"endpoint"`
+	Features      []string      `json:"features"`
+	Mode          string        `json:"mode"`
+	Persona       string        `json:"persona"`
+	Stance        string        `json:"stance"`
+	// ReaderGuidance is present only when the bridge listed query.guidance.
 	ReaderGuidance string `json:"readerGuidance,omitempty"`
 	// ReaderGuidanceText is absent when the bridge publishes no guidance or predates the handshake field.
 	ReaderGuidanceText string `json:"readerGuidanceText,omitempty"`
@@ -219,7 +242,7 @@ func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, e
 	}
 
 	session := connection.Session
-	// The port is nil exactly when the bridge did not announce guidance.
+	// The port is nil exactly when the bridge did not list query.guidance.
 	readerGuidance := ""
 	if connection.Guidance != nil {
 		readerGuidance = readerGuidanceURI
@@ -232,10 +255,12 @@ func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, e
 		}
 	}
 	return connectResult{
+		Summary:       summaryOf(session),
+		Machine:       machineFrom(session.Machine),
 		Reader:        session.Reader.Name,
 		ReaderVersion: session.Reader.Version,
 		Endpoint:      connection.Endpoint.String(),
-		Capabilities:  session.Capabilities.Strings(),
+		Features:      session.Features.Strings(),
 		// The mode the bridge confirmed, not the one that was asked for.
 		Mode:               session.Mode.String(),
 		Persona:            session.Persona.String(),
@@ -249,6 +274,57 @@ func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, e
 		SilenceCap: session.SilenceCap.Sentence(session.Attended),
 		Normalized: normalizedFrom(session.Normalized),
 	}, nil
+}
+
+type machineResult struct {
+	Platform        string `json:"platform"`
+	PlatformVersion string `json:"platformVersion"`
+	Language        string `json:"language"`
+	KeyboardLayout  string `json:"keyboardLayout"`
+}
+
+func machineFrom(machine entities.Machine) machineResult {
+	return machineResult{
+		Platform:        machine.Platform,
+		PlatformVersion: machine.PlatformVersion,
+		Language:        machine.Language,
+		KeyboardLayout:  machine.KeyboardLayout,
+	}
+}
+
+// summaryOf is written from the session's own fields, so it cannot disagree with them.
+func summaryOf(session entities.ReaderSession) string {
+	machine := session.Machine
+	where := machine.PlatformVersion
+	if where == "" {
+		where = machine.Platform
+	}
+	if where == "" {
+		where = "an operating system it could not tell"
+	}
+	language := "a language it could not tell"
+	if machine.Language != "" {
+		language = "language " + machine.Language
+	}
+	layout := "a keyboard layout it could not tell"
+	if machine.KeyboardLayout != "" {
+		layout = "the " + machine.KeyboardLayout + " keyboard layout"
+	}
+	mode := "Silent"
+	if session.Mode == entities.CaptureLive {
+		mode = "Live"
+	}
+	summary := fmt.Sprintf("%s %s on %s, in %s, with %s. %s capture, as %s.",
+		session.Reader.Name, session.Reader.Version, where, language, layout, mode, session.Persona)
+	missing := session.Features.Missing()
+	if len(missing) == 0 {
+		return summary + " It offers every feature this server knows."
+	}
+	words := make([]string, len(missing))
+	for i, feature := range missing {
+		words[i] = fmt.Sprintf("%s (%s)", feature.Words(), feature)
+	}
+	return summary + " It does not offer: " + strings.Join(words, ", ") + "."
 }
 
 func knownReaders(ctx ToolContext) string {

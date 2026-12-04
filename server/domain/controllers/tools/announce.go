@@ -19,7 +19,7 @@ var _ Tool = (*Announce)(nil)
 
 func (t *Announce) Name() string { return "announce" }
 
-func (t *Announce) Capability() entities.Capability { return entities.CapabilityInteract }
+func (t *Announce) Feature() entities.Feature { return entities.FeatureInteractAnnounce }
 
 func (t *Announce) Description() string {
 	return "Speak a short message OUT LOUD to the human sitting at the screen reader. " +
@@ -75,7 +75,7 @@ type announceResult struct {
 }
 
 func (t *Announce) Execute(ctx ToolContext, params json.RawMessage) (any, error) {
-	interact, err := ctx.Interact()
+	announcer, err := ctx.Announcer()
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (t *Announce) Execute(ctx ToolContext, params json.RawMessage) (any, error)
 		return nil, errors.New("text is required, and must not be empty or whitespace")
 	}
 
-	if err := interact.Announce(request.Text); err != nil {
+	if err := announcer.Announce(request.Text); err != nil {
 		return nil, err
 	}
 	// The reader returns only an acknowledgement, so echoing the text is the useful confirmation.

@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the DocumentReader port (the `document` capability).
+// screenreader-mcp domain -- the DocumentReader port (the `query.page` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, the `document` capability group.
+// ROLE: domain port, the `query.page` feature.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
 // USED BY: the get_document_snapshot tool controller.
-// HANDED OUT BY: the handshake, only when the reader announced `document`.
+// HANDED OUT BY: the handshake, only when the reader listed `query.page`.
 package ports
 
 // SnapshotLine ordinals are absolute, whatever line the read started at.

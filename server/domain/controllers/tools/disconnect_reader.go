@@ -17,12 +17,12 @@ var _ Tool = (*DisconnectReader)(nil)
 
 func (t *DisconnectReader) Name() string { return "disconnect_reader" }
 
-func (t *DisconnectReader) Capability() entities.Capability { return "" }
+func (t *DisconnectReader) Feature() entities.Feature { return "" }
 
 func (t *DisconnectReader) Description() string {
 	return "End the current screen reader session. The tool list is unchanged by " +
 		"this -- nothing is withdrawn -- but every gated tool goes back to " +
-		"refusing, naming the absent session rather than a missing capability. " +
+		"refusing, naming the absent session rather than a missing feature. " +
 		"The reader restores anything it changed for the session -- speech " +
 		"and its own log level. Takes no parameters, and is not an error when no " +
 		"session is live. Reconnect with connect_reader; the new session starts " +

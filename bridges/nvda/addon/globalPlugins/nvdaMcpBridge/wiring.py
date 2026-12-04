@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 	from .domain.ports.announcer import Announcer
 	from .domain.ports.gesture_resolver import GestureResolver
 	from .domain.ports.log_capture import LogCapture
+	from .domain.ports.machine_describer import MachineDescriber
 	from .domain.ports.session_signals import SessionSignals
 	from .domain.ports.user_prompter import UserPrompter
 
@@ -37,6 +38,7 @@ def build_session(
 	log_capture: LogCapture,
 	user_prompter: UserPrompter,
 	gesture_resolver: GestureResolver,
+	machine: MachineDescriber,
 	*,
 	bridge_version: str = "unknown",
 	heartbeat_timeout: float = 30.0,
@@ -47,7 +49,7 @@ def build_session(
 	transcript = create_session_log(logs_dir)
 	channel = JsonLinesChannel(transport)
 	clock = RealClock()
-	registry = build_command_registry(factory, nvda_version, bridge_version)
+	registry = build_command_registry(factory, machine, nvda_version, bridge_version)
 	config = SessionConfig(
 		nvda_version=nvda_version,
 		heartbeat_timeout=heartbeat_timeout,

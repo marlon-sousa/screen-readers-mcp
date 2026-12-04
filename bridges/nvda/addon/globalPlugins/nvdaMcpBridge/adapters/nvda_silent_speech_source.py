@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -47,46 +48,63 @@ class NvdaSilentSpeechSource(SpeechSource):
 		self._marked = False
 		#: Whether the filter empties what it captures; the silence cap clears it, the filter stays.
 		self._suppressing = True
+		self._recording = True
+		#: Set by stop() and never cleared: a resume from another thread after it would mute the person.
+		self._stopped = False
+		self._lock = threading.Lock()
 
 	def start(self, buffer: SpeechBuffer, log_position: Callable[[], int]) -> None:
-		self._buffer = buffer
-		self._log_position = log_position
-		filter_speechSequence.register(self._capture_and_suppress)
-		self._registered = True
-		self._suppressing = True
-		self._mark_suppressed()
+		with self._lock:
+			self._buffer = buffer
+			self._log_position = log_position
+			filter_speechSequence.register(self._capture_and_suppress)
+			self._registered = True
+			self._suppressing = True
+			self._mark_suppressed()
 
 	def stop(self) -> None:
-		if self._registered:
-			filter_speechSequence.unregister(self._capture_and_suppress)
-			self._registered = False
-		self._mark_restored()
-		self._buffer = None
+		with self._lock:
+			self._stopped = True
+			if self._registered:
+				filter_speechSequence.unregister(self._capture_and_suppress)
+				self._registered = False
+			self._mark_restored()
+			self._buffer = None
 
 	def suspend(self) -> None:
-		if self._registered:
-			filter_speechSequence.unregister(self._capture_and_suppress)
-			self._registered = False
+		with self._lock:
+			if self._registered:
+				filter_speechSequence.unregister(self._capture_and_suppress)
+				self._registered = False
 
 	def resume(self) -> None:
 		"""Never touches _suppressing, so it cannot re-mute a session the silence cap has lifted."""
-		if not self._registered:
-			filter_speechSequence.register(self._capture_and_suppress)
-			self._registered = True
+		with self._lock:
+			if not self._registered and not self._stopped:
+				filter_speechSequence.register(self._capture_and_suppress)
+				self._registered = True
 
 	def stop_suppressing(self) -> None:
-		if not self._suppressing:
-			return
-		self._suppressing = False
-		log.info(CAP_LIFTED_MARKER)
-		self._mark_restored()
+		with self._lock:
+			if not self._suppressing:
+				return
+			self._suppressing = False
+			log.info(CAP_LIFTED_MARKER)
+			self._mark_restored()
 
 	def resume_suppressing(self) -> None:
-		if self._suppressing:
-			return
-		self._suppressing = True
-		log.info(CAP_RESUPPRESSED_MARKER)
-		self._mark_suppressed()
+		with self._lock:
+			if self._suppressing or self._stopped:
+				return
+			self._suppressing = True
+			log.info(CAP_RESUPPRESSED_MARKER)
+			self._mark_suppressed()
+
+	def pause_recording(self) -> None:
+		self._recording = False
+
+	def resume_recording(self) -> None:
+		self._recording = True
 
 	def is_suppressing(self) -> bool:
 		"""A suspended filter withholds nothing either."""
@@ -107,7 +125,7 @@ class NvdaSilentSpeechSource(SpeechSource):
 	def _capture_and_suppress(self, speechSequence: Any) -> Any:
 		# Runs on NVDA's main thread, inside speak().
 		buffer = self._buffer
-		if buffer is not None and speechSequence:
+		if buffer is not None and speechSequence and self._recording:
 			buffer.append(speechSequence, self._log_position())
 		if not self._suppressing:
 			# NVDA runs a passed-through sequence's callbacks; running them here too double-advances say all.

@@ -4,6 +4,7 @@ package bridge_test
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -63,9 +64,9 @@ func TestDialEstablishesASessionFromHello(t *testing.T) {
 	}
 }
 
-func TestDialHandsOverOnlyTheAnnouncedCapabilities(t *testing.T) {
+func TestDialHandsOverOnlyTheListedFeatures(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilitySpeech, wire.CapabilityGestures, wire.CapabilityTyping},
+		Features: []wire.Feature{wire.FeatureQuerySpeech, wire.FeatureInputKeys, wire.FeatureInputText},
 	})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
 
@@ -86,28 +87,105 @@ func TestDialHandsOverOnlyTheAnnouncedCapabilities(t *testing.T) {
 	if connection.Braille != nil {
 		t.Error("braille was NOT announced but a BrailleReader was handed over")
 	}
-	if connection.Config != nil {
-		t.Error("config was NOT announced but a ConfigAccessor was handed over")
+	if connection.ConfigRead != nil || connection.ConfigWrite != nil {
+		t.Error("no config feature was listed but a config port was handed over")
 	}
-	if connection.Interact != nil {
-		t.Error("interact was NOT announced but an Interact port was handed over")
+	if connection.Announcer != nil || connection.Asker != nil {
+		t.Error("no interact feature was listed but an interact port was handed over")
+	}
+	if connection.Listener != nil {
+		t.Error("converse was NOT announced but a UserListener was handed over")
 	}
 	if connection.Lifecycle == nil {
-		t.Error("the lifecycle belongs to no capability group and must always be present")
+		t.Error("the lifecycle belongs to no feature and must always be present")
+	}
+}
+
+func TestDialHandsOverOnlyTheHalfOfASplitFeatureThatWasListed(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Features: []wire.Feature{wire.FeatureQueryConfig, wire.FeatureInteractAnnounce, wire.FeatureQueryLog},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+
+	if connection.ConfigRead == nil || connection.ConfigWrite != nil {
+		t.Error("query.config alone must hand over the inspector and not the setter")
+	}
+	if connection.Announcer == nil || connection.Asker != nil {
+		t.Error("interact.announce alone must hand over the announcer and not the asker")
+	}
+	if connection.ReaderLog == nil || connection.LogLevel != nil {
+		t.Error("query.log alone must hand over the log reader and not the level setter")
+	}
+}
+
+func TestDialCopiesTheMachineTheBridgeDescribed(t *testing.T) {
+	machine := wire.MachineInfo{
+		Platform: wire.PlatformWindows, PlatformVersion: "Windows 11 24H2 (10.0.26100.1)",
+		Language: "pt_BR", KeyboardLayout: "Portuguese (Brazil ABNT2)",
+	}
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{Machine: machine})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+
+	want := entities.Machine{
+		Platform: "windows", PlatformVersion: "Windows 11 24H2 (10.0.26100.1)",
+		Language: "pt_BR", KeyboardLayout: "Portuguese (Brazil ABNT2)",
+	}
+	if connection.Session.Machine != want {
+		t.Errorf("machine = %+v, want %+v", connection.Session.Machine, want)
+	}
+}
+
+func TestAPlatformThisServerDoesNotKnowIsKeptAsSent(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Machine: wire.MachineInfo{Platform: "android"},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	if connection.Session.Machine.Platform != "android" {
+		t.Errorf("platform = %q, want the bridge's own word kept", connection.Session.Machine.Platform)
+	}
+}
+
+func TestDialHandsOverAListenerWhenConverseIsAnnounced(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Features: []wire.Feature{wire.FeatureInteractListen},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	if connection.Listener == nil {
+		t.Error("converse was announced but no UserListener was handed over")
 	}
 }
 
 func TestDialFallsThroughToTheNextEndpointInDeclaredOrder(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
-	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"tcp:127.0.0.1:8765": fake})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"tls:127.0.0.1:8765": fake})
 
-	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 	connection, err := handshake.Dial(reader, silent())
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
 
-	if connection.Endpoint.String() != "tcp:127.0.0.1:8765" {
+	if connection.Endpoint.String() != "tls:127.0.0.1:8765" {
 		t.Errorf("answered by %s, want the second declared endpoint", connection.Endpoint)
 	}
 }
@@ -115,13 +193,13 @@ func TestDialFallsThroughToTheNextEndpointInDeclaredOrder(t *testing.T) {
 func TestDialReportsEveryEndpointThatFailed(t *testing.T) {
 	handshake := newHandshake(t, nil)
 
-	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 	_, err := handshake.Dial(reader, silent())
 
 	if err == nil {
 		t.Fatal("Dial succeeded with nothing listening")
 	}
-	for _, endpoint := range []string{"local:nvdaMcpBridge", "tcp:127.0.0.1:8765"} {
+	for _, endpoint := range []string{"local:nvdaMcpBridge", "tls:127.0.0.1:8765"} {
 		if !strings.Contains(err.Error(), endpoint) {
 			t.Errorf("error %q does not name the failed endpoint %s", err, endpoint)
 		}
@@ -133,10 +211,10 @@ func TestDialReportsAProtocolMismatchAndStopsTrying(t *testing.T) {
 	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{
 		"local:nvdaMcpBridge": fake,
-		"tcp:127.0.0.1:8765":  other,
+		"tls:127.0.0.1:8765":  other,
 	})
 
-	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tcp:127.0.0.1:8765")
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
 	_, err := handshake.Dial(reader, silent())
 
 	var mismatch *ports.ProtocolMismatchError
@@ -178,9 +256,9 @@ func TestDialRejectsAReaderWithNoEndpoints(t *testing.T) {
 	}
 }
 
-func TestDialRetainsUnknownCapabilities(t *testing.T) {
+func TestDialRetainsUnknownFeatures(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilitySpeech, "teleportation"},
+		Features: []wire.Feature{wire.FeatureQuerySpeech, "teleportation"},
 	})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
 
@@ -189,9 +267,9 @@ func TestDialRetainsUnknownCapabilities(t *testing.T) {
 		t.Fatalf("Dial: %v", err)
 	}
 
-	want := []string{"speech", "teleportation"}
-	if diff := cmp.Diff(want, connection.Session.Capabilities.Strings()); diff != "" {
-		t.Errorf("capabilities (-want +got):\n%s", diff)
+	want := []string{"query.speech", "teleportation"}
+	if diff := cmp.Diff(want, connection.Session.Features.Strings()); diff != "" {
+		t.Errorf("features (-want +got):\n%s", diff)
 	}
 }
 
@@ -277,5 +355,107 @@ func TestABridgeThatSendsNoCapLeavesItNil(t *testing.T) {
 	if connection.Session.SilenceCap != nil {
 		t.Errorf("silence cap = %+v, want nil for a bridge that did not say",
 			*connection.Session.SilenceCap)
+	}
+}
+
+// closedThenOther serves the local endpoint with a transport that hangs up before answering `hello`, and every other
+// endpoint with other.
+func closedThenOther(hangUp func(*fakes.FakeTransport), other *testsupport.FakeBridge) bridge.DialerFactory {
+	return func(endpoint entities.Endpoint) (adapterports.Dialer, error) {
+		if endpoint.Kind == entities.TransportLocal {
+			return func() (adapterports.Transport, error) {
+				transport := fakes.NewFakeTransport(fakes.NewFakeClock())
+				hangUp(transport)
+				return transport, nil
+			}, nil
+		}
+		return func() (adapterports.Transport, error) { return other.Connect(), nil }, nil
+	}
+}
+
+func TestALocalBridgeThatClosesBeforeAnsweringHelloIsInUseAndStopsTrying(t *testing.T) {
+	for name, hangUp := range map[string]func(*fakes.FakeTransport){
+		"before reading hello": func(transport *fakes.FakeTransport) { _ = transport.Close() },
+		"after reading hello":  func(transport *fakes.FakeTransport) { transport.QueueEOF() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+			handshake := bridge.NewHandshake(closedThenOther(hangUp, other), fakes.NewFakeClock(), fakes.NewFakeLog())
+
+			_, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765"),
+				silent())
+
+			var closed *bridge.ClosedAtOnceError
+			if !errors.As(err, &closed) {
+				t.Fatalf("err = %v, want the bridge reported as closing at once", err)
+			}
+			for _, named := range []string{`"nvda"`, "local:nvdaMcpBridge", "in use by another session"} {
+				if !strings.Contains(err.Error(), named) {
+					t.Errorf("error %q does not name %s", err, named)
+				}
+			}
+			if len(other.Received()) != 0 {
+				t.Error("another endpoint was dialed after a bridge closed the door")
+			}
+		})
+	}
+}
+
+func TestATLSDoorClosedAtOnceStopsTrying(t *testing.T) {
+	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+	factory := func(endpoint entities.Endpoint) (adapterports.Dialer, error) {
+		if endpoint.Kind == entities.TransportTLS {
+			return func() (adapterports.Transport, error) {
+				return nil, &bridge.ClosedAtOnceError{Cause: io.EOF}
+			}, nil
+		}
+		return func() (adapterports.Transport, error) { return other.Connect(), nil }, nil
+	}
+	handshake := bridge.NewHandshake(factory, fakes.NewFakeClock(), fakes.NewFakeLog())
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "tls:127.0.0.1:8765", "local:nvdaMcpBridge"), silent())
+
+	var closed *bridge.ClosedAtOnceError
+	if !errors.As(err, &closed) {
+		t.Fatalf("err = %v, want the bridge reported as closing at once", err)
+	}
+	if len(other.Received()) != 0 {
+		t.Error("another endpoint was dialed after a bridge closed the door")
+	}
+}
+
+func TestABridgeThatNeverAnswersHelloIsNotReportedAsInUse(t *testing.T) {
+	clock := fakes.NewFakeClock()
+	factory := func(entities.Endpoint) (adapterports.Dialer, error) {
+		return func() (adapterports.Transport, error) { return fakes.NewFakeTransport(clock), nil }, nil
+	}
+	handshake := bridge.NewHandshake(factory, clock, fakes.NewFakeLog())
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge"), silent())
+
+	var closed *bridge.ClosedAtOnceError
+	if err == nil || errors.As(err, &closed) {
+		t.Errorf("err = %v, want a timeout rather than a door closed at once", err)
+	}
+}
+
+func TestAPinMismatchStopsTrying(t *testing.T) {
+	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+	factory := func(endpoint entities.Endpoint) (adapterports.Dialer, error) {
+		if endpoint.Kind == entities.TransportTLS {
+			return func() (adapterports.Transport, error) { return nil, &entities.PinMismatchError{} }, nil
+		}
+		return func() (adapterports.Transport, error) { return other.Connect(), nil }, nil
+	}
+	handshake := bridge.NewHandshake(factory, fakes.NewFakeClock(), fakes.NewFakeLog())
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "tls:127.0.0.1:8765", "local:nvdaMcpBridge"), silent())
+
+	var mismatch *entities.PinMismatchError
+	if !errors.As(err, &mismatch) {
+		t.Fatalf("err = %v, want the pin mismatch", err)
+	}
+	if len(other.Received()) != 0 {
+		t.Error("another endpoint was dialed after the wrong bridge answered")
 	}
 }

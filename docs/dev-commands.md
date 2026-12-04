@@ -249,15 +249,29 @@ bump.
 
 ## Three bindings, one contract, and a gate for each
 
-`poe gates` runs three comparisons, and they are not variations of one check —
-each asks a different question, of a different artifact, with a different
-toolchain:
+`poe gates` runs three comparisons of the bindings, and they are not variations
+of one check — each asks a different question, of a different artifact, with a
+different toolchain — plus a fourth that compares the contract with itself as
+last released:
 
 | Gate | Artifact | The question |
 |---|---|---|
 | `gate-schema` | `specs/wire/v1/schema.json` | does regenerating it from `protocol.py` change anything? (needs uv) |
 | `gate-binding` | `server/adapters/wire/wire.gen.go` | is `go generate` a no-op? (needs Go) |
 | `gate-swift` | `bridges/voiceover/Sources/ScreenReaderWire/` | does the hand-written source still *declare* what the schema says? (needs neither) |
+| `gate-freeze` | `specs/wire/v1/schema.json` against `specs/wire/v1/baseline.json` | does the schema only **add** to the released baseline, declaring everything it adds? (needs uv) |
+
+**The freeze gate is what makes version 1 a promise.** The server and each
+bridge release on their own cadence, so a shape a released build speaks cannot
+change under it. `shared/screenreader_wire/evolution.py` lists every violation
+— a removed or renamed command, type, property, feature or key name, a changed
+type or default, a newly required field, a value added to a closed enum, an
+added property declared neither `x-ignorable` nor `x-requires`, a new command
+naming a feature the baseline already has — one sentence each, naming the path.
+The baseline moves only when a release's version-bump PR runs `uv run poe
+freeze-wire`; never run it to turn this gate green. What may be added and what
+needs version 2 is [`shared/AGENTS.md`](../shared/AGENTS.md), "Version 1 is
+frozen".
 
 **The Swift gate is different in kind, because that binding is hand-written**
 (spec 0043) — there is nothing to regenerate, so it reads the source and
@@ -305,11 +319,12 @@ go -C server generate ./adapters/wire         # regenerate the binding from the 
 # Cross-language conformance: the built binary against EVERY real bridge that can
 # exist on this host.
 #
-#   * the REAL Python bridge, over real loopback TCP -- and, on Windows only, a
+#   * the REAL Python bridge, over real TLS on loopback -- and, on Windows only, a
 #     real named pipe as well (that scenario is //go:build conformance && windows,
-#     since both transports' leaves are). Needs a Python 3.13 on PATH, or
-#     CONFORMANCE_PYTHON set to one; `poe` puts the workspace venv's 3.13 on PATH,
-#     so usually neither is anything you do.
+#     since that transport's leaf is). It runs in the NVDA bridge's own uv
+#     environment, which has the cryptography TLS needs, or in CONFORMANCE_PYTHON
+#     if set to a 3.13 that has it; `poe fix` builds that environment, so usually
+#     neither is anything you do.
 #   * on macOS, the REAL SWIFT bridge as well (//go:build conformance && darwin),
 #     which the run builds for itself with `swift build --product
 #     ConformanceBridge`. Added by board entry 13.11: it is the first time the
@@ -338,8 +353,12 @@ cd bridges/nvda && scons        # build the .nvda-addon (needs the NVDA build de
 swift test --package-path bridges/voiceover
 swift test --package-path bridges/voiceover --filter ScreenReaderWireTests
 
-# The wire contract's three gates, individually. The Swift one needs no Swift.
+# The wire contract's four gates, individually. The Swift one needs no Swift.
 python scripts/drift.py --schema
 python scripts/drift.py --binding
 python scripts/drift.py --swift
+python scripts/drift.py --freeze
+
+# Re-baseline the frozen contract -- only in a release's version-bump PR.
+python scripts/freeze_wire.py
 ```

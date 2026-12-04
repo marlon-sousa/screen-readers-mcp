@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: adapter implementing Log over NVDA's logHandler.log.
 # BUILT BY: plugin.py.
-# USED BY: adapters/ini_bridge_config.py.
+# USED BY: adapters/ini_bridge_config.py and adapters/serial_cued_speech.py.
 
 from __future__ import annotations
 

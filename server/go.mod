@@ -13,6 +13,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.2
 	github.com/google/go-cmp v0.7.0
 	github.com/modelcontextprotocol/go-sdk v1.6.1
+	golang.org/x/term v0.40.0
 )
 
 require (

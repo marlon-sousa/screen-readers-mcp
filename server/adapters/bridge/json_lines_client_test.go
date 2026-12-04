@@ -31,6 +31,10 @@ func newClient(t testing.TB, respond func(request wire.Request) (any, error)) (*
 			response := wire.Response{ID: request.ID}
 			if failure != nil {
 				response.Error = &wire.ErrorInfo{Message: failure.Error()}
+				var coded refusal
+				if errors.As(failure, &coded) {
+					response.Error.Code = &coded.code
+				}
 			} else if result != nil {
 				encoded, err := json.Marshal(result)
 				if err != nil {
@@ -135,18 +139,18 @@ func TestCorrelationIDsAdvancePerRequest(t *testing.T) {
 func TestABridgeErrorFailsTheCommandButNotTheConnection(t *testing.T) {
 	client, transport := newClient(t, func(request wire.Request) (any, error) {
 		if wire.Command(request.Cmd) == wire.CommandPressGesture {
-			return nil, errors.New("unknown gesture kb:NVDA+nonsense")
+			return nil, errors.New("unknown gesture sr+nonsense")
 		}
 		return wire.NextIndexResult{Index: 1}, nil
 	})
 
-	_, err := client.PressGestures([]string{"kb:NVDA+nonsense"}, 0, "")
+	_, err := client.PressGestures([]string{"sr+nonsense"}, 0, "")
 
 	var bridgeErr *bridge.BridgeError
 	if !errors.As(err, &bridgeErr) {
 		t.Fatalf("PressGestures error = %v, want a *bridge.BridgeError", err)
 	}
-	if bridgeErr.Message != "unknown gesture kb:NVDA+nonsense" {
+	if bridgeErr.Message != "unknown gesture sr+nonsense" {
 		t.Errorf("message = %q, want the bridge's own words", bridgeErr.Message)
 	}
 	if transport.Closed() {
@@ -154,6 +158,132 @@ func TestABridgeErrorFailsTheCommandButNotTheConnection(t *testing.T) {
 	}
 	if _, err := client.NextSpeechIndex(); err != nil {
 		t.Errorf("the session did not survive a failed command: %v", err)
+	}
+}
+
+type refusal struct {
+	code    wire.ErrorCode
+	message string
+}
+
+func (r refusal) Error() string { return r.message }
+
+func TestAFloorRefusalIsRecognisedByItsCode(t *testing.T) {
+	cases := []struct {
+		code wire.ErrorCode
+		want error
+		not  error
+	}{
+		{wire.ErrorCodeUserIsTyping, ports.ErrUserIsTyping, ports.ErrListenFirst},
+		{wire.ErrorCodeListenFirst, ports.ErrListenFirst, ports.ErrUserIsTyping},
+	}
+	for _, c := range cases {
+		t.Run(string(c.code), func(t *testing.T) {
+			client, transport := newClient(t, func(request wire.Request) (any, error) {
+				if wire.Command(request.Cmd) == wire.CommandPressGesture {
+					return nil, refusal{code: c.code, message: "words the server must not parse"}
+				}
+				return wire.NextIndexResult{Index: 1}, nil
+			})
+
+			_, err := client.PressGestures([]string{"tab"}, 0, "")
+
+			if !errors.Is(err, c.want) {
+				t.Errorf("error = %v, want it to match %v", err, c.want)
+			}
+			if errors.Is(err, c.not) {
+				t.Errorf("error = %v also matches %v", err, c.not)
+			}
+			var bridgeErr *bridge.BridgeError
+			if !errors.As(err, &bridgeErr) || bridgeErr.Code != c.code {
+				t.Errorf("error = %#v, want a *bridge.BridgeError carrying code %q", err, c.code)
+			}
+			if transport.Closed() {
+				t.Error("a refusal closed the connection")
+			}
+		})
+	}
+}
+
+func TestAnUnknownErrorCodeIsAnOrdinaryFailure(t *testing.T) {
+	client, _ := newClient(t, func(wire.Request) (any, error) {
+		return nil, refusal{code: "somethingNewer", message: "a later bridge's refusal"}
+	})
+
+	_, err := client.PressGestures([]string{"tab"}, 0, "")
+
+	var bridgeErr *bridge.BridgeError
+	if !errors.As(err, &bridgeErr) {
+		t.Fatalf("error = %v, want a *bridge.BridgeError", err)
+	}
+	if errors.Is(err, ports.ErrUserIsTyping) || errors.Is(err, ports.ErrListenFirst) {
+		t.Errorf("an unknown code was read as a floor refusal: %v", err)
+	}
+}
+
+func TestPingReportsTheConversationState(t *testing.T) {
+	typing := wire.ConversationStateTyping
+	client, _ := newClient(t, func(wire.Request) (any, error) {
+		ok := true
+		return wire.PingResult{OK: &ok, Conversation: &typing}, nil
+	})
+
+	report, err := client.Ping()
+	if err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+	if report.Conversation != ports.ConversationTyping {
+		t.Errorf("conversation = %q, want typing", report.Conversation)
+	}
+}
+
+func TestPingFromABridgeWithoutConverseReportsNoConversation(t *testing.T) {
+	client, _ := newClient(t, func(wire.Request) (any, error) {
+		ok := true
+		return wire.PingResult{OK: &ok}, nil
+	})
+
+	report, err := client.Ping()
+	if err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+	if report.Conversation != "" {
+		t.Errorf("conversation = %q, want empty for a bridge that did not say", report.Conversation)
+	}
+}
+
+func TestListenToUserMapsTheMessagesIntoDomainVocabulary(t *testing.T) {
+	ticket := "ticket-7"
+	note := "Focus was on Save and is now on the document"
+	client, _ := newClient(t, func(request wire.Request) (any, error) {
+		if wire.Command(request.Cmd) != wire.CommandListenToUser {
+			t.Errorf("cmd = %q, want %q", request.Cmd, wire.CommandListenToUser)
+		}
+		if len(request.Params) != 0 {
+			t.Errorf("params = %s, want none: listenToUser takes no parameters", request.Params)
+		}
+		return wire.ListenToUserResult{
+			State: wire.ConversationStateIdle,
+			Messages: []wire.UserMessage{
+				{Text: "Yes", SentAt: "12:00:01.250", ReplyTo: &ticket, FocusNote: &note},
+				{Cancelled: true, SentAt: "12:00:09.000"},
+			},
+		}, nil
+	})
+
+	heard, err := client.ListenToUser()
+	if err != nil {
+		t.Fatalf("ListenToUser: %v", err)
+	}
+	want := ports.Heard{
+		State: ports.ConversationIdle,
+		Messages: []ports.UserMessage{
+			{Text: "Yes", SentAt: "12:00:01.250", ReplyTo: ticket, FocusNote: note},
+			{Cancelled: true, SentAt: "12:00:09.000"},
+		},
+	}
+	if diff := cmp.Diff(want, heard); diff != "" {
+		t.Errorf("heard (-want +got):\n%s", diff)
 	}
 }
 

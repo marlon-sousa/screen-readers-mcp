@@ -11,15 +11,25 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-from swift_wire_binding import Binding, BindingParseError, Field, read_binding
+from swift_wire_binding import (
+	Binding,
+	BindingParseError,
+	Field,
+	KeyNotationBinding,
+	read_binding,
+	read_key_notation,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "specs" / "wire" / "v1" / "schema.json"
+BASELINE = ROOT / "specs" / "wire" / "v1" / "baseline.json"
+PROTOCOL_DOC = ROOT / "specs" / "wire" / "v1" / "protocol.md"
 BINDING = ROOT / "server" / "adapters" / "wire" / "wire.gen.go"
 SWIFT_BINDING = ROOT / "bridges" / "voiceover" / "Sources" / "ScreenReaderWire"
 
@@ -53,14 +63,84 @@ def schema_gate() -> bool:
 		return False
 
 	committed = json.loads(SCHEMA.read_text(encoding="utf-8-sig"))
-	if generated == committed:
-		print("  PASS  schema        committed schema.json matches protocol.py")
+	if generated != committed:
+		print("  FAIL  schema        schema.json is stale")
+		print("        -> regenerate it from protocol.py and commit the result")
+		for key in sorted(set(generated) | set(committed)):
+			if generated.get(key) != committed.get(key):
+				print(f"           differs at top-level key: {key}")
+		return False
+	print("  PASS  schema        committed schema.json matches protocol.py")
+	return catalogue_gate(committed)
+
+
+def _documented_catalogue(text: str) -> dict[str, set[str]]:
+	"""The ``| Feature | Commands it covers |`` table in protocol.md, each feature to its commands."""
+	catalogue: dict[str, set[str]] = {}
+	in_table = False
+	for line in text.splitlines():
+		cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+		if not in_table:
+			in_table = line.startswith("|") and cells[0] == "Feature"
+			continue
+		if not line.startswith("|"):
+			break
+		names = re.findall(r"`([^`]+)`", cells[0])
+		if names:
+			catalogue[names[0]] = set(re.findall(r"`([^`]+)`", cells[1])) if len(cells) > 1 else set()
+	return catalogue
+
+
+def catalogue_gate(schema: dict[str, Any]) -> bool:
+	published: dict[str, set[str]] = {}
+	for command, body in schema["commands"].items():
+		if body.get("feature") is not None:
+			published.setdefault(body["feature"], set()).add(command)
+	documented = _documented_catalogue(PROTOCOL_DOC.read_text(encoding="utf-8"))
+	if documented == published:
+		print(f"  PASS  catalogue     protocol.md lists the {len(published)} features the schema publishes")
 		return True
-	print("  FAIL  schema        schema.json is stale")
-	print("        -> regenerate it from protocol.py and commit the result")
-	for key in sorted(set(generated) | set(committed)):
-		if generated.get(key) != committed.get(key):
-			print(f"           differs at top-level key: {key}")
+	print("  FAIL  catalogue     protocol.md's feature table disagrees with schema.json")
+	print("        -> the schema is generated from protocol.py: correct the table in protocol.md section 4")
+	for feature in sorted(set(documented) | set(published)):
+		if documented.get(feature) != published.get(feature):
+			print(
+				f"           {feature}: protocol.md says {sorted(documented.get(feature, set()))}, "
+				f"schema says {sorted(published.get(feature, set()))}"
+			)
+	return False
+
+
+def freeze_gate() -> bool:
+	code, out, err = _run(
+		[
+			"uv",
+			"run",
+			"--directory",
+			str(ROOT / "shared"),
+			"python",
+			"-c",
+			"import json,sys;from screenreader_wire.evolution import check_evolution;"
+			"load=lambda p: json.load(open(p, encoding='utf-8-sig'));"
+			"print(json.dumps(check_evolution(load(sys.argv[1]), load(sys.argv[2]))))",
+			str(BASELINE),
+			str(SCHEMA),
+		]
+	)
+	if code != 0:
+		print("  FAIL  freeze        could not check:", err.splitlines()[-1] if err else code)
+		return False
+	violations: list[str] = json.loads(out)
+	if not violations:
+		print("  PASS  freeze        schema.json only adds to baseline.json, and declares what it adds")
+		return True
+	print(f"  FAIL  freeze        {len(violations)} change(s) a released peer would misread")
+	for violation in violations:
+		print(f"           {violation}")
+	print(
+		"        -> make the change additive and declared (a default, plus ignorable() or "
+		"requires(feature)), or make it version 2 in specs/wire/v2/"
+	)
 	return False
 
 
@@ -211,6 +291,91 @@ def _check_shape(name: str, body: dict[str, Any], binding: Binding) -> list[str]
 	return problems
 
 
+def _titled_enums(node: Any, found: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+	if isinstance(node, dict):
+		if "enum" in node and "title" in node:
+			found[str(node["title"])] = node
+		for value in node.values():
+			_titled_enums(value, found)
+	elif isinstance(node, list):
+		for value in node:
+			_titled_enums(value, found)
+	return found
+
+
+def _check_titled_enums(schema: dict[str, Any], binding: Binding) -> list[str]:
+	problems: list[str] = []
+	for title, node in sorted(_titled_enums(schema, {}).items()):
+		vocabulary = binding.vocabularies.get(title)
+		if vocabulary is None:
+			problems.append(
+				f"enum {title}: in the schema, and the Swift binding has no vocabulary of that name"
+			)
+			continue
+		wanted = set(node["enum"])
+		for missing in sorted(wanted - vocabulary.values):
+			problems.append(
+				f"enum {title}: {missing!r} is in the schema, missing from {vocabulary.file.name}"
+			)
+		for extra in sorted(vocabulary.values - wanted):
+			problems.append(f"enum {title}: {extra!r} is in {vocabulary.file.name}, not in the schema")
+		if bool(node.get("x-open")) != vocabulary.open:
+			kind = "a struct with static members" if node.get("x-open") else "a `public enum ...: String`"
+			problems.append(
+				f"enum {title}: the schema says it is {'open' if node.get('x-open') else 'closed'}, "
+				f"so {vocabulary.file.name} must be {kind}"
+			)
+	return problems
+
+
+def _check_entries(where: str, wanted: dict[str, str], bound: dict[str, str], file: str) -> list[str]:
+	problems: list[str] = []
+	for spelling in sorted(wanted.keys() - bound.keys()):
+		problems.append(f"{where}[{spelling!r}]: in the schema as {wanted[spelling]!r}, missing from {file}")
+	for spelling in sorted(bound.keys() - wanted.keys()):
+		problems.append(f"{where}[{spelling!r}]: in {file} as {bound[spelling]!r}, not in the schema")
+	for spelling in sorted(wanted.keys() & bound.keys()):
+		if wanted[spelling] != bound[spelling]:
+			problems.append(
+				f"{where}[{spelling!r}]: schema says {wanted[spelling]!r}, {file} says {bound[spelling]!r}"
+			)
+	return problems
+
+
+def _check_key_notation(schema: dict[str, Any], notation: KeyNotationBinding, binding: Binding) -> list[str]:
+	file = notation.file.name
+	problems: list[str] = []
+	if notation.reader_key != schema["readerKey"]:
+		problems.append(
+			f"keyNotation.readerKey: schema says {schema['readerKey']!r}, {file} says {notation.reader_key!r}"
+		)
+	aliases = notation.tables.get("readerKeyAliases", {}).get("", {})
+	problems.extend(_check_entries("keyNotation.readerKeyAliases", schema["readerKeyAliases"], aliases, file))
+
+	platform_names = binding.vocabularies["Platform"].members if "Platform" in binding.vocabularies else {}
+	bound_platforms = {
+		platform_names.get(member, member): table for member, table in notation.platforms.items()
+	}
+	for extra in sorted(bound_platforms.keys() - schema["platforms"].keys()):
+		problems.append(f"keyNotation.platforms.{extra}: in {file}, not in the schema")
+	for platform, tables in sorted(schema["platforms"].items()):
+		static = bound_platforms.get(platform)
+		if static is None or static not in notation.tables:
+			problems.append(f"keyNotation.platforms.{platform}: in the schema, missing from {file}")
+			continue
+		for section, wanted in sorted(tables.items()):
+			bound = notation.tables[static].get(section)
+			if bound is None:
+				problems.append(
+					f"keyNotation.platforms.{platform}.{section}: in the schema, missing from {file}"
+				)
+				continue
+			problems.extend(
+				_check_entries(f"keyNotation.platforms.{platform}.{section}", wanted, bound, file)
+			)
+	return problems
+
+
 def swift_gate() -> bool:
 	committed = json.loads(SCHEMA.read_text(encoding="utf-8-sig"))
 	try:
@@ -236,9 +401,20 @@ def swift_gate() -> bool:
 
 	for name, body in sorted(committed["$defs"].items()):
 		problems.extend(_check_shape(name, body, binding))
+	problems.extend(_check_titled_enums(committed, binding))
+	try:
+		notation = read_key_notation(SWIFT_BINDING / "KeyNotation.swift")
+	except BindingParseError as unreadable:
+		problems.append(f"keyNotation: {unreadable}")
+	else:
+		problems.extend(_check_key_notation(committed["keyNotation"], notation, binding))
 
 	if not problems:
-		print(f"  PASS  swift binding  {len(committed['$defs'])} shapes match specs/wire/v1/schema.json")
+		enums = len(_titled_enums(committed, {}))
+		print(
+			f"  PASS  swift binding  {len(committed['$defs'])} shapes, {enums} enums and the key notation "
+			"match specs/wire/v1/schema.json"
+		)
 		return True
 	print(f"  FAIL  swift binding  {len(problems)} difference(s) from specs/wire/v1/schema.json")
 	print(f"        -> {SWIFT_BINDING.relative_to(ROOT)} is hand-written: fix the SOURCE, not the schema")
@@ -252,8 +428,9 @@ def main() -> int:
 	parser.add_argument("--schema", action="store_true", help="only the JSON schema gate (needs uv)")
 	parser.add_argument("--binding", action="store_true", help="only the Go wire-binding gate (needs go)")
 	parser.add_argument("--swift", action="store_true", help="only the Swift binding gate (needs neither)")
+	parser.add_argument("--freeze", action="store_true", help="only the released-baseline gate (needs uv)")
 	args = parser.parse_args()
-	both = not (args.schema or args.binding or args.swift)
+	both = not (args.schema or args.binding or args.swift or args.freeze)
 
 	ok = True
 	if both or args.schema:
@@ -262,6 +439,8 @@ def main() -> int:
 		ok = binding_gate() and ok
 	if both or args.swift:
 		ok = swift_gate() and ok
+	if both or args.freeze:
+		ok = freeze_gate() and ok
 	print()
 	if not ok:
 		print("Drift detected. A binding no longer matches the contract it renders.")

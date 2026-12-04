@@ -17,7 +17,7 @@ var _ Tool = (*GetLastSpeech)(nil)
 
 func (t *GetLastSpeech) Name() string { return "get_last_speech" }
 
-func (t *GetLastSpeech) Capability() entities.Capability { return entities.CapabilitySpeech }
+func (t *GetLastSpeech) Feature() entities.Feature { return entities.FeatureQuerySpeech }
 
 func (t *GetLastSpeech) Description() string {
 	return "Read the single most recent thing the screen reader spoke, and the index " +

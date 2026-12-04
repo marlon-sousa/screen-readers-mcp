@@ -8,15 +8,18 @@ from support.platforms import skip_module_unless_windows
 # Must precede every import below; see tests/support/platforms.py.
 skip_module_unless_windows("a whole session over a REAL named pipe, which is a Win32 facility")
 
+import contextlib
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fakes.adapter_factory import FakeAdapterFactory
 from fakes.announcer import FakeAnnouncer
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
+from fakes.machine_describer import FakeMachineDescriber
 from fakes.session_signals import FakeSessionSignals
 from fakes.user_prompter import FakeUserPrompter
 from nvdaMcpBridge import protocol as p
@@ -24,8 +27,12 @@ from nvdaMcpBridge.adapters import named_pipe_transport
 from nvdaMcpBridge.adapters.bridge_server import BridgeServer, ServerState
 from nvdaMcpBridge.adapters.json_lines_channel import JsonLinesChannel
 from nvdaMcpBridge.adapters.named_pipe_listener import NamedPipeListener
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
+from nvdaMcpBridge.adapters.ports.transport import LOCAL_PEER
+from nvdaMcpBridge.adapters.real_clock import RealClock
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES
 from nvdaMcpBridge.domain.controllers.session import Session
+from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
+from nvdaMcpBridge.domain.ports.message_channel import ChannelClosed
 from nvdaMcpBridge.wiring import build_session
 from support.roundtrip import read_reply, request, wait_until
 
@@ -43,7 +50,7 @@ def test_a_whole_session_over_a_real_named_pipe(tmp_path: Path) -> None:
 	factories: list[FakeAdapterFactory] = []
 
 	def session_factory(transport: Any) -> Session:
-		factory = FakeAdapterFactory(speech={"NVDA+f7": ["Elements list dialog"]})
+		factory = FakeAdapterFactory(speech={"sr+f7": ["Elements list dialog"]})
 		factories.append(factory)
 		return build_session(
 			transport,
@@ -55,11 +62,12 @@ def test_a_whole_session_over_a_real_named_pipe(tmp_path: Path) -> None:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	pipe_name = _unique_pipe_name()
 	listener = NamedPipeListener(pipe_name)
-	server = BridgeServer(listener, session_factory)
+	server = BridgeServer(listener, session_factory, clock=RealClock())
 	server.start()
 	try:
 		assert server.status.state is ServerState.LISTENING
@@ -71,7 +79,7 @@ def test_a_whole_session_over_a_real_named_pipe(tmp_path: Path) -> None:
 			hello = read_reply(agent, awaiting="hello")
 			assert hello["result"]["mode"] == "silent"
 			assert hello["result"]["reader"] == {"name": "nvda", "version": "2026.1.0"}
-			assert hello["result"]["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+			assert hello["result"]["features"] == [c.value for c in NVDA_FEATURES]
 
 			payload = {"u": "olá café \U0001f600", "nested": [1, 2, {"x": True}]}
 			agent.write(request(2, "echo", payload=payload))
@@ -136,9 +144,10 @@ def test_stop_ends_an_idle_server_promptly(tmp_path: Path) -> None:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
-	server = BridgeServer(NamedPipeListener(_unique_pipe_name()), session_factory)
+	server = BridgeServer(NamedPipeListener(_unique_pipe_name()), session_factory, clock=RealClock())
 	server.start()
 	started = time.monotonic()
 	server.stop()
@@ -158,10 +167,11 @@ def test_an_abruptly_closed_client_does_not_kill_the_server(tmp_path: Path) -> N
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	pipe_name = _unique_pipe_name()
-	server = BridgeServer(NamedPipeListener(pipe_name), session_factory)
+	server = BridgeServer(NamedPipeListener(pipe_name), session_factory, clock=RealClock())
 	server.start()
 	try:
 		agent = _dial(pipe_name)
@@ -206,10 +216,11 @@ def test_a_client_that_vanishes_with_a_prompt_open_leaves_speech_on(tmp_path: Pa
 			FakeLogCapture(),
 			prompter,
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	pipe_name = _unique_pipe_name()
-	server = BridgeServer(NamedPipeListener(pipe_name), session_factory)
+	server = BridgeServer(NamedPipeListener(pipe_name), session_factory, clock=RealClock())
 	server.start()
 	try:
 		agent = _dial(pipe_name)
@@ -270,3 +281,54 @@ def test_accept_and_recv_report_timeout_when_idle() -> None:
 			client.close()
 	finally:
 		listener.close()
+
+
+def test_a_second_local_caller_is_hung_up_on_at_once_and_reported_in_use(tmp_path: Path) -> None:
+	def session_factory(transport: Any) -> Session:
+		return build_session(
+			transport,
+			FakeAdapterFactory(),
+			tmp_path,
+			"2026.1.0",
+			FakeSessionSignals(),
+			FakeAnnouncer(),
+			FakeLogCapture(),
+			FakeUserPrompter(),
+			FakeGestureResolver(),
+			FakeMachineDescriber(),
+		)
+
+	reports: list[tuple[str, FailedAttempt]] = []
+	pipe_name = _unique_pipe_name()
+	server = BridgeServer(
+		NamedPipeListener(pipe_name),
+		session_factory,
+		clock=RealClock(),
+		on_failed_attempt=lambda address, kind: reports.append((address, kind)),
+	)
+	server.start()
+	try:
+		first = _dial(pipe_name)
+		try:
+			first.write(request(1, "hello", mode="silent", protocolVersion=p.PROTOCOL_VERSION))
+			read_reply(first, awaiting="hello")
+
+			second = _dial(pipe_name)
+			try:
+				wait_until(lambda: reports != [], awaiting="the second caller to be reported")
+				assert reports == [(LOCAL_PEER, FailedAttempt.IN_USE)]
+				with contextlib.suppress(OSError):
+					second.write(request(1, "hello", mode="silent", protocolVersion=p.PROTOCOL_VERSION))
+				with pytest.raises(ChannelClosed):
+					read_reply(second, awaiting="the bridge to hang up on a second caller")
+			finally:
+				second.close()
+
+			first.write(request(2, "echo", payload="still mine"))
+			assert read_reply(first, awaiting="echo (id 2)")["result"]["payload"] == "still mine"
+			first.write(request(3, "bye"))
+			read_reply(first, awaiting="bye")
+		finally:
+			first.close()
+	finally:
+		server.stop()

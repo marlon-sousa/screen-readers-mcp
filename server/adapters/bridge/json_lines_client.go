@@ -1,8 +1,8 @@
 // screenreader-mcp adapters -- JSONLinesClient: the bridge client.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: adapter implementing every capability port plus SessionLifecycle over one bridge connection.
-// BUILT BY: adapters/bridge/handshake.go, which hands it out as the capability ports the reader announced.
+// ROLE: adapter implementing every feature port plus SessionLifecycle over one bridge connection.
+// BUILT BY: adapters/bridge/handshake.go, which hands it out as the ports for the features the reader listed.
 package bridge
 
 import (
@@ -17,6 +17,7 @@ import (
 
 	adapterports "github.com/marlon-sousa/screen-readers-mcp/server/adapters/ports"
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/wire"
+	"github.com/marlon-sousa/screen-readers-mcp/server/domain/entities"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/ports"
 )
 
@@ -39,10 +40,56 @@ var ErrConnectionLost = ports.ErrConnectionLost
 type BridgeError struct {
 	Command wire.Command
 	Message string
+	// Code is empty for an ordinary failure; a code this server does not know is kept, and acted on as ordinary.
+	Code wire.ErrorCode
+	// Data is nil when the bridge sent no details.
+	Data map[string]string
 }
 
 func (e *BridgeError) Error() string {
 	return fmt.Sprintf("bridge refused %s: %s", e.Command, e.Message)
+}
+
+func (e *BridgeError) FailureCode() string {
+	if e.Code == wire.ErrorCodeInvalidGesture {
+		return string(e.Code)
+	}
+	return "failed"
+}
+
+// FailureDetails is the bridge's own facts for a code this server passes on, and nil otherwise.
+func (e *BridgeError) FailureDetails() map[string]string {
+	if e.Code == wire.ErrorCodeInvalidGesture {
+		return e.Data
+	}
+	return nil
+}
+
+// FeatureNotListedError is a command refused before it was written, because the reader never listed its feature.
+type FeatureNotListedError struct {
+	Command wire.Command
+	Feature wire.Feature
+}
+
+func (e *FeatureNotListedError) Error() string {
+	return fmt.Sprintf("%s needs the %q feature, which the connected reader did not list", e.Command, e.Feature)
+}
+
+func (e *FeatureNotListedError) FailureCode() string { return "featureNotOffered" }
+
+func (e *FeatureNotListedError) FailureDetails() map[string]string {
+	return map[string]string{"feature": string(e.Feature)}
+}
+
+// Unwrap is how the domain recognises a refusal by its code, never by its message.
+func (e *BridgeError) Unwrap() error {
+	switch e.Code {
+	case wire.ErrorCodeUserIsTyping:
+		return ports.ErrUserIsTyping
+	case wire.ErrorCodeListenFirst:
+		return ports.ErrListenFirst
+	}
+	return nil
 }
 
 // TimeoutError is the client giving up on a command the bridge never answered.
@@ -65,6 +112,8 @@ type JSONLinesClient struct {
 	nextID int
 	lines  lineReader
 	lost   bool
+	// listed is nil until the handshake has read the reader's features.
+	listed *entities.Set
 }
 
 var (
@@ -74,10 +123,16 @@ var (
 	_ ports.GestureSender    = (*JSONLinesClient)(nil)
 	_ ports.FocusInspector   = (*JSONLinesClient)(nil)
 	_ ports.StateInspector   = (*JSONLinesClient)(nil)
-	_ ports.ConfigAccessor   = (*JSONLinesClient)(nil)
-	_ ports.Interact         = (*JSONLinesClient)(nil)
+	_ ports.ConfigInspector  = (*JSONLinesClient)(nil)
+	_ ports.ConfigSetter     = (*JSONLinesClient)(nil)
+	_ ports.Announcer        = (*JSONLinesClient)(nil)
+	_ ports.Asker            = (*JSONLinesClient)(nil)
+	_ ports.LogLevelSetter   = (*JSONLinesClient)(nil)
+	_ ports.StateWriter      = (*JSONLinesClient)(nil)
+	_ ports.DocumentReader   = (*JSONLinesClient)(nil)
 	_ ports.TextTyper        = (*JSONLinesClient)(nil)
 	_ ports.GuidanceReader   = (*JSONLinesClient)(nil)
+	_ ports.UserListener     = (*JSONLinesClient)(nil)
 	_ ports.SessionLifecycle = (*JSONLinesClient)(nil)
 )
 
@@ -105,7 +160,7 @@ func observation(entries []wire.SpeechEntry, from, to int, state *wire.StateResu
 		FromIndex: from,
 		ToIndex:   to,
 	}
-	// Absent stays absent: a reader without the `state` capability reports no snapshot.
+	// Absent stays absent: a reader that does not list `query.state` reports no snapshot.
 	if state != nil {
 		observed.State = &ports.ReaderState{
 			BrowseMode: string(state.BrowseMode),
@@ -514,8 +569,29 @@ func (c *JSONLinesClient) Ping() (ports.PingReport, error) {
 	if err := c.call(wire.CommandPing, nil, &result, DefaultCallTimeout); err != nil {
 		return ports.PingReport{}, err
 	}
-	// A pointer, so "this bridge does not say" survives rather than collapsing into false.
-	return ports.PingReport{Suppressing: result.Suppressing}, nil
+	report := ports.PingReport{Suppressing: result.Suppressing}
+	if result.Conversation != nil {
+		report.Conversation = ports.ConversationState(*result.Conversation)
+	}
+	return report, nil
+}
+
+func (c *JSONLinesClient) ListenToUser() (ports.Heard, error) {
+	var result wire.ListenToUserResult
+	if err := c.call(wire.CommandListenToUser, nil, &result, DefaultCallTimeout); err != nil {
+		return ports.Heard{}, err
+	}
+	messages := make([]ports.UserMessage, 0, len(result.Messages))
+	for _, m := range result.Messages {
+		messages = append(messages, ports.UserMessage{
+			Text:      m.Text,
+			Cancelled: m.Cancelled,
+			SentAt:    m.SentAt,
+			ReplyTo:   derefString(m.ReplyTo),
+			FocusNote: derefString(m.FocusNote),
+		})
+	}
+	return ports.Heard{State: ports.ConversationState(result.State), Messages: messages}, nil
 }
 
 // Bye treats a connection already gone as success, since the session is over either way.
@@ -550,6 +626,13 @@ func waitBudgetFrom(requested, contractDefault time.Duration) time.Duration {
 	return requested + waitSlack
 }
 
+// listFeatures arms the guard in call: from now on a command whose feature is not in features is never written.
+func (c *JSONLinesClient) listFeatures(features entities.Set) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.listed = &features
+}
+
 // call holds one lock across id allocation, write and read, so a response can belong only to the waiting request.
 func (c *JSONLinesClient) call(cmd wire.Command, params any, result any, budget time.Duration) error {
 	c.mu.Lock()
@@ -557,6 +640,9 @@ func (c *JSONLinesClient) call(cmd wire.Command, params any, result any, budget 
 
 	if c.lost {
 		return ErrConnectionLost
+	}
+	if feature, gated := wire.CommandFeature(cmd); gated && c.listed != nil && !c.listed.Has(entities.Feature(feature)) {
+		return &FeatureNotListedError{Command: cmd, Feature: feature}
 	}
 
 	id := c.nextID
@@ -592,7 +678,11 @@ func (c *JSONLinesClient) call(cmd wire.Command, params any, result any, budget 
 		return fmt.Errorf("bridge answered id %d while waiting for %d (%s)", response.ID, id, cmd)
 	}
 	if response.Error != nil {
-		return &BridgeError{Command: cmd, Message: response.Error.Message}
+		failure := &BridgeError{Command: cmd, Message: response.Error.Message, Data: response.Error.Data}
+		if response.Error.Code != nil {
+			failure.Code = *response.Error.Code
+		}
+		return failure
 	}
 	if result == nil {
 		return nil

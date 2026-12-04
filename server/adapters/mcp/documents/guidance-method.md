@@ -127,7 +127,7 @@ page**, because reading a document by arrowing costs one round trip per line: a
 twenty-line page is twenty calls, and a session has been lost to exactly that --
 it reached a results page and never got the three titles it went there for.
 
-If the reader announced it, `get_document_snapshot` returns the **whole
+If the reader lists `query.page`, `get_document_snapshot` returns the **whole
 document** in one call, as the flat lines a user arrows through: headings with
 their level, links, radio buttons with their state, in the reader's own words.
 Call it with no arguments. It is not a structural read of an object model -- it
@@ -259,6 +259,68 @@ thing they can hear. An agent that narrates never meets it at all.
 
 `status` reports `suppressing`, which is whether the reader is withholding speech
 right now, if you want to know where you stand.
+
+## The human can speak first
+
+On a reader that lists the `interact.listen` feature, the person at the machine
+can stop you at any moment and send you a message, without ending the session.
+They hold **the floor** from the moment they open the message dialog, and while
+they hold it the reader refuses everything you send it except the few calls that
+are always answered:
+
+- **"The user is typing a message to you."** The dialog is open. Nothing you sent
+  was done. Call `listen_to_user` and it waits for them.
+- **"First, listen to the message the user has sent."** They sent something you
+  have not read. Again nothing was done, and nothing else will be until you call
+  `listen_to_user`.
+
+Neither is a fault, and neither is something to retry: repeating the refused
+call only earns the same refusal. Listen, read what they said, and decide what
+to do next in its light -- it may be an answer, a request to wait or to stop, or
+something they noticed that you did not. Their words come as plain text, quick
+replies included, with no special meaning attached beyond what they say.
+
+Two things can arrive besides words. A **cancellation** means they opened the
+dialog and sent nothing; carry on. A **focus note** means focus did not return,
+after the dialog, to where it was before: losing focus can close a menu, dismiss
+a popup or commit an edit, so look at where you are again before you trust what
+you knew, and blame the dialog rather than the application for the difference.
+
+If you asked a question with `ask_user`, the person may answer it in words
+through the same dialog. `wait_for_user_reply` then returns their text, and that
+message counts as read: `listen_to_user` will not return it a second time.
+
+**The floor is not instantaneous.** A call already running when they take it
+completes; the refusal applies from your next one, and a sequence stops before
+its next step.
+
+### Stay reachable while you work
+
+Being refused at your next call is the floor's guarantee, but it can come late:
+a long stretch of thinking, or of work that never touches the reader, is a long
+time for someone to wait for you to notice. So if your client can run a tool call
+in the background, keep one listening:
+
+1. Right after connecting, call `listen_to_user` with a long timeout -- up to an
+   hour.
+2. A client that moves a long-running call to the background lets you carry on
+   with other work, and tells you the moment the call returns, which is the
+   moment the person presses Send.
+3. Handle the message, then start another listen.
+
+Claude Code is such a client: it backgrounds an MCP call that is still running
+after a threshold its user sets with `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`, two
+minutes when unset. That is the user's setting, not yours and not this
+server's, so do not try to change it; if your listens are blocking you for
+minutes before they move to the background, say so and let the person decide.
+
+In a client that blocks until a call returns, a long listen stops you working
+for as long as it waits. There, use short timeouts at natural pauses instead,
+and rely on the floor for the rest.
+
+A waiting listen keeps the session alive on its own, so a long one never costs
+you the session for inactivity, and it does not stop you calling other tools
+while it waits.
 
 ## Not every action moves focus
 

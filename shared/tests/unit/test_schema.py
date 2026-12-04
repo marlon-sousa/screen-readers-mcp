@@ -47,6 +47,7 @@ def test_params_are_null_exactly_for_the_paramless_commands() -> None:
 		"getState",
 		"getLogPosition",
 		"getGuidance",
+		"listenToUser",
 		"bye",
 	}
 
@@ -57,18 +58,46 @@ def test_envelope_references_request_and_response() -> None:
 	assert doc["envelope"]["response"] == {"$ref": "#/$defs/Response"}
 
 
-def test_closed_enum_becomes_a_string_enum() -> None:
+def test_the_preamble_references_one_shape_per_line_type() -> None:
+	doc = s.build_wire_schema()
+	assert doc["preamble"] == {
+		"authenticate": {"$ref": "#/$defs/AuthenticateRequest"},
+		"authenticated": {"$ref": "#/$defs/Authenticated"},
+		"refused": {"$ref": "#/$defs/Refused"},
+	}
+	assert _defs(doc)["Refused"]["required"] == ["type", "reason", "message"]
+
+
+def test_closed_enum_becomes_a_titled_string_enum() -> None:
 	mode = _defs(s.build_wire_schema())["HelloParams"]["properties"]["mode"]
-	assert mode == {"type": "string", "enum": ["silent", "live"]}
+	assert mode == {"title": "CaptureMode", "type": "string", "enum": ["silent", "live"]}
 
 
-def test_hello_result_reader_is_a_ref_and_capabilities_an_enum_array() -> None:
+def test_hello_result_reader_is_a_ref_and_features_an_open_enum_array() -> None:
 	hello = _defs(s.build_wire_schema())["HelloResult"]["properties"]
 	assert hello["reader"] == {"$ref": "#/$defs/ReaderInfo"}
-	assert hello["capabilities"] == {
+	assert hello["machine"] == {"$ref": "#/$defs/MachineInfo"}
+	assert hello["features"] == {
 		"type": "array",
-		"items": {"type": "string", "enum": [c.value for c in p.Capability]},
+		"items": {"title": "Feature", "type": "string", "enum": [f.value for f in p.Feature], "x-open": True},
 	}
+
+
+def test_every_command_publishes_its_feature() -> None:
+	commands = s.build_wire_schema()["commands"]
+	for command, shape in p.COMMAND_SHAPES.items():
+		expected = None if shape.feature is None else shape.feature.value
+		assert commands[command.value]["feature"] == expected
+
+
+def test_the_key_notation_is_published_for_every_platform() -> None:
+	notation = s.build_wire_schema()["keyNotation"]
+	assert notation["readerKey"] == "sr"
+	assert notation["readerKeyAliases"] == {"nvda": "nvda", "voiceover": "vo"}
+	assert set(notation["platforms"]) == {"windows", "macos"}
+	assert notation["platforms"]["macos"]["modifiers"]["cmd"] == "command"
+	assert notation["platforms"]["windows"]["keys"]["pageup"] == "pageUp"
+	assert notation["platforms"]["macos"]["corrections"] == {"backspace": "delete"}
 
 
 def test_optional_field_is_nullable_and_not_required() -> None:
@@ -148,3 +177,16 @@ def test_committed_schema_is_up_to_date() -> None:
 		"specs/wire/v1/schema.json is stale; regenerate with "
 		"`python -m screenreader_wire.schema > ../specs/wire/v1/schema.json`"
 	)
+
+
+def test_a_declared_field_publishes_its_declaration() -> None:
+	@dataclasses.dataclass
+	class Grown:
+		safe: bool = dataclasses.field(default=False, metadata=p.ignorable())
+		held: float = dataclasses.field(default=0.0, metadata=p.requires(p.Feature.INPUT_KEYS))
+		plain: int = 0
+
+	properties = s._object_schema(Grown, {})["properties"]  # pyright: ignore[reportPrivateUsage]
+	assert properties["safe"] == {"type": "boolean", "x-ignorable": True, "default": False}
+	assert properties["held"] == {"type": "number", "x-requires": "input.keys", "default": 0.0}
+	assert properties["plain"] == {"type": "integer", "default": 0}

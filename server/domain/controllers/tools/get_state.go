@@ -17,7 +17,7 @@ var _ Tool = (*GetState)(nil)
 
 func (t *GetState) Name() string { return "get_state" }
 
-func (t *GetState) Capability() entities.Capability { return entities.CapabilityState }
+func (t *GetState) Feature() entities.Feature { return entities.FeatureQueryState }
 
 func (t *GetState) Description() string {
 	return "Read the screen reader's own mode state: browse/focus mode, speech mode, " +

@@ -7,13 +7,21 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+	from ...protocol import KeyChord
 
 
 class GestureError(Exception):
-	"""A gesture id could not be resolved or emulated; the session survives it."""
+	"""A gesture could not be emulated; the session survives it."""
 
 
 class GestureSender(ABC):
 	@abstractmethod
-	def press(self, gesture_id: str) -> None:
-		"""Raises :class:`GestureError` if the id is unknown or NVDA rejects it."""
+	def unreachable(self, chord: KeyChord) -> str | None:
+		"""The first character in ``chord`` no key on the active layout types; None when each has one."""
+
+	@abstractmethod
+	def press(self, chord: KeyChord) -> None:
+		"""Raises :class:`GestureError` if NVDA rejects the chord."""

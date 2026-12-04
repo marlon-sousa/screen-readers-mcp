@@ -17,7 +17,7 @@ import (
 )
 
 func TestGetLogPassesEveryFilterThrough(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{
@@ -58,7 +58,7 @@ func TestGetLogPassesEveryFilterThrough(t *testing.T) {
 }
 
 func TestGetLogOmitsTheAnchorWhenTheAgentDidNot(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{}`); err != nil {
@@ -89,7 +89,7 @@ func TestOmittedBoundsAreAbsentOnTheWireSoTheBridgeDefaultsApply(t *testing.T) {
 }
 
 func TestGetLogPassesThePositionAnchorThrough(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"sincePosition": 41}`); err != nil {
@@ -106,7 +106,7 @@ func TestGetLogPassesThePositionAnchorThrough(t *testing.T) {
 }
 
 func TestGetLogTreatsPositionZeroAsARealAnchor(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"sincePosition": 0}`); err != nil {
@@ -120,7 +120,7 @@ func TestGetLogTreatsPositionZeroAsARealAnchor(t *testing.T) {
 }
 
 func TestGetLogPassesTheTimeAnchorThrough(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"lastSeconds": 10.5}`); err != nil {
@@ -134,7 +134,7 @@ func TestGetLogPassesTheTimeAnchorThrough(t *testing.T) {
 }
 
 func TestGetLogForwardsTwoAnchorsSoTheReaderCanRefuseThem(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"sincePosition": 3, "commandId": 7}`); err != nil {
@@ -149,7 +149,7 @@ func TestGetLogForwardsTwoAnchorsSoTheReaderCanRefuseThem(t *testing.T) {
 
 func TestGetLogReturnsTheSliceTheReaderGave(t *testing.T) {
 	from, to := 5, 7
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.SliceResult = ports.LogSliceResult{
 		Text:            "IO - speech.speech.speak (09:17:40.724):\nSpeaking [hello]",
 		Entries:         1,
@@ -199,7 +199,7 @@ func TestGetLogReturnsTheSliceTheReaderGave(t *testing.T) {
 }
 
 func TestAPositionAnchoredSliceReportsNoCommandRange(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.SliceResult = ports.LogSliceResult{
 		Text:            "INFO - core (09:17:40.724):\nfocus changed",
 		Entries:         1,
@@ -226,22 +226,22 @@ func TestAPositionAnchoredSliceReportsNoCommandRange(t *testing.T) {
 }
 
 func TestGetLogIsRefusedWhenTheReaderDidNotAnnounceLog(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{}`)
 
-	var capability *tools.CapabilityError
-	if !errors.As(err, &capability) {
-		t.Fatalf("get_log = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !errors.As(err, &feature) {
+		t.Fatalf("get_log = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityLog {
-		t.Errorf("Capability = %q, want log", capability.Capability)
+	if feature.Feature != entities.FeatureQueryLog {
+		t.Errorf("Feature = %q, want log", feature.Feature)
 	}
 }
 
 func TestGetLogSurfacesABridgeRefusal(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.Err = errors.New("unknown log field(s) levl: want any of ...")
 	call := testsupport.NewToolCall(&tools.GetLog{}).WithConnection(built.Connection)
 
@@ -251,7 +251,7 @@ func TestGetLogSurfacesABridgeRefusal(t *testing.T) {
 }
 
 func TestGetLogPositionReturnsTheMarkTheReaderGave(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.MarkResult = ports.LogPosition{Position: 412, Time: "2026-07-31 09:17:40.724"}
 	call := testsupport.NewToolCall(&tools.GetLogPosition{}).WithConnection(built.Connection)
 
@@ -274,7 +274,7 @@ func TestGetLogPositionReturnsTheMarkTheReaderGave(t *testing.T) {
 }
 
 func TestGetLogPositionFetchesNoRecords(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.GetLogPosition{}).WithConnection(built.Connection)
 
 	result, err := call.Run(`{}`)
@@ -296,22 +296,22 @@ func TestGetLogPositionFetchesNoRecords(t *testing.T) {
 }
 
 func TestGetLogPositionIsRefusedWhenTheReaderDidNotAnnounceLog(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.GetLogPosition{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{}`)
 
-	var capability *tools.CapabilityError
-	if !errors.As(err, &capability) {
-		t.Fatalf("get_log_position = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !errors.As(err, &feature) {
+		t.Fatalf("get_log_position = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityLog {
-		t.Errorf("Capability = %q, want log", capability.Capability)
+	if feature.Feature != entities.FeatureQueryLog {
+		t.Errorf("Feature = %q, want log", feature.Feature)
 	}
 }
 
 func TestWaitForLogPassesTheFilterAndTimeoutThrough(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.WaitForLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"min_level":"error","contains":["COMError"],"timeout":30}`); err != nil {
@@ -331,7 +331,7 @@ func TestWaitForLogPassesTheFilterAndTimeoutThrough(t *testing.T) {
 }
 
 func TestWaitForLogReportsAMissAsAnAnswer(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.MatchResult = ports.LogMatch{Found: false, Position: 88}
 	call := testsupport.NewToolCall(&tools.WaitForLog{}).WithConnection(built.Connection)
 
@@ -355,7 +355,7 @@ func TestWaitForLogReportsAMissAsAnAnswer(t *testing.T) {
 }
 
 func TestWaitForLogReturnsTheMatchAndAPositionPastIt(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.MatchResult = ports.LogMatch{
 		Found:    true,
 		Position: 89,
@@ -383,7 +383,7 @@ func TestWaitForLogReturnsTheMatchAndAPositionPastIt(t *testing.T) {
 }
 
 func TestWaitForLogRefusesAWaitWithNoFilter(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.WaitForLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"timeout": 5}`); err == nil {
@@ -395,7 +395,7 @@ func TestWaitForLogRefusesAWaitWithNoFilter(t *testing.T) {
 }
 
 func TestWaitForLogClampsATimeoutThatWouldOutliveTheSession(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.WaitForLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"min_level":"error","timeout": 600}`); err != nil {
@@ -409,7 +409,7 @@ func TestWaitForLogClampsATimeoutThatWouldOutliveTheSession(t *testing.T) {
 }
 
 func TestWaitForLogLeavesAnOmittedTimeoutToTheReader(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	call := testsupport.NewToolCall(&tools.WaitForLog{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"min_level":"error"}`); err != nil {
@@ -423,22 +423,22 @@ func TestWaitForLogLeavesAnOmittedTimeoutToTheReader(t *testing.T) {
 }
 
 func TestWaitForLogIsRefusedWhenTheReaderDidNotAnnounceLog(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.WaitForLog{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"min_level":"error"}`)
 
-	var capability *tools.CapabilityError
-	if !errors.As(err, &capability) {
-		t.Fatalf("wait_for_log = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !errors.As(err, &feature) {
+		t.Fatalf("wait_for_log = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityLog {
-		t.Errorf("Capability = %q, want log", capability.Capability)
+	if feature.Feature != entities.FeatureQueryLog {
+		t.Errorf("Feature = %q, want log", feature.Feature)
 	}
 }
 
 func TestSetLogLevelPassesTheLevelThrough(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.LevelResult = ports.LogLevelResult{Level: "debug", Previous: "info"}
 	call := testsupport.NewToolCall(&tools.SetLogLevel{}).WithConnection(built.Connection)
 
@@ -461,17 +461,17 @@ func TestSetLogLevelPassesTheLevelThrough(t *testing.T) {
 }
 
 func TestSetLogLevelIsRefusedWhenTheReaderDidNotAnnounceLog(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.SetLogLevel{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"level":"debug"}`)
 
-	var capability *tools.CapabilityError
-	if !errors.As(err, &capability) {
-		t.Fatalf("set_log_level = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !errors.As(err, &feature) {
+		t.Fatalf("set_log_level = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityLog {
-		t.Errorf("Capability = %q, want log", capability.Capability)
+	if feature.Feature != entities.FeatureControlLogLevel {
+		t.Errorf("Feature = %q, want log", feature.Feature)
 	}
 }
 
@@ -526,7 +526,7 @@ func TestGetLogSchemaOffersEveryFilterLevel(t *testing.T) {
 }
 
 func TestSetLogLevelSurfacesABridgeRefusal(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityLog)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryLog, entities.FeatureControlLogLevel)
 	built.LogReader.Err = errors.New("log level 'error' cannot be set on the reader")
 	call := testsupport.NewToolCall(&tools.SetLogLevel{}).WithConnection(built.Connection)
 

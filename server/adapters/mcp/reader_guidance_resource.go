@@ -23,7 +23,7 @@ type GuidanceSource interface {
 	Document() (controllers.ReaderGuidanceDocument, error)
 }
 
-// addReaderGuidanceResource always registers; with no session or no `guidance` capability it serves a document saying so.
+// addReaderGuidanceResource always registers; with no session or no `query.guidance` feature it serves a document saying so.
 func (s *Server) addReaderGuidanceResource(guidance GuidanceSource) {
 	s.sdk.AddResource(
 		&sdk.Resource{

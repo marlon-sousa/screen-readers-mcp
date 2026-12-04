@@ -16,19 +16,18 @@ It also **hears**: it tails the file the capture voice appends to and answers
 `waitForSpeechToFinish`. **Since 13.6 it can also make the reader quiet**,
 and it selects the capture voice itself at the handshake and puts the user's own
 voice back at teardown, so nobody has to visit VoiceOver Utility to start or
-finish a session. **Since 13.7 it can drive the reader**: `pressGesture` sends
-VoiceOver's own English command names — `go to desktop` — through the reader's
-own dispatcher, which is why a session that presses only those asks for no
-Accessibility grant. **Since 13.8 it can type** into whatever holds focus, and
-**since 13.17 it can press a chord** — `command+l`, which is how anybody opens a
-location bar — through the same `pressGesture`, written as a keystroke. Those two
-are the halves of input that do cost the Accessibility grant, asked for on the
-first of each in a session and nowhere else. **Since 13.9 it can say where the
+finish a session. **It drives the reader the way you do, by pressing keys**:
+`pressGesture` sends keystrokes — `sr+m` for the menu bar, where `sr` is your
+VoiceOver modifier (`vo` works too), `command+l` for a location bar, or a lone
+`h` — and **it can type** into whatever holds focus. Both cost the Accessibility
+grant, asked for on the first one in a session and nowhere else. **Since 13.9 it can say where the
 focus is**. **Since 13.10 it can talk to you**: `announce` speaks with
 the bridge's own synthesizer, outside VoiceOver entirely, so you hear it even
 while a silent session is holding your reader quiet, and `askUser` puts a
 question on your screen and collects your answer whenever you give it. So `hello`
-announces `speech`, `gestures`, `typing`, `focus` and `interact`. The dialog that
+lists the features `input.keys`, `input.text`, `interact.announce`,
+`interact.ask`, `query.speech`, `query.focus` and `query.guidance`, and describes
+the machine: the macOS version, your language and your keyboard layout. The dialog that
 starts and stops it is entry 13.14 — held until the bridge can drive VoiceOver
 over its own window, so that it can be checked the way everything else here is —
 and until then it is started from a test, from code, or from

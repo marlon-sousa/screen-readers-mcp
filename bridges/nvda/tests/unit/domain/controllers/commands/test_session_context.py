@@ -8,6 +8,7 @@ from fakes.announcer import FakeAnnouncer
 from fakes.clock import FakeClock
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
+from fakes.message_dialog import FakeMessageDialog
 from fakes.transcript import FakeTranscript
 from fakes.user_prompter import FakeUserPrompter
 from nvdaMcpBridge.domain.controllers.commands.session_context import SessionContext
@@ -102,3 +103,30 @@ def test_accessors_return_what_was_installed(clock: FakeClock) -> None:
 	buffer = speech_with(clock)
 	ctx.speech = buffer
 	assert ctx.speech_buffer is buffer
+
+
+def test_ending_the_conversation_closes_the_dialog_being_shown(clock: FakeClock) -> None:
+	ctx = _bare(clock)
+	dialog = FakeMessageDialog()
+	ctx.attach_dialog(dialog)
+	ctx.end_conversation()
+	assert dialog.closes == 1
+	assert ctx.conversation.closed is True
+
+
+def test_a_detached_dialog_is_not_closed_at_teardown(clock: FakeClock) -> None:
+	ctx = _bare(clock)
+	dialog = FakeMessageDialog()
+	ctx.attach_dialog(dialog)
+	ctx.detach_dialog(dialog)
+	ctx.end_conversation()
+	assert dialog.closes == 0
+
+
+def test_detaching_another_dialog_leaves_the_attached_one(clock: FakeClock) -> None:
+	ctx = _bare(clock)
+	dialog = FakeMessageDialog()
+	ctx.attach_dialog(dialog)
+	ctx.detach_dialog(FakeMessageDialog())
+	ctx.end_conversation()
+	assert dialog.closes == 1

@@ -16,8 +16,8 @@ type GetLogPosition struct{}
 
 var _ Tool = (*GetLogPosition)(nil)
 
-func (t *GetLogPosition) Name() string                    { return "get_log_position" }
-func (t *GetLogPosition) Capability() entities.Capability { return entities.CapabilityLog }
+func (t *GetLogPosition) Name() string              { return "get_log_position" }
+func (t *GetLogPosition) Feature() entities.Feature { return entities.FeatureQueryLog }
 
 func (t *GetLogPosition) Description() string {
 	return "Mark the screen reader's diagnostic log at this instant, and return the " +

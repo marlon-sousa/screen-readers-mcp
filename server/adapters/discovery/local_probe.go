@@ -26,7 +26,7 @@ func NewLocalProbe(directory discoveryports.LocalDirectory) *LocalProbe {
 	return &LocalProbe{directory: directory}
 }
 
-// Live reports only local endpoints addressed by name; TCP and path endpoints are absent, and the caller reports them as unknown.
+// Live reports only local endpoints addressed by name; TLS and path endpoints are absent, and the caller reports them as unknown.
 func (p *LocalProbe) Live(candidates []entities.Endpoint) []entities.Endpoint {
 	present := map[string]struct{}{}
 	for _, name := range p.directory.Names() {

@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the BrailleReader port (the `braille` capability).
+// screenreader-mcp domain -- the BrailleReader port (the `query.braille` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, the `braille` capability group.
+// ROLE: domain port, the `query.braille` feature.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
 // USED BY: the get_braille tool controller.
-// HANDED OUT BY: the handshake, only when the reader announced `braille`.
+// HANDED OUT BY: the handshake, only when the reader listed `query.braille`.
 package ports
 
 type BrailleEntry struct {

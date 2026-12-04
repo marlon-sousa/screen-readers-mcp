@@ -12,7 +12,7 @@ import (
 
 func TestDisconnectEndsTheLiveSession(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.DisconnectReader{})
-	built := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	call.WithConnection(built.Connection)
 
 	result, err := call.Run("")

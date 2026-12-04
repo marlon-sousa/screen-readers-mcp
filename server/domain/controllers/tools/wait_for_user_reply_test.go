@@ -14,7 +14,7 @@ import (
 )
 
 func TestWaitForUserReplyReturnsTheAnswer(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	built.Interact.Replies["ticket-1"] = ports.UserReply{Answered: true, Text: "done"}
 	call := testsupport.NewToolCall(&tools.WaitForUserReply{}).WithConnection(built.Connection)
 
@@ -37,7 +37,7 @@ func TestWaitForUserReplyReturnsTheAnswer(t *testing.T) {
 }
 
 func TestWaitForUserReplyReportsAPollMissWithoutFailing(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.WaitForUserReply{}).WithConnection(built.Connection)
 
 	var reply struct {
@@ -54,7 +54,7 @@ func TestWaitForUserReplyReportsAPollMissWithoutFailing(t *testing.T) {
 }
 
 func TestWaitForUserReplyFillsTheDefaultTimeout(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.WaitForUserReply{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"ticket":"ticket-1"}`); err != nil {
@@ -71,7 +71,7 @@ func TestWaitForUserReplyFillsTheDefaultTimeout(t *testing.T) {
 }
 
 func TestWaitForUserReplyCapsAnExcessiveTimeout(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.WaitForUserReply{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"ticket":"ticket-1","timeout":300}`); err != nil {
@@ -88,7 +88,7 @@ func TestWaitForUserReplyCapsAnExcessiveTimeout(t *testing.T) {
 }
 
 func TestWaitForUserReplyPassesAReasonableTimeoutThrough(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.WaitForUserReply{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"ticket":"ticket-1","timeout":45}`); err != nil {
@@ -102,22 +102,22 @@ func TestWaitForUserReplyPassesAReasonableTimeoutThrough(t *testing.T) {
 }
 
 func TestWaitForUserReplyIsRefusedWhenTheReaderDidNotAnnounceInteract(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.WaitForUserReply{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"ticket":"ticket-1"}`)
 
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("wait_for_user_reply = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("wait_for_user_reply = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityInteract {
-		t.Errorf("Capability = %q, want interact", capability.Capability)
+	if feature.Feature != entities.FeatureInteractAsk {
+		t.Errorf("Feature = %q, want interact.ask", feature.Feature)
 	}
 }
 
 func TestWaitForUserReplySurfacesABridgeFailure(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.WaitForUserReply{}).WithConnection(built.Connection)
 	built.Interact.FailWith(errors.New("no outstanding prompt with ticket 'ticket-1'"))
 

@@ -16,8 +16,8 @@ type SetLogLevel struct{}
 
 var _ Tool = (*SetLogLevel)(nil)
 
-func (t *SetLogLevel) Name() string                    { return "set_log_level" }
-func (t *SetLogLevel) Capability() entities.Capability { return entities.CapabilityLog }
+func (t *SetLogLevel) Name() string              { return "set_log_level" }
+func (t *SetLogLevel) Feature() entities.Feature { return entities.FeatureControlLogLevel }
 
 func (t *SetLogLevel) Description() string {
 	return "Change the screen reader's own diagnostic logging level for the rest of " +
@@ -74,7 +74,7 @@ type setLogLevelRequest struct {
 }
 
 func (t *SetLogLevel) Execute(ctx ToolContext, params json.RawMessage) (any, error) {
-	logPort, err := ctx.ReaderLog()
+	logPort, err := ctx.LogLevelSetter()
 	if err != nil {
 		return nil, err
 	}

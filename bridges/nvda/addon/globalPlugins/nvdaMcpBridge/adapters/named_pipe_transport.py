@@ -11,14 +11,18 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wintypes
+import queue
+import threading
 import time
 from typing import Final
 
-from .ports.transport import Transport
+from .ports.transport import LOCAL_PEER, Transport
 
 DEFAULT_POLL_TIMEOUT: Final = 0.05
 
 DEFAULT_DIAL_TIMEOUT: Final = 5.0
+
+_READER_JOIN_TIMEOUT: Final = 2.0
 
 BUFFER_SIZE: Final = 4096
 
@@ -41,6 +45,7 @@ ERROR_FILE_NOT_FOUND: Final = 2
 
 WAIT_OBJECT_0: Final = 0
 WAIT_TIMEOUT: Final = 258
+INFINITE: Final = 0xFFFFFFFF
 
 PIPE_ACCESS_DUPLEX: Final = 0x00000003
 FILE_FLAG_OVERLAPPED: Final = 0x40000000
@@ -117,6 +122,14 @@ KERNEL32.WaitNamedPipeW.restype = wintypes.BOOL
 KERNEL32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 KERNEL32.WaitForSingleObject.restype = wintypes.DWORD
 
+KERNEL32.WaitForMultipleObjects.argtypes = [
+	wintypes.DWORD,
+	ctypes.POINTER(wintypes.HANDLE),
+	wintypes.BOOL,
+	wintypes.DWORD,
+]
+KERNEL32.WaitForMultipleObjects.restype = wintypes.DWORD
+
 KERNEL32.GetOverlappedResult.argtypes = [
 	wintypes.HANDLE,
 	ctypes.POINTER(OVERLAPPED),
@@ -190,49 +203,74 @@ def free_security_descriptor(attributes: SECURITY_ATTRIBUTES) -> None:
 
 
 class NamedPipeTransport(Transport):
+	"""One reader thread keeps a single read pending and queues what it delivers; ``recv`` reads the queue."""
+
 	def __init__(self, handle: int, *, poll_timeout: float = DEFAULT_POLL_TIMEOUT) -> None:
 		self._handle = handle
 		self._poll_timeout = poll_timeout
 		self._closed = False
+		self._ended = False
+		self._chunks: queue.Queue[bytes | OSError] = queue.Queue()
+		self._stop = create_event()
+		self._reader = threading.Thread(
+			target=self._read_until_end, name="nvdaMcpBridge-pipe-reader", daemon=True
+		)
+		self._reader.start()
+
+	@property
+	def peer(self) -> str:
+		return LOCAL_PEER
 
 	def recv(self) -> bytes:
-		"""``b""`` at EOF; TimeoutError when idle.
-
-		A timed-out read is cancelled before raising, so it cannot complete later into an abandoned buffer.
-		"""
-		if self._closed:
+		"""``b""`` at EOF; TimeoutError when nothing arrived within the poll timeout."""
+		if self._closed or self._ended:
 			return b""
-		buf = ctypes.create_string_buffer(BUFFER_SIZE)
-		overlapped = OVERLAPPED()
-		event = create_event()
-		overlapped.hEvent = event
 		try:
-			ok = KERNEL32.ReadFile(self._handle, buf, BUFFER_SIZE, None, ctypes.byref(overlapped))
-			if not ok:
-				err = ctypes.get_last_error()
-				if err in _EOF_ERRORS:
-					return b""
-				if err != ERROR_IO_PENDING:
-					raise ctypes.WinError(err)
-				wait = KERNEL32.WaitForSingleObject(event, int(self._poll_timeout * 1000))
-				if wait == WAIT_TIMEOUT:
-					KERNEL32.CancelIoEx(self._handle, ctypes.byref(overlapped))
-					transferred = wintypes.DWORD()
-					# Drain the cancelled op so nothing stays pending on this handle.
-					KERNEL32.GetOverlappedResult(
-						self._handle, ctypes.byref(overlapped), ctypes.byref(transferred), True
-					)
-					raise TimeoutError
-			transferred = wintypes.DWORD()
-			ok2 = KERNEL32.GetOverlappedResult(
-				self._handle, ctypes.byref(overlapped), ctypes.byref(transferred), True
-			)
-			if not ok2:
-				err = ctypes.get_last_error()
-				if err in _EOF_ERRORS:
-					return b""
-				raise ctypes.WinError(err)
-			return buf.raw[: transferred.value]
+			chunk = self._chunks.get(timeout=self._poll_timeout)
+		except queue.Empty:
+			raise TimeoutError from None
+		if isinstance(chunk, OSError):
+			self._ended = True
+			raise chunk
+		if not chunk:
+			self._ended = True
+		return chunk
+
+	def _read_until_end(self) -> None:
+		"""Queues each chunk, then ``b""`` or the error that ended the pipe; returns when close() signals."""
+		buf = ctypes.create_string_buffer(BUFFER_SIZE)
+		event = create_event()
+		waited = (wintypes.HANDLE * 2)(event, self._stop)
+		try:
+			while True:
+				overlapped = OVERLAPPED()
+				overlapped.hEvent = event
+				ok = KERNEL32.ReadFile(self._handle, buf, BUFFER_SIZE, None, ctypes.byref(overlapped))
+				if not ok:
+					err = ctypes.get_last_error()
+					if err in _EOF_ERRORS:
+						self._chunks.put(b"")
+						return
+					if err != ERROR_IO_PENDING:
+						self._chunks.put(ctypes.WinError(err))
+						return
+					if KERNEL32.WaitForMultipleObjects(2, waited, False, INFINITE) != WAIT_OBJECT_0:
+						# Closing: the pending read is cancelled and drained, and nothing more is wanted.
+						KERNEL32.CancelIoEx(self._handle, ctypes.byref(overlapped))
+						transferred = wintypes.DWORD()
+						KERNEL32.GetOverlappedResult(
+							self._handle, ctypes.byref(overlapped), ctypes.byref(transferred), True
+						)
+						return
+				transferred = wintypes.DWORD()
+				if not KERNEL32.GetOverlappedResult(
+					self._handle, ctypes.byref(overlapped), ctypes.byref(transferred), True
+				):
+					err = ctypes.get_last_error()
+					self._chunks.put(b"" if err in _EOF_ERRORS else ctypes.WinError(err))
+					return
+				if transferred.value:
+					self._chunks.put(buf.raw[: transferred.value])
 		finally:
 			KERNEL32.CloseHandle(event)
 
@@ -264,10 +302,16 @@ class NamedPipeTransport(Transport):
 		if self._closed:
 			return
 		self._closed = True
+		KERNEL32.SetEvent(self._stop)
+		if self._reader is not threading.current_thread():
+			self._reader.join(_READER_JOIN_TIMEOUT)
 		KERNEL32.CancelIoEx(self._handle, None)
 		# Fails harmlessly on a client handle.
 		KERNEL32.DisconnectNamedPipe(self._handle)
 		KERNEL32.CloseHandle(self._handle)
+		# A reader still alive could yet wait on the stop event, so it is leaked rather than closed under it.
+		if not self._reader.is_alive():
+			KERNEL32.CloseHandle(self._stop)
 
 
 def dial(pipe_name: str, *, timeout: float = DEFAULT_DIAL_TIMEOUT) -> NamedPipeTransport:

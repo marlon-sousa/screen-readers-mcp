@@ -76,9 +76,9 @@ func TestAnOversizedFieldIsCappedAndSaysSo(t *testing.T) {
 
 func TestAFieldWithinTheCapIsStoredUntouched(t *testing.T) {
 	record := entities.NewSessionRecord()
-	record.Add(entities.RecordedCall{Tool: "press_gesture", Params: `{"gestures":["kb:tab"]}`})
+	record.Add(entities.RecordedCall{Tool: "press_gesture", Params: `{"gestures":["tab"]}`})
 
-	if got := record.Calls()[0].Params; got != `{"gestures":["kb:tab"]}` {
+	if got := record.Calls()[0].Params; got != `{"gestures":["tab"]}` {
 		t.Errorf("params = %q, want them unchanged", got)
 	}
 }

@@ -1,6 +1,6 @@
 // screenreader-mcp domain -- the five speech tools' tests.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-// One test file for five tools, because they are one capability group over one port.
+// One test file for five tools, because they are one feature group over one port.
 package tools_test
 
 import (
@@ -15,7 +15,7 @@ import (
 
 func speechCall(t *testing.T, tool tools.Tool) (*testsupport.ToolCall, *testsupport.Connection) {
 	t.Helper()
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	return testsupport.NewToolCall(tool).WithConnection(built.Connection), built
 }
 
@@ -267,7 +267,7 @@ func TestWaitForSpeechToFinishReportsWhetherSpeechSettled(t *testing.T) {
 }
 
 func TestEverySpeechToolRefusesAReaderWithoutSpeech(t *testing.T) {
-	built := testsupport.NewConnection("jaws", entities.CapabilityBraille)
+	built := testsupport.NewConnection("jaws", entities.FeatureQueryBraille)
 
 	speechTools := []tools.Tool{
 		&tools.GetSpeech{}, &tools.GetLastSpeech{}, &tools.GetNextSpeechIndex{},
@@ -279,14 +279,14 @@ func TestEverySpeechToolRefusesAReaderWithoutSpeech(t *testing.T) {
 
 			_, err := call.Run(`{"since_index":0,"text":"anything"}`)
 			if err == nil {
-				t.Fatal("the tool ran for a reader with no speech capability")
+				t.Fatal("the tool ran for a reader with no speech feature")
 			}
-			var capability *tools.CapabilityError
-			if !asCapabilityError(err, &capability) {
-				t.Fatalf("error = %v, want a *CapabilityError", err)
+			var feature *tools.FeatureError
+			if !asFeatureError(err, &feature) {
+				t.Fatalf("error = %v, want a *FeatureError", err)
 			}
-			if capability.Capability != entities.CapabilitySpeech {
-				t.Errorf("capability = %q, want speech", capability.Capability)
+			if feature.Feature != entities.FeatureQuerySpeech {
+				t.Errorf("feature = %q, want query.speech", feature.Feature)
 			}
 		})
 	}

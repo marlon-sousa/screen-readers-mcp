@@ -13,13 +13,13 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/testsupport"
 )
 
-// asCapabilityError is shared with speech_tools_test.go.
-func asCapabilityError(err error, into **tools.CapabilityError) bool {
+// asFeatureError is shared with speech_tools_test.go.
+func asFeatureError(err error, into **tools.FeatureError) bool {
 	return errors.As(err, into)
 }
 
 func TestGetBrailleReturnsAHalfOpenWindow(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityBraille)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryBraille)
 	call := testsupport.NewToolCall(&tools.GetBraille{}).WithConnection(built.Connection)
 	built.Braille.Braille("edt blnk", "docs lst")
 
@@ -43,7 +43,7 @@ func TestGetBrailleReturnsAHalfOpenWindow(t *testing.T) {
 }
 
 func TestPressGesturePassesOpaqueIdsThroughInOrder(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	call := testsupport.NewToolCall(&tools.PressGesture{}).WithConnection(built.Connection)
 
 	var pressed struct {
@@ -53,7 +53,7 @@ func TestPressGesturePassesOpaqueIdsThroughInOrder(t *testing.T) {
 			SpeechTo   int    `json:"speechTo"`
 		} `json:"pressed"`
 	}
-	result, err := call.Run(`{"gestures":["kb:NVDA+control+f7","kb:downArrow"]}`)
+	result, err := call.Run(`{"gestures":["sr+control+f7","downArrow"]}`)
 	if err != nil {
 		t.Fatalf("press_gesture: %v", err)
 	}
@@ -63,19 +63,19 @@ func TestPressGesturePassesOpaqueIdsThroughInOrder(t *testing.T) {
 	if len(sent) != 1 || len(sent[0]) != 2 {
 		t.Fatalf("pressed %v, want one call with both ids", sent)
 	}
-	if sent[0][0] != "kb:NVDA+control+f7" || sent[0][1] != "kb:downArrow" {
+	if sent[0][0] != "sr+control+f7" || sent[0][1] != "downArrow" {
 		t.Errorf("pressed %v, want the ids unchanged and in order", sent[0])
 	}
 	if len(pressed.Pressed) != 2 {
 		t.Fatalf("result = %v, want both pressed ids echoed", pressed.Pressed)
 	}
-	if pressed.Pressed[0].Gesture != "kb:NVDA+control+f7" || pressed.Pressed[1].Gesture != "kb:downArrow" {
+	if pressed.Pressed[0].Gesture != "sr+control+f7" || pressed.Pressed[1].Gesture != "downArrow" {
 		t.Errorf("echoed %v, want the ids unchanged and in order", pressed.Pressed)
 	}
 }
 
 func TestPressGestureCarriesTheGraceAndTheAnnouncementToTheReader(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	call := testsupport.NewToolCall(&tools.PressGesture{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"gestures":["h"],"grace_ms":250,"announce":"pressing h"}`); err != nil {
@@ -94,7 +94,7 @@ func TestPressGestureCarriesTheGraceAndTheAnnouncementToTheReader(t *testing.T) 
 }
 
 func TestPressGestureTreatsAnExplicitZeroGraceAsAnOptOut(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	call := testsupport.NewToolCall(&tools.PressGesture{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"gestures":["h"],"grace_ms":0}`); err != nil {
@@ -107,7 +107,7 @@ func TestPressGestureTreatsAnExplicitZeroGraceAsAnOptOut(t *testing.T) {
 }
 
 func TestPressGestureReportsWhatWasSaidAndWhichKeySaidIt(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	built.Gestures.AnswerWith(ports.GestureOutcome{
 		Pressed: []ports.GesturePress{
 			{Gesture: "h", SpeechFrom: 7, SpeechTo: 8},
@@ -158,7 +158,7 @@ func TestPressGestureReportsWhatWasSaidAndWhichKeySaidIt(t *testing.T) {
 }
 
 func TestAQuietPressReportsAnEmptyListAndNoClaimOfCompleteness(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	call := testsupport.NewToolCall(&tools.PressGesture{}).WithConnection(built.Connection)
 
 	result, err := call.Run(`{"gestures":["h"]}`)
@@ -180,7 +180,7 @@ func TestAQuietPressReportsAnEmptyListAndNoClaimOfCompleteness(t *testing.T) {
 }
 
 func TestPressGestureRefusesAnEmptyList(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	call := testsupport.NewToolCall(&tools.PressGesture{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"gestures":[]}`); err == nil {
@@ -192,17 +192,17 @@ func TestPressGestureRefusesAnEmptyList(t *testing.T) {
 }
 
 func TestPressGestureReportsARejectedId(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	call := testsupport.NewToolCall(&tools.PressGesture{}).WithConnection(built.Connection)
 	built.Gestures.FailWith(errors.New("bridge refused pressGesture: unknown gesture id"))
 
-	if _, err := call.Run(`{"gestures":["kb:NVDA+nonsense"]}`); err == nil {
+	if _, err := call.Run(`{"gestures":["sr+nonsense"]}`); err == nil {
 		t.Error("a rejected gesture was reported as success")
 	}
 }
 
 func TestGetFocusInfoPassesReaderVocabularyThrough(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityFocus)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryFocus)
 	call := testsupport.NewToolCall(&tools.GetFocusInfo{}).WithConnection(built.Connection)
 
 	value := ""
@@ -241,7 +241,7 @@ func TestGetFocusInfoPassesReaderVocabularyThrough(t *testing.T) {
 }
 
 func TestGetFocusInfoReportsNoStatesAsAnEmptyList(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityFocus)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryFocus)
 	call := testsupport.NewToolCall(&tools.GetFocusInfo{}).WithConnection(built.Connection)
 	built.Focus.SetFocus(ports.FocusInfo{Name: "Pane", Role: "pane"})
 
@@ -263,7 +263,7 @@ func TestGetFocusInfoReportsNoStatesAsAnEmptyList(t *testing.T) {
 }
 
 func TestGetStateSnapshotsCanBeDiffedAcrossAnAction(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityState)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryState, entities.FeatureControlState)
 	call := testsupport.NewToolCall(&tools.GetState{}).WithConnection(built.Connection)
 
 	built.State.SetState(ports.ReaderState{BrowseMode: "browse", SpeechMode: "talk"})
@@ -297,7 +297,7 @@ func TestGetStateSnapshotsCanBeDiffedAcrossAnAction(t *testing.T) {
 }
 
 func TestGetStateReportsAnAbsentBrowseModeAsNone(t *testing.T) {
-	built := testsupport.NewConnection("jaws", entities.CapabilityState)
+	built := testsupport.NewConnection("jaws", entities.FeatureQueryState, entities.FeatureControlState)
 	call := testsupport.NewToolCall(&tools.GetState{}).WithConnection(built.Connection)
 	built.State.SetState(ports.ReaderState{BrowseMode: "none", SpeechMode: "talk"})
 
@@ -316,7 +316,7 @@ func TestGetStateReportsAnAbsentBrowseModeAsNone(t *testing.T) {
 }
 
 func TestConfigValuesRoundTripAsOpaqueJSON(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityConfig)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryConfig, entities.FeatureControlConfig)
 	built.Config.Put([]string{"speech", "symbolLevel"}, "100")
 
 	read := testsupport.NewToolCall(&tools.GetConfig{}).WithConnection(built.Connection)
@@ -351,7 +351,7 @@ func TestConfigValuesRoundTripAsOpaqueJSON(t *testing.T) {
 }
 
 func TestConfigToolsRequireAKeyPath(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityConfig)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryConfig, entities.FeatureControlConfig)
 
 	read := testsupport.NewToolCall(&tools.GetConfig{}).WithConnection(built.Connection)
 	if _, err := read.Run(`{"key_path":[]}`); err == nil {
@@ -365,7 +365,7 @@ func TestConfigToolsRequireAKeyPath(t *testing.T) {
 }
 
 func TestSetConfigDistinguishesAnAbsentValueFromAnExplicitNull(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityConfig)
+	built := testsupport.NewConnection("nvda", entities.FeatureQueryConfig, entities.FeatureControlConfig)
 	call := testsupport.NewToolCall(&tools.SetConfig{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"key_path":["speech","rate"]}`); err == nil {
@@ -376,21 +376,21 @@ func TestSetConfigDistinguishesAnAbsentValueFromAnExplicitNull(t *testing.T) {
 	}
 }
 
-func TestEveryGatedToolNamesTheCapabilityItNeeds(t *testing.T) {
+func TestEveryGatedToolNamesTheFeatureItNeeds(t *testing.T) {
 	// A reader that announced nothing at all.
 	built := testsupport.NewConnection("nvda")
 
 	gated := []struct {
-		tool       tools.Tool
-		capability entities.Capability
+		tool    tools.Tool
+		feature entities.Feature
 	}{
-		{&tools.GetBraille{}, entities.CapabilityBraille},
-		{&tools.PressGesture{}, entities.CapabilityGestures},
-		{&tools.TypeText{}, entities.CapabilityTyping},
-		{&tools.GetFocusInfo{}, entities.CapabilityFocus},
-		{&tools.GetState{}, entities.CapabilityState},
-		{&tools.GetConfig{}, entities.CapabilityConfig},
-		{&tools.SetConfig{}, entities.CapabilityConfig},
+		{&tools.GetBraille{}, entities.FeatureQueryBraille},
+		{&tools.PressGesture{}, entities.FeatureInputKeys},
+		{&tools.TypeText{}, entities.FeatureInputText},
+		{&tools.GetFocusInfo{}, entities.FeatureQueryFocus},
+		{&tools.GetState{}, entities.FeatureQueryState},
+		{&tools.GetConfig{}, entities.FeatureQueryConfig},
+		{&tools.SetConfig{}, entities.FeatureControlConfig},
 	}
 	for _, gate := range gated {
 		t.Run(gate.tool.Name(), func(t *testing.T) {
@@ -400,28 +400,28 @@ func TestEveryGatedToolNamesTheCapabilityItNeeds(t *testing.T) {
 			if err == nil {
 				t.Fatal("the tool ran for a reader that announced nothing")
 			}
-			var capability *tools.CapabilityError
-			if !asCapabilityError(err, &capability) {
-				t.Fatalf("error = %v, want a *CapabilityError", err)
+			var feature *tools.FeatureError
+			if !asFeatureError(err, &feature) {
+				t.Fatalf("error = %v, want a *FeatureError", err)
 			}
-			if capability.Capability != gate.capability {
-				t.Errorf("capability = %q, want %q", capability.Capability, gate.capability)
+			if feature.Feature != gate.feature {
+				t.Errorf("feature = %q, want %q", feature.Feature, gate.feature)
 			}
-			if capability.Reader != "nvda" {
-				t.Errorf("reader = %q, want the connected reader named", capability.Reader)
+			if feature.Reader != "nvda" {
+				t.Errorf("reader = %q, want the connected reader named", feature.Reader)
 			}
 		})
 	}
 }
 
-func TestTheCapabilityCheckPrecedesArgumentValidation(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+func TestTheFeatureCheckPrecedesArgumentValidation(t *testing.T) {
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.PressGesture{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"gestures":[]}`)
 
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("error = %v, want the capability error rather than the argument one", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("error = %v, want the feature error rather than the argument one", err)
 	}
 }

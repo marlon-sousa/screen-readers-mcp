@@ -7,6 +7,7 @@ import pytest
 from fakes.adapter_factory import FakeAdapterFactory
 from fakes.clock import FakeClock
 from fakes.log_capture import FakeLogCapture
+from fakes.machine_describer import FAKE_MACHINE, FakeMachineDescriber
 from fakes.transcript import FakeTranscript
 from nvdaMcpBridge import protocol as p
 from support.context import make_context
@@ -14,7 +15,7 @@ from support.context import make_context
 BRIDGE_VERSION = "9.9.9-test"
 from nvdaMcpBridge.domain.controllers.commands.command_handler import CommandError
 from nvdaMcpBridge.domain.controllers.commands.hello import HelloHandler
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES
 
 
 def _hello(
@@ -39,7 +40,8 @@ def _handler(factory: FakeAdapterFactory, version: str = "2026.1.0") -> HelloHan
 	return HelloHandler(
 		factory,
 		p.ReaderInfo(name="nvda", version=version),
-		list(NVDA_CAPABILITIES),
+		list(NVDA_FEATURES),
+		FakeMachineDescriber(),
 		BRIDGE_VERSION,
 	)
 
@@ -59,7 +61,8 @@ def test_silent_hello_builds_and_reports(clock: FakeClock) -> None:
 	assert result.mode is p.CaptureMode.SILENT
 	assert result.synth == "espeak"
 	assert result.reader == p.ReaderInfo(name="nvda", version="2026.1.0")
-	assert result.capabilities == list(NVDA_CAPABILITIES)
+	assert result.features == list(NVDA_FEATURES)
+	assert result.machine == FAKE_MACHINE
 	assert result.logPath == transcript.path
 
 	assert log_capture.events == [("start", None)]
@@ -239,3 +242,22 @@ def test_a_reader_that_rejects_the_key_fails_loudly(clock: FakeClock) -> None:
 	with pytest.raises(CommandError) as caught:
 		_handler(factory).execute(make_context(clock), _hello("silent"))
 	assert "normalize: false" in str(caught.value)
+
+
+def test_the_machine_is_described_afresh_for_every_hello(clock: FakeClock) -> None:
+	machine = FakeMachineDescriber()
+	handler = HelloHandler(
+		FakeAdapterFactory(),
+		p.ReaderInfo(name="nvda", version="2026.1.0"),
+		list(NVDA_FEATURES),
+		machine,
+		BRIDGE_VERSION,
+	)
+
+	handler.execute(make_context(clock), _hello("silent"))
+	machine.machine = p.MachineInfo(p.Platform.WINDOWS, "Windows 11 24H2", "en", "US")
+	second = handler.execute(make_context(clock), _hello("silent"))
+
+	assert machine.calls == 2
+	assert isinstance(second, p.HelloResult)
+	assert second.machine.keyboardLayout == "US"

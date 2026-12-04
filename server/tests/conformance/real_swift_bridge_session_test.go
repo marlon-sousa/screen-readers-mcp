@@ -3,7 +3,7 @@
 // screenreader-mcp tests -- a whole session against the REAL Swift bridge.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 // ROLE: conformance scenario: the built server binary drives a session against the real VoiceOver bridge over a
-// real local socket and real loopback TCP.
+// real local socket.
 // VoiceOver is not involved; the harness fakes the reader at the bridge's AdapterFactory port.
 package conformance_test
 
@@ -21,16 +21,17 @@ const (
 	swiftReaderName      = "voiceover"
 	swiftReaderVersion   = "macOS 0.0.0-conformance"
 	swiftBridgeVersion   = "0.0.0-conformance"
-	swiftScriptedCommand = "vo+m"
-	// The bridge reports the chord it resolved `vo` to, not the id that went out.
+	swiftScriptedCommand = "sr+m"
+	// The bridge reports the chord it resolved `sr` to, not the id that went out.
 	swiftResolvedCommand = "control+option+m"
 	swiftFirstLine       = "conformance harness, text area"
 	swiftSecondLine      = "one of two"
 	swiftCaptureVoice    = "screen-readers-mcp capture voice"
 )
 
-var swiftCapabilities = []string{
-	"focus", "gestures", "guidance", "interact", "speech", "typing",
+var swiftFeatures = []string{
+	"input.keys", "input.text", "interact.announce", "interact.ask",
+	"query.focus", "query.guidance", "query.speech",
 }
 
 func connectSwift(
@@ -71,11 +72,11 @@ func connectSwift(
 		t.Errorf("persona = %q, want the declared one back", session.Persona)
 	}
 
-	got := slices.Clone(session.Capabilities)
+	got := slices.Clone(session.Features)
 	slices.Sort(got)
-	if !slices.Equal(got, swiftCapabilities) {
-		t.Errorf("capabilities = %v, want %v exactly as the real Swift bridge announces them",
-			got, swiftCapabilities)
+	if !slices.Equal(got, swiftFeatures) {
+		t.Errorf("features = %v, want %v exactly as the real Swift bridge lists them",
+			got, swiftFeatures)
 	}
 
 	if !strings.Contains(session.SilenceCap, "UNATTENDED") {
@@ -114,15 +115,6 @@ func TestARealSwiftSessionOverTheLocalEndpoint(t *testing.T) {
 		t.Errorf("screenreader://reader-guidance did not carry the bridge's own text:\n%s", framed)
 	}
 
-	exerciseSwiftSpeech(t, harness, bridge)
-	disconnect(t, harness)
-}
-
-func TestARealSwiftSessionOverLoopbackTCP(t *testing.T) {
-	bridge := startSwiftBridge(t, "tcp")
-	harness := startServerAgainstSwift(t, bridge)
-
-	connectSwift(t, harness, bridge, "user")
 	exerciseSwiftSpeech(t, harness, bridge)
 	disconnect(t, harness)
 }
@@ -201,18 +193,19 @@ func exerciseSwiftSpeech(t *testing.T, harness *testsupport.MCPHarness, bridge *
 	}
 }
 
-func TestToolsThisReaderCannotServeAreRefusedByCapability(t *testing.T) {
+func TestToolsThisReaderCannotServeAreRefusedByFeature(t *testing.T) {
 	bridge := startSwiftBridge(t, "local")
 	harness := startServerAgainstSwift(t, bridge)
 	connectSwift(t, harness, bridge, "user")
 	defer disconnect(t, harness)
 
-	for tool, capability := range map[string]string{
-		"get_braille":           "braille",
-		"get_state":             "state",
-		"get_config":            "config",
-		"get_log":               "log",
-		"get_document_snapshot": "document",
+	for tool, feature := range map[string]string{
+		"get_braille":           "query.braille",
+		"get_state":             "query.state",
+		"get_config":            "query.config",
+		"get_log":               "query.log",
+		"get_document_snapshot": "query.page",
+		"listen_to_user":        "interact.listen",
 	} {
 		if !harness.Advertises(t, tool) {
 			t.Errorf("%s is not advertised; every tool is listed from startup", tool)
@@ -220,11 +213,14 @@ func TestToolsThisReaderCannotServeAreRefusedByCapability(t *testing.T) {
 		}
 		result := harness.Call(t, tool, nil)
 		if !result.IsError {
-			t.Errorf("%s answered on a reader that does not announce %q", tool, capability)
+			t.Errorf("%s answered on a reader that does not list %q", tool, feature)
 			continue
 		}
-		if !strings.Contains(result.Text, capability) {
-			t.Errorf("%s was refused without naming %q: %s", tool, capability, result.Text)
+		if !strings.Contains(result.Text, feature) {
+			t.Errorf("%s was refused without naming %q: %s", tool, feature, result.Text)
+		}
+		if result.Failure["error"] != "featureNotOffered" || result.Failure["feature"] != feature {
+			t.Errorf("%s failure block = %v, want featureNotOffered naming %q", tool, result.Failure, feature)
 		}
 	}
 }

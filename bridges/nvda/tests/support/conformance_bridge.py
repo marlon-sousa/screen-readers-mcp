@@ -4,13 +4,15 @@
 # USED BY: server/tests/conformance/, which launches this script and drives it with the real MCP server.
 #
 # The driver starts it with --transport, reads one JSON line naming the endpoint from stdout, and closes
-# stdin to stop it; nothing else is ever written to stdout.
+# stdin to stop it; nothing else is ever written to stdout. Over tls that line also carries the throwaway
+# identity's pin and password.
 
 from __future__ import annotations
 
 import argparse
 import importlib.util
 import json
+import secrets
 import sys
 import tempfile
 import uuid
@@ -39,15 +41,22 @@ _bootstrap()
 
 from fakes.adapter_factory import FakeAdapterFactory  # noqa: E402
 from fakes.announcer import FakeAnnouncer  # noqa: E402
+from fakes.blocked_address_store import FakeBlockedAddressStore  # noqa: E402
+from fakes.bridge_config import FakeBridgeConfig  # noqa: E402
 from fakes.gesture_resolver import FakeGestureResolver  # noqa: E402
+from fakes.log import FakeLog  # noqa: E402
 from fakes.log_capture import FakeLogCapture  # noqa: E402
+from fakes.machine_describer import FakeMachineDescriber  # noqa: E402
 from fakes.session_signals import FakeSessionSignals  # noqa: E402
 from fakes.user_prompter import FakeUserPrompter  # noqa: E402
+from nvdaMcpBridge.adapters.authenticating_listener import AuthenticatingListener, InUseQuery  # noqa: E402
 from nvdaMcpBridge.adapters.bridge_server import BridgeServer, SessionFactory  # noqa: E402
 from nvdaMcpBridge.adapters.ports.listener import Listener  # noqa: E402
 from nvdaMcpBridge.adapters.ports.transport import Transport  # noqa: E402
-from nvdaMcpBridge.adapters.tcp_listener import TcpListener  # noqa: E402
+from nvdaMcpBridge.adapters.real_clock import RealClock  # noqa: E402
+from nvdaMcpBridge.domain.controllers.address_blocks import AddressBlocks  # noqa: E402
 from nvdaMcpBridge.domain.controllers.session import Session  # noqa: E402
+from nvdaMcpBridge.domain.entities.key_pin import KeyPin  # noqa: E402
 from nvdaMcpBridge.domain.entities.silence_cap import SilenceCapPolicy  # noqa: E402
 from nvdaMcpBridge.wiring import build_session  # noqa: E402
 
@@ -58,16 +67,46 @@ CONFORMANCE_CAP = SilenceCapPolicy(enabled=False)
 READER_VERSION = "2026.1.0-conformance"
 
 SCRIPTED_SPEECH: dict[str, list[str]] = {
-	"kb:NVDA+f7": ["Elements list dialog", "Links radio button checked"],
+	"sr+f7": ["Elements list dialog", "Links radio button checked"],
 }
 
 INITIAL_BRAILLE = ["elements lst dlg"]
 
 
-def _build_listener(transport: str) -> Listener:
-	if transport == "tcp":
-		return TcpListener("127.0.0.1", 0)
-	# Imported lazily: the named-pipe leaf is Win32-only, and the TCP half must run anywhere.
+class _Tls:
+	"""A throwaway identity and password, printed for the driver; never the dialog's validation."""
+
+	def __init__(self, directory: Path) -> None:
+		# Imported here: cryptography is needed for tls only, so pipe runs on an interpreter without it.
+		from nvdaMcpBridge.adapters.argon2_password_hasher import Argon2PasswordHasher
+		from nvdaMcpBridge.adapters.file_tls_identity import FileTlsIdentity
+
+		self.hasher = Argon2PasswordHasher()
+		self.files = FileTlsIdentity(str(directory)).load_or_create()
+		self.pin = KeyPin.from_spki_der(self.files.spki_der)
+		self.password = secrets.token_urlsafe(18)
+
+	def listener(self, in_use: InUseQuery) -> Listener:
+		from nvdaMcpBridge.adapters.tls_listener import TlsListener
+
+		clock = RealClock()
+		config = FakeBridgeConfig(password_hash=self.hasher.hash(self.password))
+		return AuthenticatingListener(
+			TlsListener("127.0.0.1", 0, self.files),
+			clock,
+			config,
+			self.hasher,
+			AddressBlocks(clock, FakeBlockedAddressStore(), FakeLog()),
+			in_use,
+			lambda address, kind: None,
+			lambda address: None,
+		)
+
+
+def _build_listener(transport: str, tls: _Tls | None, in_use: InUseQuery) -> Listener:
+	if tls is not None:
+		return tls.listener(in_use)
+	# Imported lazily: the named-pipe leaf is Win32-only, and the tls half must run anywhere.
 	from nvdaMcpBridge.adapters.named_pipe_listener import NamedPipeListener
 
 	# A unique name, so a run can neither collide with nor be satisfied by an installed bridge.
@@ -75,9 +114,9 @@ def _build_listener(transport: str) -> Listener:
 
 
 def _endpoint_spec(transport: str, endpoint: str) -> str:
-	"""The endpoint in the server's --reader spelling: tcp:host:port or local:name."""
-	if transport == "tcp":
-		return f"tcp:{endpoint}"
+	"""The endpoint as the server's configuration spells it: tls:host:port or local:name."""
+	if transport == "tls":
+		return f"tls:{endpoint}"
 	return "local:" + endpoint.rsplit("\\", 1)[-1]
 
 
@@ -96,6 +135,7 @@ def _session_factory(logs_dir: Path) -> SessionFactory:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 			silence_cap=CONFORMANCE_CAP,
 			attended=True,
 		)
@@ -105,7 +145,7 @@ def _session_factory(logs_dir: Path) -> SessionFactory:
 
 def main(argv: Sequence[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(description="Run a headless NVDA bridge for conformance testing.")
-	parser.add_argument("--transport", choices=("pipe", "tcp"), required=True)
+	parser.add_argument("--transport", choices=("pipe", "tls"), required=True)
 	parser.add_argument(
 		"--logs-dir",
 		default=None,
@@ -118,8 +158,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 		Path(args.logs_dir) if args.logs_dir else Path(tempfile.mkdtemp(prefix="nvda-mcp-conformance-"))
 	)
 
-	server = BridgeServer(_build_listener(transport), _session_factory(logs_dir))
-	server.start()
+	try:
+		tls = _Tls(Path(tempfile.mkdtemp(prefix="nvda-mcp-conformance-tls-"))) if transport == "tls" else None
+	except ImportError as missing:
+		sys.stderr.write(
+			f"--transport tls needs the cryptography package, which this interpreter lacks ({missing}); "
+			"run it with the bridge's environment: uv run --directory bridges/nvda python ...\n"
+		)
+		return 1
+	server = BridgeServer(None, _session_factory(logs_dir), clock=RealClock())
+	server.start(_build_listener(transport, tls, server.in_use))
 	endpoint = server.status.endpoint
 	if endpoint is None:
 		server.stop()
@@ -127,8 +175,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 		return 1
 
 	try:
+		announcement = {"endpoint": _endpoint_spec(transport, endpoint)}
+		if tls is not None:
+			announcement |= {"pin": str(tls.pin), "password": tls.password}
 		# Flushed: the driver blocks on this line.
-		sys.stdout.write(json.dumps({"endpoint": _endpoint_spec(transport, endpoint)}) + "\n")
+		sys.stdout.write(json.dumps(announcement) + "\n")
 		sys.stdout.flush()
 		sys.stderr.write(f"conformance bridge listening on {endpoint}; transcripts in {logs_dir}\n")
 		sys.stderr.flush()

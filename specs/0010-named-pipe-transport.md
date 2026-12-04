@@ -16,6 +16,33 @@ in the implementing PR.
 > and config persistence — it no longer needs to *make* the default switch,
 > only let a user override it.
 
+> **Amended 2026-12-04, on PR #113: the read is never cancelled to poll.** The
+> `recv()` described below lost messages. It cancelled its pending read on
+> every poll timeout, and a line that arrived between the wait giving up and
+> the cancel landing completed the read anyway: its bytes were in the buffer,
+> and `recv()` raised `TimeoutError` over them. At the 50 ms poll, 1 line in
+> 400 was lost on Windows 11 26H2; a waiting `listen_to_user` pings twice a
+> second, so the session lost a ping every few minutes and the server reported
+> *"bridge did not answer ping within 15s"* with nothing in either log. It was
+> found by PR #113's live checklist.
+>
+> `NamedPipeTransport` now owns one **reader thread** per pipe. It keeps a
+> single overlapped read pending and blocks on it with no timeout, through
+> `WaitForMultipleObjects` over the read's event and a stop event; each
+> completed chunk goes into a `queue.Queue`. `recv()` takes from the queue with
+> the poll timeout, so the session loop still wakes for its deadlines without
+> touching the pipe, and nothing it does can drop a byte. Only `close()` stops
+> the thread — it sets the stop event, and the reader cancels and drains its
+> read before exiting — and `close()` joins it. The thread holds no GIL while
+> it waits (ctypes releases it around every foreign call), which is how NVDA's
+> own `hwIo.IoThread` reads braille displays. `asyncio`'s Proactor loop would
+> have solved it the same way — one read left pending — at the price of
+> rewriting a synchronous bridge around an event loop, so it was not taken.
+>
+> `tests/integration/test_named_pipe_delivery.py` sends 3000 lines over a real
+> pipe with a 2 ms read timeout and requires every one: it lost 29 against the
+> old `recv()` and none against the new one.
+
 ## Goal
 
 Entry 9.1 originally bundled three things behind one PR: the control-UI
@@ -84,7 +111,7 @@ ctypes calling `kernel32`/`advapi32` keeps that convention).
 | File | Role | Collaborators |
 |---|---|---|
 | `adapters/named_pipe_listener.py` | leaf adapter (implements the `Listener` seam) | **NamedPipeListener**: `open()` builds the owner-only security descriptor once and arms the first pipe instance (`CreateNamedPipeW` + overlapped `ConnectNamedPipe`); `accept()` waits on the pending instance's event up to the poll window (`WaitForSingleObject`), raises `TimeoutError` on `WAIT_TIMEOUT`, confirms via `GetOverlappedResult`, wraps the connected handle in a `NamedPipeTransport`, and **eagerly arms the next instance** before returning — the pipe analogue of TCP's `listen(1)` backlog letting one client queue while a session runs. `close()` is idempotent: cancels the pending instance (`CancelIoEx`), closes its handle/event, frees the security descriptor. `endpoint` returns the pipe name. |
-| `adapters/named_pipe_transport.py` | leaf adapter (implements the `Transport` seam) | **NamedPipeTransport**: wraps one connected pipe `HANDLE` (either side — a listener's accepted instance or a client's dialed handle). `recv()`: overlapped `ReadFile`, waits on its own event up to the poll window, `TimeoutError` on timeout (cancelling the read via `CancelIoEx` first so it does not complete later into a stale buffer), `b""` on `ERROR_BROKEN_PIPE`/`ERROR_PIPE_NOT_CONNECTED`/`ERROR_NO_DATA`/`ERROR_OPERATION_ABORTED` (the pipe analogue of `SocketTransport`'s "peer gone → EOF"). `sendall()`: overlapped `WriteFile`, waits indefinitely (`GetOverlappedResult(..., bWait=True)`) — same blocking-until-sent contract as a real socket's `sendall`. `close()` is idempotent: cancels any pending I/O, disconnects (server side only; a no-op failure on the client side, ignored), closes the handle and both events. Also exports **`dial(pipe_name, timeout) -> NamedPipeTransport`**, the client-side counterpart (`CreateFileW` with `FILE_FLAG_OVERLAPPED`, retrying on `ERROR_PIPE_BUSY` via `WaitNamedPipeW` until `timeout`) — used by the integration test's client end and by anything that later dials the bridge over a pipe, exactly as `socket.create_connection` plays that role for the TCP scenario today. |
+| `adapters/named_pipe_transport.py` | leaf adapter (implements the `Transport` seam) | **NamedPipeTransport**: wraps one connected pipe `HANDLE` (either side — a listener's accepted instance or a client's dialed handle). `recv()`: takes the next chunk from the queue its reader thread fills (see the 2026-12-04 amendment; the read is no longer cancelled on a timeout), `TimeoutError` when nothing arrived within the poll window, `b""` on `ERROR_BROKEN_PIPE`/`ERROR_PIPE_NOT_CONNECTED`/`ERROR_NO_DATA`/`ERROR_OPERATION_ABORTED` (the pipe analogue of `SocketTransport`'s "peer gone → EOF"). `sendall()`: overlapped `WriteFile`, waits indefinitely (`GetOverlappedResult(..., bWait=True)`) — same blocking-until-sent contract as a real socket's `sendall`. `close()` is idempotent: cancels any pending I/O, disconnects (server side only; a no-op failure on the client side, ignored), closes the handle and both events. Also exports **`dial(pipe_name, timeout) -> NamedPipeTransport`**, the client-side counterpart (`CreateFileW` with `FILE_FLAG_OVERLAPPED`, retrying on `ERROR_PIPE_BUSY` via `WaitNamedPipeW` until `timeout`) — used by the integration test's client end and by anything that later dials the bridge over a pipe, exactly as `socket.create_connection` plays that role for the TCP scenario today. |
 | `tests/integration/test_named_pipe_session_roundtrip.py` | headless integration scenario | The real stack over a real named pipe, on a **unique per-test pipe name** (`\\.\pipe\nvdaMcpBridge-test-<uuid>`, the pipe analogue of TCP's ephemeral port 0) — otherwise a line-for-line mirror of `test_socket_session_roundtrip.py`: hello → echo → pressGesture/getSpeech → bye, sequential sessions on one server, an idle server stopping promptly, and an abruptly-closed client not taking the server down. `NamedPipeListener` + `NamedPipeTransport.dial` stand in for `TcpListener` + `socket.create_connection`; everything else (`BridgeServer`, `FakeAdapterFactory`, `JsonLinesChannel`) is identical, proving the seam is truly interchangeable. |
 | `tests/integration/test_live_nvda_pipe_e2e.py` | live-NVDA integration scenario (per the amendment) | Mirrors `test_live_nvda_e2e.py`, dialling `DEFAULT_PIPE_NAME` with `named_pipe_transport.dial` instead of a TCP socket. Skips (not fails) when nothing is listening on the pipe, same as the TCP version does for its socket. Proved the handshake, silent-mode gesture capture, and sequential sessions against a real, running NVDA before `plugin.py`'s default was flipped. |
 

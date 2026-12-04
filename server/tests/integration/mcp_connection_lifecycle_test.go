@@ -109,7 +109,7 @@ func TestConnectingHandshakesAndDescribesTheSession(t *testing.T) {
 		Reader        string   `json:"reader"`
 		ReaderVersion string   `json:"readerVersion"`
 		Endpoint      string   `json:"endpoint"`
-		Capabilities  []string `json:"capabilities"`
+		Features      []string `json:"features"`
 		Mode          string   `json:"mode"`
 		LogPath       string   `json:"logPath"`
 	}
@@ -119,7 +119,7 @@ func TestConnectingHandshakesAndDescribesTheSession(t *testing.T) {
 		t.Errorf("reader = %q %q, want what hello announced",
 			connected.Reader, connected.ReaderVersion)
 	}
-	if !strings.HasPrefix(connected.Endpoint, "tcp:") {
+	if !strings.HasPrefix(connected.Endpoint, "tls:") {
 		t.Errorf("endpoint = %q, want the one that answered", connected.Endpoint)
 	}
 	if connected.Mode != "silent" {

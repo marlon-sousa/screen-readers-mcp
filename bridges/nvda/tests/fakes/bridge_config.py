@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from nvdaMcpBridge.domain.entities.connection_mode import DEFAULT, ConnectionMode
 from nvdaMcpBridge.domain.entities.silence_cap import DEFAULT_LIFT_AFTER, DEFAULT_WARN_AFTER
-from nvdaMcpBridge.domain.ports.bridge_config import BridgeConfig
+from nvdaMcpBridge.domain.ports.bridge_config import DEFAULT_QUICK_REPLIES, BridgeConfig
 
 
 class FakeBridgeConfig(BridgeConfig):
@@ -17,12 +17,19 @@ class FakeBridgeConfig(BridgeConfig):
 		unattended: bool = False,
 		warn_seconds: float = DEFAULT_WARN_AFTER,
 		lift_seconds: float = DEFAULT_LIFT_AFTER,
+		tls_address: str | None = None,
+		tls_port: int | None = None,
+		password_hash: str | None = None,
 	) -> None:
 		self._mode = mode
 		self._auto_start = auto_start
 		self._unattended = unattended
 		self._warn_seconds = warn_seconds
 		self._lift_seconds = lift_seconds
+		self._tls_address = tls_address
+		self._tls_port = tls_port
+		self._password_hash = password_hash
+		self._quick_replies = list(DEFAULT_QUICK_REPLIES)
 
 	def get_connection_mode(self) -> ConnectionMode:
 		return self._mode
@@ -53,3 +60,27 @@ class FakeBridgeConfig(BridgeConfig):
 
 	def set_silence_lift_seconds(self, value: float) -> None:
 		self._lift_seconds = value
+
+	def get_tls_address(self) -> str | None:
+		return self._tls_address
+
+	def set_tls_address(self, value: str) -> None:
+		self._tls_address = value
+
+	def get_tls_port(self) -> int | None:
+		return self._tls_port
+
+	def set_tls_port(self, value: int) -> None:
+		self._tls_port = value
+
+	def get_password_hash(self) -> str | None:
+		return self._password_hash
+
+	def set_password_hash(self, value: str) -> None:
+		self._password_hash = value
+
+	def get_quick_replies(self) -> list[str]:
+		return list(self._quick_replies)
+
+	def set_quick_replies(self, replies: list[str]) -> None:
+		self._quick_replies = [reply.strip() for reply in replies if reply.strip()]

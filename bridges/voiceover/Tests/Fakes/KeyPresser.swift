@@ -10,6 +10,9 @@ public final class FakeKeyPresser: KeyPresser {
 
 	public var onPress: ((Keystroke) -> Void)?
 
+	/// Characters the fake layout has no key for.
+	public var unreachable: Set<Character> = []
+
 	public init() {}
 
 	public var describedPresses: [String] {
@@ -20,5 +23,14 @@ public final class FakeKeyPresser: KeyPresser {
 		pressed.append(keystroke)
 		if let failure = failures[keystroke.described] { throw failure }
 		onPress?(keystroke)
+	}
+
+	public func unreachableCharacter(in keystroke: Keystroke) -> Character? {
+		for key in keystroke.keys {
+			if case .character(let character) = key, unreachable.contains(character) {
+				return character
+			}
+		}
+		return nil
 	}
 }

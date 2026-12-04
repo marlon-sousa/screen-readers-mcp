@@ -19,7 +19,7 @@ var _ Tool = (*TypeText)(nil)
 
 func (t *TypeText) Name() string { return "type_text" }
 
-func (t *TypeText) Capability() entities.Capability { return entities.CapabilityTyping }
+func (t *TypeText) Feature() entities.Feature { return entities.FeatureInputText }
 
 func (t *TypeText) Description() string {
 	return "Type literal text into whatever currently holds focus -- a URL, a search " +
@@ -96,7 +96,7 @@ func (t *TypeText) OutputSchema() json.RawMessage {
 		"announced": {"type": "string", "description": "The announcement that was spoken to the human before the text went in, echoed back. ABSENT when you asked for none. It confirms the announcement was MADE, never that it was HEARD: speech is emitted around five seconds ahead of audio, so if you narrate and act at once you are acting ahead of your own narration."},
 		"state": {
 			"type": "object",
-			"description": "The modes you cannot hear, sampled when the last grace window closed. ABSENT when the reader serves no state capability: absent and \"all four fields zero\" are different answers. Deliberately not focus information.",
+			"description": "The modes you cannot hear, sampled when the last grace window closed. ABSENT when the reader does not list query.state: absent and \"all four fields zero\" are different answers. Deliberately not focus information.",
 			"properties": {
 				"browseMode": {"type": "string", "enum": ["browse", "focus", "none"], "description": "\"none\" when there is no browsable document -- the absence IS one of the three answers."},
 				"speechMode": {"type": "string", "description": "The reader's speech mode, in its own vocabulary."},

@@ -91,7 +91,7 @@ func TestTheProtocolVersionComesFromTheSchema(t *testing.T) {
 	}
 }
 
-func TestAnUnnamedEnumFailsTheGenerator(t *testing.T) {
+func TestAnUntitledEnumFailsTheGenerator(t *testing.T) {
 	schema := filepath.Join(t.TempDir(), "unnamed_enum.json")
 	contents := `{
 		"protocolVersion": 1,
@@ -114,10 +114,10 @@ func TestAnUnnamedEnumFailsTheGenerator(t *testing.T) {
 	err := run(schema, filepath.Join(t.TempDir(), "out.go"), "fixture")
 
 	if err == nil {
-		t.Fatal("an enum with no Go type name was accepted; it must fail loudly")
+		t.Fatal("an enum with no title was accepted; it must fail loudly")
 	}
-	if !strings.Contains(err.Error(), "enumNames") {
-		t.Errorf("error %q does not say where to add the name", err)
+	if !strings.Contains(err.Error(), "no title") {
+		t.Errorf("error %q does not say the title is missing", err)
 	}
 }
 
@@ -139,5 +139,53 @@ func TestGeneratedOutputIsFormatted(t *testing.T) {
 	}
 	if !strings.HasSuffix(produced, "}\n") {
 		t.Error("generated output does not end in a single newline after the last declaration")
+	}
+}
+
+func TestADottedEnumValueBecomesOneWordPerSegment(t *testing.T) {
+	produced := unaligned(generateFixture(t))
+
+	if !strings.Contains(produced, `FeatureControlScreenReaderLogLevel Feature = "controlScreenReader.logLevel"`) {
+		t.Errorf("the dotted feature value was not spelled as an identifier:\n%s", produced)
+	}
+}
+
+func TestAnOpenEnumSaysAnUnknownValueIsKept(t *testing.T) {
+	produced := generateFixture(t)
+
+	if !strings.Contains(produced, "Feature is an open value set") {
+		t.Errorf("the open enum was described as closed:\n%s", produced)
+	}
+	if !strings.Contains(produced, "CaptureMode is a closed value set") {
+		t.Errorf("the closed enum was described as open:\n%s", produced)
+	}
+}
+
+func TestEachCommandMapsToItsFeature(t *testing.T) {
+	produced := unaligned(generateFixture(t))
+
+	if !strings.Contains(produced, `case CommandGetSpeech: return "query.speech", true`) {
+		t.Errorf("getSpeech's feature is missing from CommandFeature:\n%s", produced)
+	}
+	if strings.Contains(produced, "case CommandHello:") {
+		t.Error("hello belongs to no feature and must not appear in CommandFeature")
+	}
+}
+
+func TestATypedMapBecomesAGoMap(t *testing.T) {
+	produced := unaligned(generateFixture(t))
+
+	if !strings.Contains(produced, "Details map[string]string `json:\"details,omitempty\"`") {
+		t.Errorf("a map of strings did not become map[string]string:\n%s", produced)
+	}
+}
+
+func TestTheKeyNotationIsEmittedAsFunctions(t *testing.T) {
+	produced := unaligned(generateFixture(t))
+
+	for _, want := range []string{`const ReaderKey = "sr"`, "func KeyNotations() map[Platform]KeyNotation", `"ctrl": "control",`} {
+		if !strings.Contains(produced, want) {
+			t.Errorf("the generated key notation lacks %q:\n%s", want, produced)
+		}
 	}
 }
