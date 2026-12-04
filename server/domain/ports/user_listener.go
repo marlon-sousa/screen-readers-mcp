@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the UserListener port (the `converse` capability).
+// screenreader-mcp domain -- the UserListener port (the `interact.listen` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, the `converse` capability group: reading what the person at the reader sent unasked.
+// ROLE: domain port, the `interact.listen` feature: reading what the person at the reader sent unasked.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
 // USED BY: the listen_to_user tool controller.
-// HANDED OUT BY: the handshake, only when the reader announced `converse`.
+// HANDED OUT BY: the handshake, only when the reader listed `interact.listen`.
 package ports
 
 import "errors"

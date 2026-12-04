@@ -1,7 +1,7 @@
 // ROLE: controller for `pressGesture`: presses the given gestures in order, then reports what
 // the reader said.
 // BUILT BY: Registry. DRIVES: CommandVocabulary, the KeyPresser and PermissionBroker ports, the
-// session's SpeechBuffer and, on a failure only, the ReaderLiveness port.
+// session's SpeechBuffer and, on a failure only, the ReaderLiveness and MachineDescriber ports.
 // Each press's span is where the ring stood either side of that key going out, so speech caused
 // by one gesture can land after the next went out and be credited to it.
 
@@ -27,12 +27,21 @@ public final class PressGestureHandler: CommandHandler {
 		// resolves against one answer.
 		let readerModifier = adapters.readerModifier.modifier()
 
-		// Every id is classified before the first goes out, so a refused id presses nothing at all.
+		// Every id is classified, and every character placed on the layout, before the first goes out, so a
+		// refused id presses nothing at all.
 		let gestures = try params.gestures.map { gesture -> Keystroke in
 			do {
 				return try CommandVocabulary.classify(gesture, readerModifier: readerModifier)
 			} catch let refusal as GestureIdRefused {
-				throw CommandError(refusal.description)
+				throw Self.invalidGesture(refusal)
+			}
+		}
+		for (gesture, keystroke) in zip(params.gestures, gestures) {
+			if let character = adapters.keyPresser.unreachableCharacter(in: keystroke) {
+				throw Self.invalidGesture(
+					GestureIdRefused(
+						gesture: gesture, refusal: .unreachableCharacter,
+						reason: unreachable(character, adapters)))
 			}
 		}
 
@@ -63,9 +72,27 @@ public final class PressGestureHandler: CommandHandler {
 			speech: Observation.speechEntries(read.entries),
 			speechFrom: read.fromIndex,
 			speechTo: read.toIndex,
-			// Nil: this bridge announces no `state` capability.
+			// Nil: this bridge does not list `query.state`.
 			state: nil
 		)
+	}
+
+	/// A refusal as the error an agent can branch on: code `invalidGesture`, with the id and the reason.
+	static func invalidGesture(_ refusal: GestureIdRefused) -> CommandError {
+		CommandError(
+			refusal.description,
+			code: .invalidGesture,
+			data: ["gesture": refusal.gesture, "reason": refusal.refusal.rawValue]
+		)
+	}
+
+	private func unreachable(_ character: Character, _ adapters: AdapterSet) -> String {
+		let layout = adapters.machineDescriber.describe().keyboardLayout
+		let named =
+			layout.isEmpty ? "the keyboard layout active on this machine" : "the active layout, \(layout),"
+		return "\(named) has no key that produces '\(character)', so nothing was pressed. Use a key this "
+			+ "layout has, or a named key from the macOS table, or ask the person at the machine which "
+			+ "key it is on"
 	}
 
 	private func readerEdge(_ context: SessionContext) throws -> AdapterSet {

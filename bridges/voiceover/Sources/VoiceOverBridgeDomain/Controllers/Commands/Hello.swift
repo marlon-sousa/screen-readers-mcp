@@ -1,5 +1,5 @@
 // ROLE: controller for `hello`, the only command legal before the handshake completes.
-// HOLDS: the AdapterFactory, the reader identity, the served capabilities and the bridge version.
+// HOLDS: the AdapterFactory, the reader identity, the served features and the bridge version.
 // BUILT BY: Registry.
 // POPULATES: the SessionContext's mode, persona and adapter set.
 
@@ -10,18 +10,18 @@ public final class HelloHandler: CommandHandler {
 
 	private let factory: any AdapterFactory
 	private let reader: ReaderInfo
-	private let capabilities: [Capability]
+	private let features: [Feature]
 	private let bridgeVersion: String
 
 	public init(
 		factory: any AdapterFactory,
 		reader: ReaderInfo,
-		capabilities: [Capability],
+		features: [Feature],
 		bridgeVersion: String
 	) {
 		self.factory = factory
 		self.reader = reader
-		self.capabilities = capabilities
+		self.features = features
 		self.bridgeVersion = bridgeVersion
 	}
 
@@ -68,13 +68,13 @@ public final class HelloHandler: CommandHandler {
 		return HelloResult(
 			protocolVersion: ProtocolVersion.current,
 			reader: reader,
-			capabilities: capabilities,
+			machine: adapters.machineDescriber.describe(),
+			features: features,
 			mode: params.mode,
 			synth: selectedSynth(adapters.providerLifecycle),
 			logPath: context.transcript.logPath,
 			bridgeVersion: bridgeVersion,
-			// Sent only because this build announces the `guidance` capability; without it the field must be
-			// omitted.
+			// Sent only because this build lists `query.guidance`; without it the field must be omitted.
 			guidance: try GetGuidanceHandler.guidance(for: params.persona),
 			// Sent in both modes, since it describes the machine; never settable over the wire.
 			silenceCap: SilenceCapInfo(

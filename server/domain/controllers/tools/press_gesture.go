@@ -18,18 +18,26 @@ var _ Tool = (*PressGesture)(nil)
 
 func (t *PressGesture) Name() string { return "press_gesture" }
 
-func (t *PressGesture) Capability() entities.Capability { return entities.CapabilityGestures }
+func (t *PressGesture) Feature() entities.Feature { return entities.FeatureInputKeys }
 
 func (t *PressGesture) Description() string {
-	return "Press one or more screen reader gestures, in order, and receive what the " +
-		"reader SAID in response. Gesture ids are the reader's own user-facing " +
-		"command notation -- a key combination on one reader, a named command on " +
-		"another, as that reader's own guidance spells it, not an internal " +
-		"identifier -- and pass through untouched. WHERE TO GET THEM: " +
-		"screenreader://reader-guidance is the connected reader's own list, read out " +
-		"of the running reader rather than transcribed, so it is right even where the " +
-		"user has rebound something; connect_reader returns it in full. Do not copy a " +
-		"combination from anywhere else, including from memory of a different reader. " +
+	return "Press one or more keys, in order, as the reader's user would, and receive " +
+		"what the reader SAID in response. WRITE EACH KEY AS THE PLATFORM'S OWN " +
+		"DOCUMENTATION WRITES IT -- connect_reader's machine says which platform. " +
+		"`sr` is the screen reader's own key on every reader; a reader also accepts " +
+		"its own name for that key and refuses another reader's. Keys pressed " +
+		"TOGETHER are joined by `+`, modifiers first; each item in the list is " +
+		"pressed after the one before. A single character is the key that types it " +
+		"on the machine's keyboard layout, and the + key itself is `plus`. Case does " +
+		"not matter, and there is no source prefix. THE WHOLE LIST IS CHECKED BEFORE " +
+		"ANYTHING IS PRESSED: a name the platform does not have is refused, naming " +
+		"what it would accept, with {\"error\": \"invalidGesture\", \"gesture\", " +
+		"\"reason\"} -- never guessed or translated from another platform. " +
+		"screenreader://key-notation lists every name with examples. WHICH KEYS DO " +
+		"WHAT: screenreader://reader-guidance is the connected reader's own list, " +
+		"read out of the running reader, so it is right even where the user has " +
+		"rebound something; connect_reader returns it in full. The platform's own " +
+		"shortcuts are yours to know, as its user's are. " +
 		"Gestures land wherever the system focus currently is. " +
 		"THIS IS ONE CALL, NOT THREE: after each key the reader waits `grace_ms` (100 " +
 		"by default) and returns the speech that arrived, so you do NOT need to " +
@@ -58,7 +66,7 @@ func (t *PressGesture) InputSchema() json.RawMessage {
 			"type": "array",
 			"items": {"type": "string"},
 			"minItems": 1,
-			"description": "The gesture ids to press, in order. The reader's user-facing command notation, passed through unchanged. Take the spelling from screenreader://reader-guidance, which connect_reader returns in full -- it is generated from the running reader, so it matches what is actually bound."
+			"description": "The keys to press, in order: each item is one key or several pressed together joined by + (modifiers first), written as the platform's documentation writes them, with sr for the screen reader's key. Every item is checked before the first is pressed; see screenreader://key-notation for every name."
 		},
 		"grace_ms": {
 			"type": "integer",
@@ -111,7 +119,7 @@ func (t *PressGesture) OutputSchema() json.RawMessage {
 		"announced": {"type": "string", "description": "The announcement that was spoken to the human before the first key went out, echoed back. ABSENT when you asked for none. It confirms the announcement was MADE, never that it was HEARD: speech is emitted around five seconds ahead of audio, so if you narrate and act at once you are acting ahead of your own narration."},
 		"state": {
 			"type": "object",
-			"description": "The modes you cannot hear, sampled when the last grace window closed. ABSENT when the reader serves no state capability: absent and \"all four fields zero\" are different answers. Deliberately not focus information.",
+			"description": "The modes you cannot hear, sampled when the last grace window closed. ABSENT when the reader does not list query.state: absent and \"all four fields zero\" are different answers. Deliberately not focus information.",
 			"properties": {
 				"browseMode": {"type": "string", "enum": ["browse", "focus", "none"], "description": "\"none\" when there is no browsable document -- the absence IS one of the three answers."},
 				"speechMode": {"type": "string", "description": "The reader's speech mode, in its own vocabulary."},

@@ -2,13 +2,14 @@
 // it is.
 // BUILT BY: Wiring, once per process.
 // USED BY: the Session, which looks a command up and calls `execute`.
-// Announce a capability only beside the handlers that serve it, or the agent sees a tool that
+// List a feature only beside the handlers that serve all of it, or the agent sees a tool that
 // answers nothing.
 import ScreenReaderWire
 
 public enum Registry {
-	public static let capabilities: [Capability] = [
-		.speech, .gestures, .typing, .focus, .interact, .guidance,
+	public static let features: [Feature] = [
+		.inputKeys, .inputText, .interactAnnounce, .interactAsk, .querySpeech, .queryFocus,
+		.queryGuidance,
 	]
 
 	/// `version` is VoiceOver's own, never the bridge's, which travels as `bridgeVersion`.
@@ -25,7 +26,7 @@ public enum Registry {
 			Command.hello.rawValue: HelloHandler(
 				factory: factory,
 				reader: reader(version: readerVersion),
-				capabilities: capabilities,
+				features: features,
 				bridgeVersion: bridgeVersion
 			),
 			Command.ping.rawValue: PingHandler(),

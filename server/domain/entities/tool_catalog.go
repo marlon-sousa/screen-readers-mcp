@@ -1,24 +1,24 @@
 // screenreader-mcp domain -- ToolCatalog: what gates what.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: entity, the table of which capability gates which tool.
+// ROLE: entity, the table of which feature gates which tool.
 // BUILT BY: domain/controllers/tools/registry.go, from the one hand-written tool list.
 // READ BY: adapters/mcp/sdk_server.go and adapters/mcp/tools_resource.go.
 //
-// No reader name may appear here, only capability strings.
+// No reader name may appear here, only feature names.
 package entities
 
 import "sort"
 
-// GatedByItsSteps is a property of the table, not a capability: it never crosses
-// the wire and no bridge can announce it.
-const GatedByItsSteps Capability = "(its steps)"
+// GatedByItsSteps is a property of the table, not a feature: it never crosses
+// the wire and no bridge can list it.
+const GatedByItsSteps Feature = "(its steps)"
 
 type ToolGate struct {
 	Name string
 
-	// Capability empty means ungated, callable before any session exists.
-	Capability Capability
+	// Feature empty means ungated, callable before any session exists.
+	Feature Feature
 }
 
 type ToolCatalog struct {
@@ -34,7 +34,7 @@ func NewToolCatalog(gates []ToolGate) ToolCatalog {
 	return ToolCatalog{gates: append([]ToolGate(nil), gates...), by: by}
 }
 
-// All is every tool, whatever any reader announced; ToolContext enforces capabilities per call.
+// All is every tool, whatever any reader listed; ToolContext enforces features per call.
 func (c ToolCatalog) All() []string {
 	names := make([]string, 0, len(c.gates))
 	for _, gate := range c.gates {
@@ -43,23 +43,23 @@ func (c ToolCatalog) All() []string {
 	return names
 }
 
-func (c ToolCatalog) CapabilityOf(name string) (Capability, bool) {
+func (c ToolCatalog) FeatureOf(name string) (Feature, bool) {
 	gate, known := c.by[name]
-	return gate.Capability, known
+	return gate.Feature, known
 }
 
-func (c ToolCatalog) Capabilities() []Capability {
-	seen := map[Capability]struct{}{}
-	var all []Capability
+func (c ToolCatalog) Features() []Feature {
+	seen := map[Feature]struct{}{}
+	var all []Feature
 	for _, gate := range c.gates {
-		if gate.Capability == "" || gate.Capability == GatedByItsSteps {
+		if gate.Feature == "" || gate.Feature == GatedByItsSteps {
 			continue
 		}
-		if _, ok := seen[gate.Capability]; ok {
+		if _, ok := seen[gate.Feature]; ok {
 			continue
 		}
-		seen[gate.Capability] = struct{}{}
-		all = append(all, gate.Capability)
+		seen[gate.Feature] = struct{}{}
+		all = append(all, gate.Feature)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i] < all[j] })
 	return all

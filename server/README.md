@@ -9,8 +9,8 @@ For what the tools do, see the [project README](../README.md). This document is
 about running and configuring the server itself.
 
 The server contains **no knowledge of any particular reader**. There is no NVDA
-branch in it. Which reader answered, what version it is, and what it can do all
-arrive in the `hello` handshake. A second reader ships as a bridge, not as a
+branch in it. Which reader answered, what version it is, the machine it runs on,
+and which features it offers all arrive in the `hello` handshake. A second reader ships as a bridge, not as a
 change here.
 
 ## Get it
@@ -44,12 +44,54 @@ publishes nothing new and disconnecting withdraws nothing. There is no
 
 What a session changes is what those tools can **do**. Four of them —
 `list_readers`, `connect_reader`, `disconnect_reader` and `status` — work with
-no reader at all. The rest are **gated**: each declares one capability, and it
-refuses until a reader is connected *and* announced that capability. The refusal
-says which of the two is missing, so "no session yet" and "this reader cannot do
+no reader at all. The rest are **gated**: each needs one **feature** — a dotted
+name such as `query.braille` or `input.keys` — and it refuses until a reader is
+connected *and* listed that feature in its handshake. `run_sequence` is the one
+exception: it is gated by the features its steps need. The refusal says which
+of the two is missing, so "no session yet" and "this reader does not offer
 that" are different answers rather than the same silence. Every gated tool's
-description opens with the precondition, so an agent reading the list learns
-what a tool needs before it calls it.
+description opens with the precondition, naming its feature, so an agent
+reading the list learns what a tool needs before it calls it.
+
+The features, and which tools each one gates:
+
+| Feature | Tools |
+|---|---|
+| `input.keys` | `press_gesture` |
+| `input.text` | `type_text` |
+| `interact.announce` | `announce` |
+| `interact.ask` | `ask_user`, `wait_for_user_reply` |
+| `interact.listen` | `listen_to_user` |
+| `query.speech` | `get_speech`, `get_last_speech`, `get_next_speech_index`, `wait_for_speech`, `wait_for_speech_to_finish` |
+| `query.braille` | `get_braille` |
+| `query.focus` | `get_focus_info` |
+| `query.state` | `get_state` |
+| `query.config` | `get_config` |
+| `query.log` | `get_log`, `get_log_position`, `wait_for_log` |
+| `query.page` | `get_document_snapshot` |
+| `query.guidance` | the `screenreader://reader-guidance` resource |
+| `controlScreenReader.state` | `set_state` |
+| `controlScreenReader.config` | `set_config` |
+| `controlScreenReader.logLevel` | `set_log_level` |
+
+The NVDA bridge lists all sixteen; the VoiceOver bridge lists seven
+(`input.keys`, `input.text`, `interact.announce`, `interact.ask`,
+`query.speech`, `query.focus` and `query.guidance`).
+
+### What a failed call carries
+
+A tool that fails answers with two text blocks. The first is a sentence, for
+reading. The second is JSON, for branching on without matching the wording:
+`{"error": "<code>", …}`, with that code's details beside it.
+
+| Code | Details | When |
+|---|---|---|
+| `featureNotOffered` | `feature` | The connected reader did not list the feature the call needs. Nothing was sent. |
+| `notConnected` | — | No reader is connected. |
+| `userIsTyping` | — | The person at the machine is writing a message to the agent (see below). |
+| `listenFirst` | — | The person has sent a message the agent has not read yet. |
+| `invalidGesture` | `gesture`, `reason` | The bridge refused a key it cannot press, and pressed nothing. |
+| `failed` | — | Anything else; the sentence says what. |
 
 A constant list is correct across a session; what it cannot do is stay correct
 across an **upgrade**. The names do not change, but a tool's **schema** can, and a
@@ -66,13 +108,14 @@ what a given session is for, not to whoever installed the binary.
 
 ## When the person speaks first
 
-A reader that announces the `converse` capability lets the person at the machine
+A reader that lists the `interact.listen` feature lets the person at the machine
 stop the agent at any moment and send it a message, without ending the session.
 From the moment they open the message dialog, every tool that reaches the reader
 is refused with "The user is typing a message to you. Wait for it with
 listen_to_user."; once they have sent, with "First, listen to the message the
 user has sent, with listen_to_user." The server chooses those words from the
-bridge's error code, never from its message. `status`, `disconnect_reader` and
+bridge's error code, never from its message, and the JSON block after them
+carries `userIsTyping` or `listenFirst`. `status`, `disconnect_reader` and
 `wait_for_user_reply` are never refused, and neither is `listen_to_user`, which
 is the way out.
 
@@ -85,8 +128,8 @@ waiting listen. It also reads every 30 seconds, because a read counts as
 activity for the bridge's inactivity watchdog and a ping does not: an agent
 whose only contact with the reader is a long listen keeps its session.
 
-Only the NVDA bridge announces `converse` today. On a reader without it the tool
-is refused by capability, as any other gated tool is.
+Only the NVDA bridge lists `interact.listen` today. On a reader without it the
+tool is refused with `featureNotOffered`, as any other gated tool is.
 
 ### Staying reachable while the agent works
 
@@ -110,16 +153,17 @@ an agent that never listens is still stopped at its next action on the reader.
 
 ## Resources
 
-Alongside the tools, the server publishes five documents a client can read.
-Three are static or server-owned and readable at any time; two need a live
+Alongside the tools, the server publishes six documents a client can read.
+Four are static or server-owned and readable at any time; two need a live
 session, because the reader is what fills them in.
 
 | Resource | What it holds |
 |---|---|
 | `screenreader://guidance` | How to drive a screen reader: the personas and their full profiles, the loop, and what a successful call does and does not prove. Static, so it can be read **before** connecting. |
-| `screenreader://tools` | Every tool in this build, with the capability that gates it and the shape of its input and result. Served live and never cached, which is what makes it the answer to "is my client's copy of the surface current?". |
-| `screenreader://info` | The connected reader, its version, the capture mode, the persona, its capabilities, and whether a human is expected at that machine. Re-readable at any time, which is the point: everything here was true at connect and is still true, so an agent that has lost its context recovers it here instead of reconnecting. |
-| `screenreader://reader-guidance` | The connected reader's own account of the stance you declared — which of *its* commands the stance may use, and which reach past focus and are out of bounds. Needs a session, and needs the reader to have announced the `guidance` capability; a bridge with no reader-specific instruction to give simply leaves it out. |
+| `screenreader://tools` | Every tool in this build, with the feature that gates it and the shape of its input and result. Served live and never cached, which is what makes it the answer to "is my client's copy of the surface current?". |
+| `screenreader://key-notation` | How to write a key for `press_gesture`: every key name the platform accepts, its other spellings, and the names refused with a correction. For the connected reader's platform, or for every platform when nothing is connected. |
+| `screenreader://info` | The connected reader, its version, the machine it runs on (operating system and version, the reader's language, the keyboard layout), the capture mode, the persona, the features it listed with what each means, and whether a human is expected at that machine. Re-readable at any time, which is the point: everything here was true at connect and is still true, so an agent that has lost its context recovers it here instead of reconnecting. |
+| `screenreader://reader-guidance` | The connected reader's own account of the stance you declared — which of *its* commands the stance may use, and which reach past focus and are out of bounds. Needs a session, and needs the reader to have listed the `query.guidance` feature; a bridge with no reader-specific instruction to give simply leaves it out. |
 | `screenreader://session-record` | What this session has done, from the server's own traffic. |
 
 ## Flags
@@ -289,9 +333,11 @@ nothing is invented at runtime.
 
 **A tool answers with a precondition instead of doing anything.** That is the
 correct state before connecting, and it is not a fault. The message says whether
-what is missing is the session or the capability. Ask the agent to call
-`connect_reader`; if a session is already live, that reader did not announce the
-capability this tool needs, and no reconnect will change it.
+what is missing is the session (`notConnected`) or the feature
+(`featureNotOffered`). Ask the agent to call `connect_reader`; if a session is
+already live, that reader did not list the feature this tool needs, and no
+reconnect will change it. `connect_reader`'s summary names, in words, what the
+connected reader does not offer.
 
 **The client shows no tools at all.** Most clients load MCP servers at startup
 and ask you to approve them — restart the client and approve this one. Check the

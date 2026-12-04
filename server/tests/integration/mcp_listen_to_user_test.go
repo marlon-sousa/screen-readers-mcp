@@ -88,7 +88,7 @@ func gestureHandler(p *person, pressing time.Duration) func(json.RawMessage) (an
 			return nil, refused
 		}
 		time.Sleep(pressing)
-		return wire.GestureResult{Pressed: []wire.GesturePress{{Gesture: "kb:tab"}}}, nil
+		return wire.GestureResult{Pressed: []wire.GesturePress{{Gesture: "tab"}}}, nil
 	}
 }
 
@@ -122,7 +122,7 @@ func count(commands []wire.Command, wanted wire.Command) int {
 }
 
 func TestListenToUserAndPressGestureRunConcurrently(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireCapability()...))
+	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireFeature()...))
 	someone := seatPerson(h.Bridge)
 	h.Bridge.Handle(wire.CommandPressGesture, gestureHandler(someone, 300*time.Millisecond))
 	if got := h.Connect(t); got.IsError {
@@ -145,7 +145,7 @@ func TestListenToUserAndPressGestureRunConcurrently(t *testing.T) {
 
 	eventually(t, "the listen is polling", func() bool { return count(h.Bridge.Received(), wire.CommandPing) >= 2 })
 
-	pressed := h.Call(t, "press_gesture", map[string]any{"gestures": []string{"kb:tab"}})
+	pressed := h.Call(t, "press_gesture", map[string]any{"gestures": []string{"tab"}})
 	if pressed.IsError {
 		t.Fatalf("press_gesture while a listen waited: %s", pressed.Text)
 	}
@@ -195,7 +195,7 @@ func TestListenToUserAndPressGestureRunConcurrently(t *testing.T) {
 }
 
 func TestAWaitingListenEndsWithItsClient(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireCapability()...))
+	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireFeature()...))
 	seatPerson(h.Bridge)
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
@@ -219,25 +219,27 @@ func TestAWaitingListenEndsWithItsClient(t *testing.T) {
 }
 
 func TestTheFloorRefusesOtherToolsUntilTheAgentListens(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireCapability()...))
+	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireFeature()...))
 	someone := seatPerson(h.Bridge)
 	h.Bridge.Handle(wire.CommandPressGesture, gestureHandler(someone, 0))
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
 	}
 	press := func() testsupport.ToolResult {
-		return h.Call(t, "press_gesture", map[string]any{"gestures": []string{"kb:tab"}})
+		return h.Call(t, "press_gesture", map[string]any{"gestures": []string{"tab"}})
 	}
 
 	someone.types()
 	if refused := press(); !refused.IsError ||
-		refused.Text != "The user is typing a message to you. Wait for it with listen_to_user." {
+		refused.Text != "The user is typing a message to you. Wait for it with listen_to_user." ||
+		refused.Failure["error"] != "userIsTyping" {
 		t.Errorf("press_gesture while the person typed = %+v, want the server's typing refusal", refused)
 	}
 
 	someone.sends("Wait, I'm checking something")
 	if refused := press(); !refused.IsError ||
-		refused.Text != "First, listen to the message the user has sent, with listen_to_user." {
+		refused.Text != "First, listen to the message the user has sent, with listen_to_user." ||
+		refused.Failure["error"] != "listenFirst" {
 		t.Errorf("press_gesture after the person sent = %+v, want the server's listen-first refusal", refused)
 	}
 	if status := h.Call(t, "status", nil); status.IsError {

@@ -1,6 +1,6 @@
 // ROLE: entity, `ping`'s result; the command has no params.
 // `suppressing` is nil when the bridge cannot tell whether speech is being suppressed.
-// `conversation` is nil from a bridge without the `converse` capability, which this one is.
+// `conversation` is nil from a bridge that does not list `interact.listen`, which this one is.
 
 public struct PingResult: Codable, Equatable, Sendable {
 	public var ok: Bool = true

@@ -14,3 +14,8 @@ is not a workaround available to you; those are commands this persona does not h
 not reach for one to rescue a run. Report where it stopped and what you last heard. You
 may say that another stance could investigate further -- you may not borrow its result
 and call the task done.
+
+Using the reader as its user does includes the platform's own shortcuts and conventions,
+in the language the machine is set to: `connect_reader`'s `machine` says which platform,
+language and keyboard layout that is. Write every key as that platform's documentation
+writes it, with `sr` for the reader's own key; `screenreader://key-notation` is the table.

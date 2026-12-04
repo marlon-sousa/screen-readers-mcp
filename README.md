@@ -114,13 +114,15 @@ Ask an agent to check something, and this is the shape of what it does:
 
 1. **`list_readers`** — which readers do I know, and is one listening?
 2. **`connect_reader`** with `reader: "nvda"`, a **capture mode** and a
-   **persona**. The session opens; the reader answers with what it can do, the
-   stance that persona puts the agent under, and what this machine does about
-   long silences.
+   **persona**. The session opens with a one-sentence summary — the reader and
+   its version, the operating system, the reader's language, the keyboard layout,
+   and what this reader does not offer — then the features it lists, the stance
+   that persona puts the agent under, and what this machine does about long
+   silences.
 3. Read **`screenreader://reader-guidance`** — the connected reader's own list
    of the commands that stance may use, resolved out of the running reader
    rather than transcribed, so it is right even where you rebound something.
-4. **`press_gesture`** `["NVDA+control+f"]` — press the keys a user would press,
+4. **`press_gesture`** `["sr+control+f"]` — press the keys a user would press,
    **and read back what the reader said in the same answer**.
 5. Decide whether that is right, and press the next thing.
 6. **`disconnect_reader`** at the end; NVDA gets its speech back.
@@ -184,9 +186,16 @@ this is in [the add-on's README](bridges/nvda/README.md).
 Twenty-seven tools, and **every one of them is advertised from the moment the
 server starts**. Four work with no session at all; the rest are *gated* — they
 exist, they are listed, and they refuse with a precondition until a reader is
-connected **and** has announced the capability that tool needs. Connecting does
-not add tools and disconnecting does not withdraw them; what changes is what
-they can do.
+connected **and** has listed the **feature** that tool needs — a dotted name
+such as `query.braille` or `input.keys`. NVDA lists all sixteen features;
+VoiceOver lists seven, and has no braille, mode state, configuration, log, page
+snapshot or person-speaks-first. Connecting does not add tools and
+disconnecting does not withdraw them; what changes is what they can do.
+
+When a tool fails, its answer is two text blocks: a sentence to read, then JSON
+to branch on — `{"error": "featureNotOffered", "feature": "query.braille"}`,
+`{"error": "notConnected"}`, `{"error": "invalidGesture", "gesture": …,
+"reason": …}` and so on — so an agent never has to match the wording.
 
 ### Finding and connecting
 
@@ -239,9 +248,14 @@ session ends.
 | `run_sequence` | Several intentions in **one** call: up to 32 steps and about 30 seconds, dispatched back to back, answered with one merged speech window and a bookmark per step. |
 | `set_state` | Puts the reader **into** a mode, rather than toggling it and hoping. |
 
-Gestures are written in the reader's own notation, the way its documentation
-prints them — on NVDA, `NVDA+f7`, `control+home`, `downArrow`. Do not copy a
-combination from memory of a different reader; ask
+Keys are written the way the **platform's** own documentation writes them —
+`windows+d` and `control+home` on Windows, `command+q` on a Mac — and the screen
+reader's own key is `sr` on every reader (`nvda` is also accepted on NVDA, `vo`
+on VoiceOver). `+` presses keys together, and the list is a sequence, so a
+layered command is two entries: `["sr+control+shift+a", "m"]`. The bridge
+checks the whole list before pressing anything and refuses, by name, a key its
+platform does not have, pressing nothing. `screenreader://key-notation` lists
+every name; which combinations do what on this reader is
 `screenreader://reader-guidance`, which reads them out of the running reader.
 
 **`run_sequence` has six kinds of step**: `press_gesture`, `type_text`, `delay`
@@ -251,7 +265,7 @@ until an utterance contains your text, then carry straight on) and `read`
 (orient afterwards). Steps reach the reader a fraction of a millisecond apart,
 so timing that is impossible across separate calls — interrupting a command that
 finishes in a second and a half — is expressible here. The whole plan is checked
-against what this reader announced **before the first keystroke**, so a plan
+against the features this reader listed **before the first keystroke**, so a plan
 naming something it cannot do is refused entire, naming the step. A plan aborts
 on the first failure and nothing is undone: keystrokes cannot be un-pressed. And
 a plan is a bet placed in advance — its steps cannot react to what they hear,
@@ -350,7 +364,7 @@ They are, for the duration, dependent on these tools.
 | `announce` | Speaks a message out loud, audible even in silent mode. It only tells — there is no way to reply. Use it when you genuinely need someone's attention, not to narrate progress. `press_gesture` and `run_sequence` take an `announce` of their own, spoken before anything is pressed and costing no extra round trip. |
 | `ask_user` | Asks a question or requests an action, and returns immediately with a ticket. Speech is handed back while the question is open, so the human can actually do what was asked. |
 | `wait_for_user_reply` | Polls that ticket until the human answers or the window expires. The answer carries the words they sent, when they sent any. |
-| `listen_to_user` | Reads what the human sent **unasked**. On a reader with the `converse` capability the person can stop the agent at any moment and send it a message, and every other tool on the reader is refused until the agent has listened. Waits up to its timeout when nothing has been sent, so a long call left running in the background keeps the agent reachable while it works. |
+| `listen_to_user` | Reads what the human sent **unasked**. On a reader with the `interact.listen` feature the person can stop the agent at any moment and send it a message, and every other tool on the reader is refused until the agent has listened. Waits up to its timeout when nothing has been sent, so a long call left running in the background keeps the agent reachable while it works. |
 
 What comes back confirms a message was **said**, never that it was heard.
 
@@ -362,14 +376,15 @@ or the connection is in. [the add-on's README](bridges/nvda/README.md) has the d
 
 ## What the agent can read
 
-Besides tools, the server publishes five documents an MCP client can fetch:
+Besides tools, the server publishes six documents an MCP client can fetch:
 
 | Resource | What it holds |
 |---|---|
 | `screenreader://guidance` | **How to drive a screen reader** — what a screen reader is, who you can connect *as* and the full profile of each persona, the act-and-listen loop, what a successful result does and does not mean. Static, so an agent can read it *before* connecting, which is when it needs it. Worth reading yourself. |
 | `screenreader://reader-guidance` | **The connected reader's own account of the stance you declared** — which of *its* commands make up the ordinary vocabulary, which of them reach past focus and are therefore out of bounds, and what that reader cannot do for you at all. Readable only once a session exists, because the reader is what fixes the platform. |
-| `screenreader://tools` | **Every tool this build has**, with the capability that gates it and the shape of what it takes and returns. Served live and never cached, so it describes the server that is actually running — which is what makes it the answer when a client is holding a tool list from an older build. |
-| `screenreader://info` | Which reader is connected, its version, the capture mode, the persona, what it can do — **and whether a human is expected at that machine**. Re-readable at any time: an agent that has lost its context recovers these facts here instead of throwing the session away to ask for them again. |
+| `screenreader://tools` | **Every tool this build has**, with the feature that gates it and the shape of what it takes and returns. Served live and never cached, so it describes the server that is actually running — which is what makes it the answer when a client is holding a tool list from an older build. |
+| `screenreader://key-notation` | **How to write a key for `press_gesture`** — every key name the platform accepts, its other spellings, and the names it refuses with a correction. For the connected reader's platform, or for every platform when nothing is connected. |
+| `screenreader://info` | Which reader is connected, its version, the machine it runs on — operating system, the reader's language, the keyboard layout — the capture mode, the persona, the features it listed and what each means — **and whether a human is expected at that machine**. Re-readable at any time: an agent that has lost its context recovers these facts here instead of throwing the session away to ask for them again. |
 | `screenreader://session-record` | What this session has done so far, from the server's own traffic. |
 
 The split between the first two is deliberate: the

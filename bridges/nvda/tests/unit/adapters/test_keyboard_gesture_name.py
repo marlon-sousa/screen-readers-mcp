@@ -4,57 +4,111 @@
 from __future__ import annotations
 
 import pytest
-from nvdaMcpBridge.adapters.keyboard_gesture_name import bare_key_name, press_order
+from nvdaMcpBridge import protocol as p
+from nvdaMcpBridge.adapters.keyboard_gesture_name import notation_id, nvda_name
+
+# Every name lower-cased is a key of vkCodes.byName in NVDA 2026.1, checked against ../nvda/source by hand.
+NVDA_KEY_NAMES: dict[str, str] = {
+	"space": "space",
+	"tab": "tab",
+	"escape": "escape",
+	"leftArrow": "leftArrow",
+	"rightArrow": "rightArrow",
+	"upArrow": "upArrow",
+	"downArrow": "downArrow",
+	"home": "home",
+	"end": "end",
+	"pageUp": "pageUp",
+	"pageDown": "pageDown",
+	"capsLock": "capsLock",
+	**{f"f{n}": f"f{n}" for n in range(1, 25)},
+	"numpad0": "numpadInsert",
+	**{f"numpad{n}": f"numpad{n}" for n in range(1, 10)},
+	"numpadPlus": "numpadPlus",
+	"numpadMinus": "numpadMinus",
+	"numpadMultiply": "numpadMultiply",
+	"numpadDivide": "numpadDivide",
+	"numpadDecimal": "numpadDelete",
+	"numpadEnter": "numpadEnter",
+	"enter": "enter",
+	"backspace": "backspace",
+	"delete": "delete",
+	"insert": "insert",
+	"applications": "applications",
+	"printScreen": "printScreen",
+	"scrollLock": "scrollLock",
+	"pause": "pause",
+	"numLock": "numLock",
+}
+
+WINDOWS_KEYS = sorted(set(p.KEY_NOTATION[p.Platform.WINDOWS].keys.values()))
+
+
+def _chord(gesture_id: str) -> p.KeyChord:
+	return p.parse_gesture(gesture_id, p.Platform.WINDOWS, "nvda")
+
+
+def test_the_table_covers_exactly_the_windows_keys() -> None:
+	assert sorted(NVDA_KEY_NAMES) == WINDOWS_KEYS
+
+
+@pytest.mark.parametrize("key", WINDOWS_KEYS)
+def test_every_windows_key_has_nvdas_name(key: str) -> None:
+	assert nvda_name(_chord(key)) == NVDA_KEY_NAMES[key]
+
+
+@pytest.mark.parametrize("key", WINDOWS_KEYS)
+def test_every_windows_key_comes_back_from_nvdas_name(key: str) -> None:
+	assert notation_id(NVDA_KEY_NAMES[key].lower()) == key
 
 
 @pytest.mark.parametrize(
 	("gesture_id", "expected"),
 	[
-		("kb:control+l", "control+l"),
-		("kb:NVDA+f7", "NVDA+f7"),
-		("kb:windows+d", "windows+d"),
-		("kb:escape", "escape"),
-		("kb(laptop):NVDA+f7", "NVDA+f7"),
+		("sr+f7", "NVDA+f7"),
+		("nvda+f7", "NVDA+f7"),
+		("win+d", "windows+d"),
+		("ctrl+alt+shift+delete", "control+alt+shift+delete"),
+		("control+plus", "control+plus"),
+		("sr+control+shift+A", "NVDA+control+shift+a"),
+		("windows", "windows"),
+		("leftArrow+rightArrow", "leftArrow+rightArrow"),
+		("sr+numpad0", "NVDA+numpadInsert"),
 	],
 )
-def test_strips_the_inputcore_source_prefix(gesture_id: str, expected: str) -> None:
-	assert bare_key_name(gesture_id) == expected
+def test_nvda_name(gesture_id: str, expected: str) -> None:
+	assert nvda_name(_chord(gesture_id)) == expected
 
 
-def test_leaves_a_bare_combo_untouched() -> None:
-	assert bare_key_name("control+l") == "control+l"
+@pytest.mark.parametrize(
+	("bound", "expected"),
+	[
+		("nvda+f7", "sr+f7"),
+		("b+nvda", "sr+b"),
+		("downarrow+nvda", "sr+downArrow"),
+		("nvda+numpadminus+shift", "sr+shift+numpadMinus"),
+		("alt+home+nvda", "sr+alt+home"),
+		("nvda+numpaddelete", "sr+numpadDecimal"),
+		("numpadinsert", "numpad0"),
+		("control+plus", "control+plus"),
+		("windows+d", "windows+d"),
+		("escape", "escape"),
+	],
+)
+def test_a_bound_identifier_in_the_notation(bound: str, expected: str) -> None:
+	assert notation_id(bound) == expected
 
 
-# NVDA stores gesture identifiers with their parts sorted alphabetically, and
-# KeyboardInputGesture.fromName reads the last token as the key.
-
-
-def test_hoists_the_main_key_past_a_sorted_modifier() -> None:
-	assert press_order("b+nvda") == "nvda+b"
-	assert press_order("downarrow+nvda") == "nvda+downarrow"
-	assert press_order("numpad5+nvda") == "nvda+numpad5"
-	assert press_order("7+nvda") == "nvda+7"
-
-
-def test_leaves_an_already_correct_combo_alone() -> None:
-	assert press_order("nvda+tab") == "nvda+tab"
-	assert press_order("nvda+t") == "nvda+t"
-
-
-def test_orders_several_modifiers_consistently() -> None:
-	assert press_order("nvda+numpadminus+shift") == "nvda+shift+numpadminus"
-	assert press_order("alt+home+nvda") == "nvda+alt+home"
-	assert press_order("f+nvda+shift") == "nvda+shift+f"
-
-
-def test_a_gesture_of_only_modifiers_is_left_exactly_as_bound() -> None:
-	assert press_order("nvda+shift") == "nvda+shift"
-
-
-def test_an_unknown_token_is_treated_as_the_key_not_a_modifier() -> None:
-	assert press_order("nvda+someNewKey") == "nvda+someNewKey"
-
-
-def test_a_bare_key_survives_untouched() -> None:
-	assert press_order("numpad8") == "numpad8"
-	assert press_order("escape") == "escape"
+@pytest.mark.parametrize(
+	"bound",
+	[
+		"leftcontrol",
+		"nvda+numlocknumpad8",
+		"nvda+numpaddecimal",
+		"browserback",
+		"nvda+somenewkey",
+		"nvda+nvda",
+	],
+)
+def test_a_binding_the_notation_cannot_spell_is_none(bound: str) -> None:
+	assert notation_id(bound) is None

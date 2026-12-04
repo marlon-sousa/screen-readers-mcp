@@ -279,7 +279,10 @@ class Session:
 
 		try:
 			result = handler.execute(self._ctx, request)
-		except (protocol.ValidationError, GestureError, ConfigError, StateSetError, CommandError) as exc:
+		except CommandError as exc:
+			self._reply_command_error(request.id, str(exc), exc.code, exc.data)
+			return
+		except (protocol.ValidationError, GestureError, ConfigError, StateSetError) as exc:
 			self._reply_command_error(request.id, str(exc))
 			return
 		except Exception as exc:  # a handler blew up unexpectedly; the session survives
@@ -340,17 +343,26 @@ class Session:
 		self._safe_write(protocol.Response(id=request_id, result=result))
 
 	def _reply_error(
-		self, request_id: int | None, message: str, code: protocol.ErrorCode | None = None
+		self,
+		request_id: int | None,
+		message: str,
+		code: protocol.ErrorCode | None = None,
+		data: dict[str, str] | None = None,
 	) -> None:
 		if request_id is None:
 			self._transcript.note(f"unattributable error: {message}")
 			return
-		self._safe_write(
-			protocol.Response(id=request_id, error=protocol.ErrorInfo(message=message, code=code))
-		)
+		error = protocol.ErrorInfo(message=message, code=code, data=dict(data or {}))
+		self._safe_write(protocol.Response(id=request_id, error=error))
 
-	def _reply_command_error(self, request_id: int | None, message: str) -> None:
-		self._reply_error(request_id, message)
+	def _reply_command_error(
+		self,
+		request_id: int | None,
+		message: str,
+		code: protocol.ErrorCode | None = None,
+		data: dict[str, str] | None = None,
+	) -> None:
+		self._reply_error(request_id, message, code, data)
 		if self._state is _State.PRE_HELLO:
 			self._reason = TeardownReason.HANDSHAKE_FAILED
 

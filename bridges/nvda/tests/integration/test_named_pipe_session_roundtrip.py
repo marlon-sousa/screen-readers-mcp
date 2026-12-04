@@ -19,6 +19,7 @@ from fakes.adapter_factory import FakeAdapterFactory
 from fakes.announcer import FakeAnnouncer
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
+from fakes.machine_describer import FakeMachineDescriber
 from fakes.session_signals import FakeSessionSignals
 from fakes.user_prompter import FakeUserPrompter
 from nvdaMcpBridge import protocol as p
@@ -28,7 +29,7 @@ from nvdaMcpBridge.adapters.json_lines_channel import JsonLinesChannel
 from nvdaMcpBridge.adapters.named_pipe_listener import NamedPipeListener
 from nvdaMcpBridge.adapters.ports.transport import LOCAL_PEER
 from nvdaMcpBridge.adapters.real_clock import RealClock
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES
 from nvdaMcpBridge.domain.controllers.session import Session
 from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
 from nvdaMcpBridge.domain.ports.message_channel import ChannelClosed
@@ -49,7 +50,7 @@ def test_a_whole_session_over_a_real_named_pipe(tmp_path: Path) -> None:
 	factories: list[FakeAdapterFactory] = []
 
 	def session_factory(transport: Any) -> Session:
-		factory = FakeAdapterFactory(speech={"NVDA+f7": ["Elements list dialog"]})
+		factory = FakeAdapterFactory(speech={"sr+f7": ["Elements list dialog"]})
 		factories.append(factory)
 		return build_session(
 			transport,
@@ -61,6 +62,7 @@ def test_a_whole_session_over_a_real_named_pipe(tmp_path: Path) -> None:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	pipe_name = _unique_pipe_name()
@@ -77,7 +79,7 @@ def test_a_whole_session_over_a_real_named_pipe(tmp_path: Path) -> None:
 			hello = read_reply(agent, awaiting="hello")
 			assert hello["result"]["mode"] == "silent"
 			assert hello["result"]["reader"] == {"name": "nvda", "version": "2026.1.0"}
-			assert hello["result"]["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+			assert hello["result"]["features"] == [c.value for c in NVDA_FEATURES]
 
 			payload = {"u": "olá café \U0001f600", "nested": [1, 2, {"x": True}]}
 			agent.write(request(2, "echo", payload=payload))
@@ -142,6 +144,7 @@ def test_stop_ends_an_idle_server_promptly(tmp_path: Path) -> None:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	server = BridgeServer(NamedPipeListener(_unique_pipe_name()), session_factory, clock=RealClock())
@@ -164,6 +167,7 @@ def test_an_abruptly_closed_client_does_not_kill_the_server(tmp_path: Path) -> N
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	pipe_name = _unique_pipe_name()
@@ -212,6 +216,7 @@ def test_a_client_that_vanishes_with_a_prompt_open_leaves_speech_on(tmp_path: Pa
 			FakeLogCapture(),
 			prompter,
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	pipe_name = _unique_pipe_name()
@@ -290,6 +295,7 @@ def test_a_second_local_caller_is_hung_up_on_at_once_and_reported_in_use(tmp_pat
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	reports: list[tuple[str, FailedAttempt]] = []

@@ -26,7 +26,7 @@ mode's `key_pin.py` / `auth_lockout.py` / `blocked_address.py` /
 `blocked_address_store.py` port by the `address_blocks.py` controller;
 ports `adapter_factory.py` (+ `AdapterSet`), `speech_source.py`, `braille_source.py`,
 `gesture_sender.py`, `announcer.py`, `session_signals.py`, `log.py`,
-`log_capture.py`, `bridge_config.py`, `event_bus.py`, `message_dialog.py`, plus `clock.py`,
+`log_capture.py`, `bridge_config.py`, `event_bus.py`, `message_dialog.py`, `machine_describer.py`, plus `clock.py`,
 `message_channel.py`, `transcript.py`; adapters `json_lines_channel.py`,
 `file_transcript.py`, `text_file_writer.py`, `real_clock.py`, the `nvda_*.py`
 edge adapters, `serial_cued_speech.py` (the one queue every cue-and-speak

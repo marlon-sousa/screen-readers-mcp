@@ -17,6 +17,7 @@ from fakes.command_handler import FakeCommandHandler
 from fakes.config_accessor import FakeConfigAccessor
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
+from fakes.machine_describer import FakeMachineDescriber
 from fakes.message_channel import FakeChannel
 from fakes.message_dialog import FakeMessageDialog
 from fakes.script import TIMEOUT_EVENT
@@ -26,7 +27,7 @@ from fakes.user_prompter import FakeUserPrompter
 from nvdaMcpBridge import protocol as p
 from nvdaMcpBridge.adapters.real_clock import RealClock
 from nvdaMcpBridge.domain.controllers.commands.command_handler import CommandError, CommandHandler
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES, build_command_registry
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES, build_command_registry
 from nvdaMcpBridge.domain.controllers.commands.session_context import SessionContext
 from nvdaMcpBridge.domain.controllers.commands.wait_for_log import WaitForLogHandler
 from nvdaMcpBridge.domain.controllers.session import (
@@ -103,7 +104,7 @@ def run_session(
 	log_capture = log_capture or FakeLogCapture()
 	user_prompter = user_prompter or FakeUserPrompter()
 	if registry is None:
-		registry = build_command_registry(factory, nvda_version)
+		registry = build_command_registry(factory, FakeMachineDescriber(), nvda_version)
 	channel = FakeChannel(events, clock=clock, timeout_advance=timeout_advance, on_empty=on_empty)
 	config = SessionConfig(
 		nvda_version=nvda_version,
@@ -165,7 +166,7 @@ def test_silent_hello_establishes_and_reports() -> None:
 	assert result["mode"] == "silent"
 	assert result["synth"] == "espeak"
 	assert result["reader"] == {"name": "nvda", "version": "2026.1.0"}
-	assert result["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+	assert result["features"] == [c.value for c in NVDA_FEATURES]
 	assert result["logPath"] == run.transcript.path
 
 
@@ -582,7 +583,7 @@ def _logs_speaks_and_logs(factory: FakeAdapterFactory, spoken: str, brailled: st
 def test_speech_and_braille_carry_a_position_inside_their_commands_span() -> None:
 	factory = FakeAdapterFactory()
 	reader = _SpanReader()
-	registry = dict(build_command_registry(factory, "2026.1.0"))
+	registry = dict(build_command_registry(factory, FakeMachineDescriber(), "2026.1.0"))
 	registry["work"] = FakeCommandHandler(on_execute=_logs_speaks_and_logs(factory, "Elements list", "elem"))
 	registry["spans"] = reader
 	run = run_session(
@@ -648,12 +649,12 @@ def test_channel_close_tears_down() -> None:
 
 
 def test_gesture_error_becomes_an_error_and_the_session_survives() -> None:
-	factory = FakeAdapterFactory(reject=["bad"])
+	factory = FakeAdapterFactory(reject=["f24"])
 	run = run_session(
-		[hello(), command("pressGesture", 2, gestures=["bad"]), command("ping", 3)],
+		[hello(), command("pressGesture", 2, gestures=["f24"]), command("ping", 3)],
 		factory=factory,
 	)
-	assert "bad" in _error(run.responses()[1])
+	assert "f24" in _error(run.responses()[1])
 	assert _result(run.responses()[2]) == {"ok": True, "suppressing": True, "conversation": "idle"}
 
 
@@ -662,7 +663,7 @@ def test_request_teardown_from_another_thread_ends_the_loop() -> None:
 	factory = FakeAdapterFactory()
 	transcript = FakeTranscript()
 	signals = FakeSessionSignals()
-	registry = build_command_registry(factory, "x")
+	registry = build_command_registry(factory, FakeMachineDescriber(), "x")
 	channel = FakeChannel([hello()], clock=clock, on_empty="timeout", timeout_advance=1.0)
 	config = SessionConfig(nvda_version="x", heartbeat_timeout=1e9, inactivity_timeout=1e9)
 	session = Session(
@@ -975,7 +976,7 @@ def _floor_registry(
 	factory: FakeAdapterFactory, act: Callable[[SessionContext], None]
 ) -> dict[str, CommandHandler]:
 	"""The real registry plus ``person``, a stand-in for what the person does at the keyboard."""
-	registry = build_command_registry(factory, "2026.1.0")
+	registry = build_command_registry(factory, FakeMachineDescriber(), "2026.1.0")
 	registry["person"] = FakeCommandHandler(on_execute=act, marks_log=False)
 	return registry
 
@@ -1031,6 +1032,15 @@ def test_after_a_message_is_sent_the_agent_must_listen_before_anything_else() ->
 	assert [m["text"] for m in heard["messages"]] == ["look at this"]
 	assert responses[4]["error"] is None
 	assert factory.gesture_sender.pressed == ["tab"]
+
+
+def test_a_refused_gesture_carries_its_code_and_details() -> None:
+	run = run_session([hello(), command("pressGesture", 2, gestures=["kb:NVDA+f7"])])
+	error = run.responses()[1]["error"]
+	assert error["code"] == "invalidGesture"
+	assert error["data"] == {"gesture": "kb:NVDA+f7", "reason": "sourcePrefix"}
+	assert "NVDA+f7" in error["message"]
+	assert run.factory.gesture_sender.pressed == []
 
 
 def test_an_ordinary_error_carries_no_code() -> None:

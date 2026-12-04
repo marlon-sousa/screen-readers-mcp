@@ -1,7 +1,7 @@
-// screenreader-mcp fakes -- FakeInteractPort: the Interact port double.
+// screenreader-mcp fakes -- FakeInteraction: the person at the reader, behind the Announcer and Asker ports.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: test double for domain/ports/interact.go.
+// ROLE: test double for domain/ports/announcer.go and asker.go.
 // USED BY: the announce, ask_user and wait_for_user_reply tool controller tests.
 package fakes
 
@@ -12,7 +12,7 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/ports"
 )
 
-type FakeInteractPort struct {
+type FakeInteraction struct {
 	mu        sync.Mutex
 	announced []string
 	err       error
@@ -23,28 +23,31 @@ type FakeInteractPort struct {
 	Prompts map[string]string
 }
 
-var _ ports.Interact = (*FakeInteractPort)(nil)
+var (
+	_ ports.Announcer = (*FakeInteraction)(nil)
+	_ ports.Asker     = (*FakeInteraction)(nil)
+)
 
-func NewFakeInteractPort() *FakeInteractPort {
-	return &FakeInteractPort{
+func NewFakeInteraction() *FakeInteraction {
+	return &FakeInteraction{
 		Replies: make(map[string]ports.UserReply),
 		Prompts: make(map[string]string),
 	}
 }
 
-func (f *FakeInteractPort) FailWith(err error) {
+func (f *FakeInteraction) FailWith(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.err = err
 }
 
-func (f *FakeInteractPort) Announced() []string {
+func (f *FakeInteraction) Announced() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.announced...)
 }
 
-func (f *FakeInteractPort) Announce(text string) error {
+func (f *FakeInteraction) Announce(text string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -54,7 +57,7 @@ func (f *FakeInteractPort) Announce(text string) error {
 	return nil
 }
 
-func (f *FakeInteractPort) AskUser(prompt string) (string, error) {
+func (f *FakeInteraction) AskUser(prompt string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -65,7 +68,7 @@ func (f *FakeInteractPort) AskUser(prompt string) (string, error) {
 	return ticket, nil
 }
 
-func (f *FakeInteractPort) WaitForUserReply(ticket string, timeout time.Duration) (ports.UserReply, error) {
+func (f *FakeInteraction) WaitForUserReply(ticket string, timeout time.Duration) (ports.UserReply, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// Recorded even on the failure path, because tests assert on the resolved timeout.
@@ -79,7 +82,7 @@ func (f *FakeInteractPort) WaitForUserReply(ticket string, timeout time.Duration
 	return ports.UserReply{Answered: false}, nil
 }
 
-func (f *FakeInteractPort) Polls() []time.Duration {
+func (f *FakeInteraction) Polls() []time.Duration {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]time.Duration(nil), f.polls...)

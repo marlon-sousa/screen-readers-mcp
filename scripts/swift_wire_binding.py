@@ -6,7 +6,8 @@
 #
 # The shape the binding must keep: `public struct NAME` or `public enum NAME: String` at column 0, each
 # stored property on one tab as `public var name: Type` with an optional ` = default`, and a declaration
-# closed by `}` at column 0. A line it is responsible for and cannot read raises, never skips.
+# closed by `}` at column 0. KeyNotation.swift keeps one `"spelling": "name",` entry per line. A line it is
+# responsible for and cannot read raises, never skips.
 
 from __future__ import annotations
 
@@ -24,9 +25,14 @@ _ENUM = re.compile(r"^public enum (\w+): String\b")
 _TOP_LEVEL_PUBLIC = re.compile(r"^public (\w+)")
 _PROPERTY = re.compile(r"^\tpublic var (\w+): ([^={\n]+?)(?: = (.+))?$")
 _CASE = re.compile(r"^\tcase (\w+)(?: = \"([^\"]*)\")?$")
-#: Capability is a struct with static members, so unknown values are retained rather than refused.
+#: An open enum is a struct with static members, so unknown values are retained rather than refused.
 _STATIC_VALUE = re.compile(r"^\tpublic static let (\w+) = (\w+)\(rawValue: \"([^\"]*)\"\)$")
 _VERSION = re.compile(r"^\tpublic static let current = (\d+)$")
+_NOTATION_STATIC = re.compile(r"^\tpublic static let (\w+)\b")
+_NOTATION_READER_KEY = re.compile(r"^\tpublic static let readerKey = \"([^\"]*)\"$")
+_NOTATION_SECTION = re.compile(r"^\t\t(\w+): \[(:\])?,?$")
+_NOTATION_ENTRY = re.compile(r"^\t+\"([^\"]*)\": \"([^\"]*)\",$")
+_NOTATION_PLATFORM = re.compile(r"^\t\t\.(\w+): (\w+),$")
 
 
 @dataclass
@@ -58,11 +64,12 @@ class Shape:
 
 @dataclass
 class Vocabulary:
-	"""``members`` maps the Swift member name to the string that travels."""
+	"""``members`` maps the Swift member name to the string that travels; ``open`` keeps unknown values."""
 
 	name: str
 	file: Path
 	members: dict[str, str] = field(default_factory=dict)
+	open: bool = False
 
 	@property
 	def values(self) -> set[str]:
@@ -138,7 +145,9 @@ def _open_declaration(
 def _read_shape_line(shape: Shape, text: str, path: Path, number: int, binding: Binding) -> None:
 	static = _STATIC_VALUE.match(text)
 	if static and static.group(2) == shape.name:
-		vocabulary = binding.vocabularies.setdefault(shape.name, Vocabulary(name=shape.name, file=path))
+		vocabulary = binding.vocabularies.setdefault(
+			shape.name, Vocabulary(name=shape.name, file=path, open=True)
+		)
 		vocabulary.members[static.group(1)] = static.group(3)
 		return
 
@@ -171,3 +180,50 @@ def _read_vocabulary_line(vocabulary: Vocabulary, text: str, path: Path, number:
 		raise BindingParseError(f"{path}:{number}: case in {vocabulary.name} is not readable: {text!r}")
 	# No explicit raw value means the case name is the wire string.
 	vocabulary.members[case.group(1)] = case.group(2) if case.group(2) is not None else case.group(1)
+
+
+@dataclass
+class KeyNotationBinding:
+	"""``tables`` maps each static's name to its sections; a bare dictionary is the section ``""``."""
+
+	file: Path
+	reader_key: str | None = None
+	tables: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
+	platforms: dict[str, str] = field(default_factory=dict)
+
+
+def read_key_notation(path: Path) -> KeyNotationBinding:
+	if not path.is_file():
+		raise BindingParseError(f"{path} does not exist -- the key notation has no Swift binding")
+	notation = KeyNotationBinding(file=path)
+	static: str | None = None
+	section = ""
+	for number, text in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+		reader_key = _NOTATION_READER_KEY.match(text)
+		if reader_key:
+			notation.reader_key = reader_key.group(1)
+			static = None
+			continue
+		opened = _NOTATION_STATIC.match(text)
+		if opened:
+			static, section = opened.group(1), ""
+			notation.tables.setdefault(static, {})
+			continue
+		if static is None:
+			continue
+		heading = _NOTATION_SECTION.match(text)
+		if heading:
+			section = heading.group(1)
+			notation.tables[static].setdefault(section, {})
+			continue
+		platform = _NOTATION_PLATFORM.match(text)
+		if platform and static == "platforms":
+			notation.platforms[platform.group(1)] = platform.group(2)
+			continue
+		entry = _NOTATION_ENTRY.match(text)
+		if entry:
+			notation.tables[static].setdefault(section, {})[entry.group(1)] = entry.group(2)
+			continue
+		if '"' in text:
+			raise BindingParseError(f"{path}:{number}: key notation entry is not readable: {text!r}")
+	return notation

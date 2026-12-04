@@ -33,7 +33,8 @@ class ResolvedCommand:
 	# Stable and untranslated, so a finding can name the command after a rebind or a language change.
 	script: str
 
-	# Empty is a real answer: the command exists and nothing is bound to it.
+	# In the wire's key notation, as pressGesture takes them. Empty is a real answer: the command exists and
+	# nothing the notation can spell is bound to it.
 	gestures: list[str] = field(default_factory=lambda: [])
 
 

@@ -12,14 +12,14 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/testsupport"
 )
 
-func context(t *testing.T, announced ...entities.Capability) tools.ToolContext {
+func context(t *testing.T, announced ...entities.Feature) tools.ToolContext {
 	t.Helper()
 	built := testsupport.NewConnection("nvda", announced...)
 	return tools.ToolContext{Tool: "get_braille", Connection: built.Connection}
 }
 
-func TestAnAnnouncedCapabilityYieldsItsPort(t *testing.T) {
-	ctx := context(t, entities.CapabilityBraille)
+func TestAnAnnouncedFeatureYieldsItsPort(t *testing.T) {
+	ctx := context(t, entities.FeatureQueryBraille)
 
 	braille, err := ctx.Braille()
 	if err != nil {
@@ -30,26 +30,26 @@ func TestAnAnnouncedCapabilityYieldsItsPort(t *testing.T) {
 	}
 }
 
-func TestAnUnannouncedCapabilityIsAStructuredError(t *testing.T) {
-	ctx := context(t, entities.CapabilitySpeech)
+func TestAnUnlistedFeatureIsAStructuredError(t *testing.T) {
+	ctx := context(t, entities.FeatureQuerySpeech)
 
 	_, err := ctx.Braille()
 
-	var capability *tools.CapabilityError
-	if !errors.As(err, &capability) {
-		t.Fatalf("Braille() = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !errors.As(err, &feature) {
+		t.Fatalf("Braille() = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityBraille {
-		t.Errorf("Capability = %q, want braille", capability.Capability)
+	if feature.Feature != entities.FeatureQueryBraille {
+		t.Errorf("Feature = %q, want query.braille", feature.Feature)
 	}
-	if capability.Reader != "nvda" {
-		t.Errorf("Reader = %q, want the connected reader named", capability.Reader)
+	if feature.Reader != "nvda" {
+		t.Errorf("Reader = %q, want the connected reader named", feature.Reader)
 	}
-	if capability.Tool != "get_braille" {
-		t.Errorf("Tool = %q, want the tool that failed named", capability.Tool)
+	if feature.Tool != "get_braille" {
+		t.Errorf("Tool = %q, want the tool that failed named", feature.Tool)
 	}
-	if !strings.Contains(err.Error(), "did not announce") {
-		t.Errorf("message = %q, want it to say the reader did not announce it", err)
+	if !strings.Contains(err.Error(), "does not offer") {
+		t.Errorf("message = %q, want it to say the reader does not offer it", err)
 	}
 }
 
@@ -58,12 +58,12 @@ func TestNoSessionAtAllSaysToConnectFirst(t *testing.T) {
 
 	_, err := ctx.Braille()
 
-	var capability *tools.CapabilityError
-	if !errors.As(err, &capability) {
-		t.Fatalf("Braille() = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !errors.As(err, &feature) {
+		t.Fatalf("Braille() = %v, want a *FeatureError", err)
 	}
-	if capability.Reader != "" {
-		t.Errorf("Reader = %q, want empty when nothing is connected", capability.Reader)
+	if feature.Reader != "" {
+		t.Errorf("Reader = %q, want empty when nothing is connected", feature.Reader)
 	}
 	if !strings.Contains(err.Error(), "connect_reader") {
 		t.Errorf("message = %q, want it to name the tool that fixes this", err)
@@ -71,39 +71,47 @@ func TestNoSessionAtAllSaysToConnectFirst(t *testing.T) {
 }
 
 // A table, because the failure guarded against is one accessor added later that returns its field directly.
-func TestEveryCapabilityAccessorGates(t *testing.T) {
+func TestEveryFeatureAccessorGates(t *testing.T) {
 	ctx := context(t) // a reader announcing nothing at all
 
 	accessors := []struct {
-		capability entities.Capability
-		get        func() (any, error)
+		feature entities.Feature
+		get     func() (any, error)
 	}{
-		{entities.CapabilitySpeech, func() (any, error) { return ctx.Speech() }},
-		{entities.CapabilityBraille, func() (any, error) { return ctx.Braille() }},
-		{entities.CapabilityGestures, func() (any, error) { return ctx.Gestures() }},
-		{entities.CapabilityFocus, func() (any, error) { return ctx.Focus() }},
-		{entities.CapabilityState, func() (any, error) { return ctx.State() }},
-		{entities.CapabilityConfig, func() (any, error) { return ctx.Config() }},
-		{entities.CapabilityConverse, func() (any, error) { return ctx.Listener() }},
+		{entities.FeatureQuerySpeech, func() (any, error) { return ctx.Speech() }},
+		{entities.FeatureQueryBraille, func() (any, error) { return ctx.Braille() }},
+		{entities.FeatureInputKeys, func() (any, error) { return ctx.Gestures() }},
+		{entities.FeatureQueryFocus, func() (any, error) { return ctx.Focus() }},
+		{entities.FeatureInputText, func() (any, error) { return ctx.Text() }},
+		{entities.FeatureQueryState, func() (any, error) { return ctx.State() }},
+		{entities.FeatureControlState, func() (any, error) { return ctx.StateWriter() }},
+		{entities.FeatureQueryConfig, func() (any, error) { return ctx.ConfigInspector() }},
+		{entities.FeatureControlConfig, func() (any, error) { return ctx.ConfigSetter() }},
+		{entities.FeatureInteractAnnounce, func() (any, error) { return ctx.Announcer() }},
+		{entities.FeatureInteractAsk, func() (any, error) { return ctx.Asker() }},
+		{entities.FeatureInteractListen, func() (any, error) { return ctx.Listener() }},
+		{entities.FeatureQueryLog, func() (any, error) { return ctx.ReaderLog() }},
+		{entities.FeatureControlLogLevel, func() (any, error) { return ctx.LogLevelSetter() }},
+		{entities.FeatureQueryPage, func() (any, error) { return ctx.Document() }},
 	}
 
 	for _, accessor := range accessors {
-		t.Run(string(accessor.capability), func(t *testing.T) {
+		t.Run(string(accessor.feature), func(t *testing.T) {
 			_, err := accessor.get()
 
-			var capability *tools.CapabilityError
-			if !errors.As(err, &capability) {
-				t.Fatalf("= %v, want a *CapabilityError", err)
+			var feature *tools.FeatureError
+			if !errors.As(err, &feature) {
+				t.Fatalf("= %v, want a *FeatureError", err)
 			}
-			if capability.Capability != accessor.capability {
-				t.Errorf("Capability = %q, want %q", capability.Capability, accessor.capability)
+			if feature.Feature != accessor.feature {
+				t.Errorf("Feature = %q, want %q", feature.Feature, accessor.feature)
 			}
 		})
 	}
 }
 
 func TestAReaderAnnouncingEverythingYieldsEveryPort(t *testing.T) {
-	ctx := context(t, testsupport.EveryCapability()...)
+	ctx := context(t, testsupport.EveryFeature()...)
 
 	if _, err := ctx.Speech(); err != nil {
 		t.Errorf("Speech: %v", err)
@@ -120,8 +128,20 @@ func TestAReaderAnnouncingEverythingYieldsEveryPort(t *testing.T) {
 	if _, err := ctx.State(); err != nil {
 		t.Errorf("State: %v", err)
 	}
-	if _, err := ctx.Config(); err != nil {
-		t.Errorf("Config: %v", err)
+	if _, err := ctx.ConfigInspector(); err != nil {
+		t.Errorf("ConfigInspector: %v", err)
+	}
+	if _, err := ctx.ConfigSetter(); err != nil {
+		t.Errorf("ConfigSetter: %v", err)
+	}
+	if _, err := ctx.Announcer(); err != nil {
+		t.Errorf("Announcer: %v", err)
+	}
+	if _, err := ctx.Asker(); err != nil {
+		t.Errorf("Asker: %v", err)
+	}
+	if _, err := ctx.LogLevelSetter(); err != nil {
+		t.Errorf("LogLevelSetter: %v", err)
 	}
 	if _, err := ctx.Listener(); err != nil {
 		t.Errorf("Listener: %v", err)
@@ -129,7 +149,7 @@ func TestAReaderAnnouncingEverythingYieldsEveryPort(t *testing.T) {
 }
 
 func TestSessionIsTheEstablishedSessionOrAnError(t *testing.T) {
-	ctx := context(t, entities.CapabilitySpeech)
+	ctx := context(t, entities.FeatureQuerySpeech)
 
 	session, err := ctx.Session()
 	if err != nil {

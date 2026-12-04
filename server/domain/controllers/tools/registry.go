@@ -52,7 +52,7 @@ func BuildRegistry() *Registry {
 		&WaitForLog{},
 		&SetLogLevel{},
 
-		// Gated per step, so it declares no capability of its own.
+		// Gated per step, so it declares no feature of its own.
 		&RunSequence{},
 	)
 }
@@ -75,7 +75,7 @@ func (r *Registry) Lookup(name string) (Tool, bool) {
 func (r *Registry) Catalog() entities.ToolCatalog {
 	gates := make([]entities.ToolGate, 0, len(r.tools))
 	for _, tool := range r.tools {
-		gates = append(gates, entities.ToolGate{Name: tool.Name(), Capability: tool.Capability()})
+		gates = append(gates, entities.ToolGate{Name: tool.Name(), Feature: tool.Feature()})
 	}
 	return entities.NewToolCatalog(gates)
 }

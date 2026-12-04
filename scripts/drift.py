@@ -17,7 +17,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from swift_wire_binding import Binding, BindingParseError, Field, read_binding
+from swift_wire_binding import (
+	Binding,
+	BindingParseError,
+	Field,
+	KeyNotationBinding,
+	read_binding,
+	read_key_notation,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "specs" / "wire" / "v1" / "schema.json"
@@ -284,6 +291,91 @@ def _check_shape(name: str, body: dict[str, Any], binding: Binding) -> list[str]
 	return problems
 
 
+def _titled_enums(node: Any, found: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+	if isinstance(node, dict):
+		if "enum" in node and "title" in node:
+			found[str(node["title"])] = node
+		for value in node.values():
+			_titled_enums(value, found)
+	elif isinstance(node, list):
+		for value in node:
+			_titled_enums(value, found)
+	return found
+
+
+def _check_titled_enums(schema: dict[str, Any], binding: Binding) -> list[str]:
+	problems: list[str] = []
+	for title, node in sorted(_titled_enums(schema, {}).items()):
+		vocabulary = binding.vocabularies.get(title)
+		if vocabulary is None:
+			problems.append(
+				f"enum {title}: in the schema, and the Swift binding has no vocabulary of that name"
+			)
+			continue
+		wanted = set(node["enum"])
+		for missing in sorted(wanted - vocabulary.values):
+			problems.append(
+				f"enum {title}: {missing!r} is in the schema, missing from {vocabulary.file.name}"
+			)
+		for extra in sorted(vocabulary.values - wanted):
+			problems.append(f"enum {title}: {extra!r} is in {vocabulary.file.name}, not in the schema")
+		if bool(node.get("x-open")) != vocabulary.open:
+			kind = "a struct with static members" if node.get("x-open") else "a `public enum ...: String`"
+			problems.append(
+				f"enum {title}: the schema says it is {'open' if node.get('x-open') else 'closed'}, "
+				f"so {vocabulary.file.name} must be {kind}"
+			)
+	return problems
+
+
+def _check_entries(where: str, wanted: dict[str, str], bound: dict[str, str], file: str) -> list[str]:
+	problems: list[str] = []
+	for spelling in sorted(wanted.keys() - bound.keys()):
+		problems.append(f"{where}[{spelling!r}]: in the schema as {wanted[spelling]!r}, missing from {file}")
+	for spelling in sorted(bound.keys() - wanted.keys()):
+		problems.append(f"{where}[{spelling!r}]: in {file} as {bound[spelling]!r}, not in the schema")
+	for spelling in sorted(wanted.keys() & bound.keys()):
+		if wanted[spelling] != bound[spelling]:
+			problems.append(
+				f"{where}[{spelling!r}]: schema says {wanted[spelling]!r}, {file} says {bound[spelling]!r}"
+			)
+	return problems
+
+
+def _check_key_notation(schema: dict[str, Any], notation: KeyNotationBinding, binding: Binding) -> list[str]:
+	file = notation.file.name
+	problems: list[str] = []
+	if notation.reader_key != schema["readerKey"]:
+		problems.append(
+			f"keyNotation.readerKey: schema says {schema['readerKey']!r}, {file} says {notation.reader_key!r}"
+		)
+	aliases = notation.tables.get("readerKeyAliases", {}).get("", {})
+	problems.extend(_check_entries("keyNotation.readerKeyAliases", schema["readerKeyAliases"], aliases, file))
+
+	platform_names = binding.vocabularies["Platform"].members if "Platform" in binding.vocabularies else {}
+	bound_platforms = {
+		platform_names.get(member, member): table for member, table in notation.platforms.items()
+	}
+	for extra in sorted(bound_platforms.keys() - schema["platforms"].keys()):
+		problems.append(f"keyNotation.platforms.{extra}: in {file}, not in the schema")
+	for platform, tables in sorted(schema["platforms"].items()):
+		static = bound_platforms.get(platform)
+		if static is None or static not in notation.tables:
+			problems.append(f"keyNotation.platforms.{platform}: in the schema, missing from {file}")
+			continue
+		for section, wanted in sorted(tables.items()):
+			bound = notation.tables[static].get(section)
+			if bound is None:
+				problems.append(
+					f"keyNotation.platforms.{platform}.{section}: in the schema, missing from {file}"
+				)
+				continue
+			problems.extend(
+				_check_entries(f"keyNotation.platforms.{platform}.{section}", wanted, bound, file)
+			)
+	return problems
+
+
 def swift_gate() -> bool:
 	committed = json.loads(SCHEMA.read_text(encoding="utf-8-sig"))
 	try:
@@ -309,9 +401,20 @@ def swift_gate() -> bool:
 
 	for name, body in sorted(committed["$defs"].items()):
 		problems.extend(_check_shape(name, body, binding))
+	problems.extend(_check_titled_enums(committed, binding))
+	try:
+		notation = read_key_notation(SWIFT_BINDING / "KeyNotation.swift")
+	except BindingParseError as unreadable:
+		problems.append(f"keyNotation: {unreadable}")
+	else:
+		problems.extend(_check_key_notation(committed["keyNotation"], notation, binding))
 
 	if not problems:
-		print(f"  PASS  swift binding  {len(committed['$defs'])} shapes match specs/wire/v1/schema.json")
+		enums = len(_titled_enums(committed, {}))
+		print(
+			f"  PASS  swift binding  {len(committed['$defs'])} shapes, {enums} enums and the key notation "
+			"match specs/wire/v1/schema.json"
+		)
 		return True
 	print(f"  FAIL  swift binding  {len(problems)} difference(s) from specs/wire/v1/schema.json")
 	print(f"        -> {SWIFT_BINDING.relative_to(ROOT)} is hand-written: fix the SOURCE, not the schema")

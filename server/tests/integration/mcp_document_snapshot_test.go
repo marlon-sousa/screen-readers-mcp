@@ -63,7 +63,7 @@ func servingDocument(t *testing.T, h *testsupport.MCPHarness) {
 }
 
 func TestABareCallReturnsTheWholeDocumentWithItsRoles(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilityDocument))
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQueryPage))
 	servingDocument(t, h)
 	h.Connect(t)
 
@@ -93,7 +93,7 @@ func TestABareCallReturnsTheWholeDocumentWithItsRoles(t *testing.T) {
 }
 
 func TestNotBeingInADocumentIsAFalseAndNotAFailure(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilityDocument))
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQueryPage))
 	h.Bridge.Handle(wire.CommandGetDocumentSnapshot, func(json.RawMessage) (any, error) {
 		return wire.DocumentSnapshotResult{
 			HasDocument: false,
@@ -121,7 +121,7 @@ func TestNotBeingInADocumentIsAFalseAndNotAFailure(t *testing.T) {
 }
 
 func TestAChosenBoundIsHonouredAndItsCauseIsNamed(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilityDocument))
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQueryPage))
 	servingDocument(t, h)
 	h.Connect(t)
 
@@ -136,7 +136,7 @@ func TestAChosenBoundIsHonouredAndItsCauseIsNamed(t *testing.T) {
 	}
 }
 
-func TestAReaderWithNoDocumentCapabilityRefusesTheCall(t *testing.T) {
+func TestAReaderWithNoDocumentFeatureRefusesTheCall(t *testing.T) {
 	h := testsupport.StartMCP(t, nvda())
 	h.Connect(t)
 
@@ -145,9 +145,9 @@ func TestAReaderWithNoDocumentCapabilityRefusesTheCall(t *testing.T) {
 	}
 	result := h.Call(t, "get_document_snapshot", nil)
 	if !result.IsError {
-		t.Fatal("a reader announcing no capabilities served the document tool")
+		t.Fatal("a reader announcing no features served the document tool")
 	}
 	if !strings.Contains(result.Text, "document") {
-		t.Errorf("the error does not name the missing capability: %s", result.Text)
+		t.Errorf("the error does not name the missing feature: %s", result.Text)
 	}
 }

@@ -62,6 +62,7 @@
         "modes": {
           "type": "array",
           "items": {
+            "title": "CaptureMode",
             "type": "string",
             "enum": [
               "silent",
@@ -79,6 +80,34 @@
         },
         "inner": {
           "$ref": "#/$defs/Inner"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "title": "Feature",
+            "type": "string",
+            "enum": [
+              "query.speech",
+              "controlScreenReader.logLevel"
+            ],
+            "x-open": true
+          }
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "x-ignorable": true
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string",
+          "enum": [
+            "windows"
+          ],
+          "x-open": true
         }
       },
       "required": [
@@ -92,24 +121,49 @@
         "opaque",
         "bag",
         "nvdaLogPath",
-        "inner"
+        "inner",
+        "features",
+        "platform"
       ],
       "additionalProperties": true
     }
   },
   "commands": {
     "hello": {
+      "feature": null,
       "params": null,
       "result": {
         "$ref": "#/$defs/Sample"
       }
     },
     "getSpeech": {
+      "feature": "query.speech",
       "params": {
         "$ref": "#/$defs/Inner"
       },
       "result": {
         "$ref": "#/$defs/Sample"
+      }
+    }
+  },
+  "keyNotation": {
+    "readerKey": "sr",
+    "readerKeyAliases": {
+      "nvda": "nvda"
+    },
+    "platforms": {
+      "windows": {
+        "modifiers": {
+          "ctrl": "control",
+          "control": "control"
+        },
+        "keys": {
+          "esc": "escape",
+          "escape": "escape"
+        },
+        "corrections": {
+          "return": "enter"
+        }
       }
     }
   }

@@ -4241,7 +4241,7 @@ rather than before it.
     Spec: [0058-the-person-can-speak-first.md](specs/0058-the-person-can-speak-first.md)
     (agreed 2026-12-03).
 11.40. **A bridge lists its features, and version 1 is frozen at the release**
-    (every half, one PR with 11.41). `hello` announces features, one name each in
+    (every half, one PR with 11.41). `hello` lists features, one name each in
     four groups (`input`, `interact`, `query`, `controlScreenReader`), instead of
     capabilities claimed whole; the server uses only what is listed and tells the
     agent what is not offered. A committed baseline of the schema may then only
@@ -4249,7 +4249,7 @@ rather than before it.
     feature name, anything else is safe to ignore or is version 2. `poe
     gate-freeze` enforces it. Precedes the `0.1.0-alpha.1` tags.
     Spec: [0060-a-bridge-lists-its-features.md](specs/0060-a-bridge-lists-its-features.md)
-    (proposed 2026-12-04, not yet agreed).
+    (agreed 2026-12-04). Being implemented on PR #113, with 11.41.
 11.41. **One key notation for every reader** (every half, one PR with 11.40).
     Keys are written as the platform's documentation writes them (`windows+d`,
     `command+q`), from one table per platform in the contract, and `sr` is the
@@ -4258,7 +4258,7 @@ rather than before it.
     operating system and version, the reader's language, the keyboard layout --
     and `connect_reader` opens with a sentence written from those fields.
     Spec: [0061-one-key-notation-for-every-reader.md](specs/0061-one-key-notation-for-every-reader.md)
-    (proposed 2026-12-04, not yet agreed).
+    (agreed 2026-12-04). Being implemented on PR #113, with 11.40.
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).

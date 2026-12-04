@@ -24,6 +24,7 @@ public func testAdapterFactory(
 	trust: any AccessibilityTrust = FakeAccessibilityTrust(),
 	announcer: any Announcer = FakeAnnouncer(),
 	prompter: any UserPrompter = FakeUserPrompter(),
+	machine: any MachineDescriber = FakeMachineDescriber(),
 	captureProbeSpeaks: Bool = true
 ) -> VoiceOverAdapterFactory {
 	if captureProbeSpeaks {
@@ -45,7 +46,8 @@ public func testAdapterFactory(
 		frontmost: frontmost,
 		trust: trust,
 		announcer: announcer,
-		prompter: prompter
+		prompter: prompter,
+		machine: machine
 	)
 }
 
@@ -83,6 +85,7 @@ public func fakeAdapterSet(
 	focusInspector: FakeFocusInspector = FakeFocusInspector(),
 	announcer: FakeAnnouncer = FakeAnnouncer(),
 	userPrompter: FakeUserPrompter = FakeUserPrompter(),
+	machineDescriber: FakeMachineDescriber = FakeMachineDescriber(),
 	captureProbeSpeaks: Bool = true
 ) -> AdapterSet {
 	if captureProbeSpeaks {
@@ -102,7 +105,8 @@ public func fakeAdapterSet(
 		permissions: permissions,
 		focusInspector: focusInspector,
 		announcer: announcer,
-		userPrompter: userPrompter
+		userPrompter: userPrompter,
+		machineDescriber: machineDescriber
 	)
 }
 

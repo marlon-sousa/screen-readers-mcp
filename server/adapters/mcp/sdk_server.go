@@ -53,7 +53,7 @@ func NewServer(registry *tools.Registry, log ports.Log) (*Server, error) {
 	}, nil
 }
 
-// Bind registers every tool, gated or not; ToolContext enforces the capability gate on each call.
+// Bind registers every tool, gated or not; ToolContext enforces the feature gate on each call.
 func (s *Server) Bind(dispatch *tools.Dispatcher, sessions SessionSource, guidance GuidanceSource) {
 	for _, name := range s.registry.Catalog().All() {
 		s.add(name, dispatch)
@@ -64,6 +64,7 @@ func (s *Server) Bind(dispatch *tools.Dispatcher, sessions SessionSource, guidan
 	s.addGuidanceResource()
 	s.addToolsResource()
 	s.addReaderGuidanceResource(guidance)
+	s.addKeyNotationResource(sessions)
 }
 
 // Run treats stdin EOF as success: it is the one expected end of life, and a bridge problem never ends the process.

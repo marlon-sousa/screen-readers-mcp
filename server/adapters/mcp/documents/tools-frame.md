@@ -2,7 +2,7 @@
 
 Every tool this server has, listed whether or not a reader is connected and
 whether or not the reader in front of you could run it. For each one: what it is
-for, the capability that gates it, the parameters it takes, and the shape of a
+for, the feature that gates it, the parameters it takes, and the shape of a
 successful result -- both as JSON Schema, so you can copy them rather than
 paraphrase them.
 
@@ -32,45 +32,54 @@ connected yet exactly the handful it can already see, which is the gap this
 document exists to close.
 
 The other half of the question is a live fact, and it is published separately.
-`screenreader://info` reports the capabilities the connected reader announced,
+`screenreader://info` reports the features the connected reader listed,
 from the same vocabulary this document groups tools by. Intersect the two and you
 know what is callable right now. Neither answer can go stale, because neither
 depends on the other's timing.
 
 ## How the gate works
 
-A tool is gated on at most one capability. A reader announces its capabilities
-when the session opens, and the tools those capabilities allow are advertised
-from that moment until the session ends. The ungated ones are there the whole
-time -- they are how you find a reader, open a session, end it, and ask whether
-it is still alive.
+A tool is gated on at most one feature. A reader lists its features when the
+session opens, and the tools those features cover are callable from that moment
+until the session ends. The ungated ones are callable the whole time -- they are
+how you find a reader, open a session, end it, and ask whether it is still alive.
 
-A capability a reader never announced is not a fault in this server and not
-something to retry: it is a reader that does not do that thing. Another reader
-may.
+A feature a reader never listed is not a fault in this server and not something
+to retry: it is a reader that does not do that thing. Another reader may.
+The summary a session opens with names every feature the reader does not offer,
+in words, so you know before you reach for one.
 
 ## What a failure looks like
 
-A tool that fails comes back as a **result with `isError` set** and a
-human-readable message in its content -- never as a protocol-level error. You can
-read that message and correct yourself within the same turn.
+A tool that fails comes back as a **result with `isError` set** -- never as a
+protocol-level error. Its content is two text blocks: a sentence written for you
+to read, then a JSON object whose `error` field is a code you can act on without
+parsing the sentence, with the details that code carries beside it. You can
+correct yourself within the same turn.
 
 Three failures are worth telling apart, and the message distinguishes them:
 
-- **Nothing is connected at all.** Open a session, then call again.
-- **A reader is connected and never announced the capability this tool needs.**
-  The message names the reader and the capability. Reconnecting will not change
-  the answer; that reader does not do it.
-- **The human at the reader has taken the floor**, on a reader with the
-  `converse` capability: they are typing a message to you, or have sent one you
-  have not read. Nothing was done, and the message names the tool that reads
-  what they sent. Call it; retrying the refused call earns the same refusal.
+- **`notConnected`: nothing is connected at all.** Open a session, then call
+  again.
+- **`featureNotOffered`: a reader is connected and never listed the feature this
+  tool needs.** The block names it as `feature`, and the sentence names the
+  reader. Reconnecting will not change the answer; that reader does not do it.
+- **`userIsTyping` or `listenFirst`: the human at the reader has taken the
+  floor**, on a reader that lists `interact.listen`: they are typing a message to
+  you, or have sent one you have not read. Nothing was done, and the sentence
+  names the tool that reads what they sent. Call it; retrying the refused call
+  earns the same refusal.
+- **`invalidGesture`: a key was written that the platform does not have.** The
+  block names the `gesture` and the `reason`, nothing was pressed,
+  and `screenreader://key-notation` lists the names it accepts.
+
+Any other failure carries `failed`, and the sentence is the whole answer.
 
 ## About the schemas
 
 Each tool carries two: the parameters it accepts, and the shape of a
 **successful** result. The result schema describes success only -- a failure
-carries the prose above, not a structure.
+carries the sentence and the code above, not that structure.
 
 They are written by hand, beside the code that produces them, and checked against
 it: a property named here is one the result really marshals, and a property

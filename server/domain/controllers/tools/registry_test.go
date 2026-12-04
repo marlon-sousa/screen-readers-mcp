@@ -19,9 +19,9 @@ func TestTheUngatedFourAreAlwaysRegistered(t *testing.T) {
 			t.Errorf("%s is not registered", name)
 			continue
 		}
-		if tool.Capability() != "" {
+		if tool.Feature() != "" {
 			t.Errorf("%s is gated on %q; the four discovery tools must be ungated, "+
-				"or an agent could not reconnect after a disconnect", name, tool.Capability())
+				"or an agent could not reconnect after a disconnect", name, tool.Feature())
 		}
 	}
 }
@@ -41,13 +41,13 @@ func TestTheCatalogCoversExactlyTheRegisteredTools(t *testing.T) {
 	catalog := registry.Catalog()
 
 	for _, tool := range registry.All() {
-		capability, known := catalog.CapabilityOf(tool.Name())
+		feature, known := catalog.FeatureOf(tool.Name())
 		if !known {
 			t.Errorf("%s is registered but the catalog does not know it", tool.Name())
 		}
-		if capability != tool.Capability() {
+		if feature != tool.Feature() {
 			t.Errorf("%s is gated on %q in the catalog and %q on the tool",
-				tool.Name(), capability, tool.Capability())
+				tool.Name(), feature, tool.Feature())
 		}
 	}
 

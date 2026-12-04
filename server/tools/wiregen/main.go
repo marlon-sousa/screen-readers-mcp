@@ -49,9 +49,26 @@ func run(schemaPath, outPath, pkg string) error {
 }
 
 type document struct {
-	ProtocolVersion int     `json:"protocolVersion"`
-	Defs            *object `json:"$defs"`
-	Commands        *object `json:"commands"`
+	ProtocolVersion int          `json:"protocolVersion"`
+	Defs            *object      `json:"$defs"`
+	Commands        *object      `json:"commands"`
+	KeyNotation     *keyNotation `json:"keyNotation"`
+}
+
+type command struct {
+	Feature *string `json:"feature"`
+}
+
+type keyNotation struct {
+	ReaderKey        string            `json:"readerKey"`
+	ReaderKeyAliases map[string]string `json:"readerKeyAliases"`
+	Platforms        *object           `json:"platforms"`
+}
+
+type platformNotation struct {
+	Modifiers   map[string]string `json:"modifiers"`
+	Keys        map[string]string `json:"keys"`
+	Corrections map[string]string `json:"corrections"`
 }
 
 // object is a JSON object that keeps its key order: a map would lose it, and the output must be byte-stable
@@ -105,23 +122,14 @@ func (o *object) Raw(key string) json.RawMessage {
 type node struct {
 	Ref                  string          `json:"$ref"`
 	Type                 string          `json:"type"`
+	Title                string          `json:"title"`
+	Open                 bool            `json:"x-open"`
 	Enum                 []string        `json:"enum"`
 	Items                *node           `json:"items"`
 	Properties           *object         `json:"properties"`
 	Required             []string        `json:"required"`
 	AnyOf                []node          `json:"anyOf"`
 	AdditionalProperties json.RawMessage `json:"additionalProperties"`
-}
-
-// enumNames names each enum after protocol.py's own types; an enum missing here fails the generator.
-var enumNames = map[string]string{
-	"live|silent":       "CaptureMode",
-	"browse|focus|none": "BrowseMode",
-	"debug|debugwarning|error|info|io|warning":                                                  "LogLevel",
-	"braille|config|converse|document|focus|gestures|guidance|interact|log|speech|state|typing": "Capability",
-	"maxChars|maxLines|none":   "TruncatedBy",
-	"listenFirst|userIsTyping": "ErrorCode",
-	"idle|sent|typing":         "ConversationState",
 }
 
 var initialisms = map[string]string{
@@ -134,10 +142,21 @@ var initialisms = map[string]string{
 	"tcp":  "TCP",
 }
 
-func enumKey(values []string) string {
-	sorted := append([]string(nil), values...)
-	sort.Strings(sorted)
-	return strings.Join(sorted, "|")
+// enumName is the enum's title, which schema.py writes from protocol.py's own type name.
+func enumName(n *node) (string, error) {
+	if n.Title == "" {
+		return "", fmt.Errorf("enum %v has no title; schema.py writes one for every enum", n.Enum)
+	}
+	return n.Title, nil
+}
+
+// valueIdent spells an enum value as the tail of a Go identifier; a dotted value is one word per segment.
+func valueIdent(value string) string {
+	var b strings.Builder
+	for _, segment := range strings.Split(value, ".") {
+		b.WriteString(exported(segment))
+	}
+	return b.String()
 }
 
 func exported(name string) string {
@@ -188,14 +207,7 @@ func goType(n *node) (string, error) {
 		return inner, nil
 
 	case len(n.Enum) > 0:
-		name, ok := enumNames[enumKey(n.Enum)]
-		if !ok {
-			return "", fmt.Errorf(
-				"enum %v has no Go type name; add one to enumNames in tools/wiregen",
-				n.Enum,
-			)
-		}
-		return name, nil
+		return enumName(n)
 	}
 
 	switch n.Type {
@@ -219,6 +231,15 @@ func goType(n *node) (string, error) {
 	case "object":
 		if len(n.Properties.Keys()) > 0 {
 			return "", fmt.Errorf("inline object with properties is not supported; give it a $def")
+		}
+		var values node
+		if len(n.AdditionalProperties) > 0 && json.Unmarshal(n.AdditionalProperties, &values) == nil &&
+			(values.Type != "" || values.Ref != "") {
+			elem, err := goType(&values)
+			if err != nil {
+				return "", err
+			}
+			return "map[string]" + elem, nil
 		}
 		return "json.RawMessage", nil
 	case "":
@@ -247,9 +268,9 @@ func generate(doc *document, pkg, schemaPath string) ([]byte, error) {
 	b.WriteString(`//
 // ROLE: generated adapter. The server's private binding of the published wire
 // contract -- envelope types, per-command params and results, the command and
-// capability constants, and the supported protocol versions. NO BEHAVIOUR
+// feature constants, and the supported protocol versions. NO BEHAVIOUR
 // beyond marshalling.
-// IMPORTED BY: adapters/bridge only. Nothing under domain/ may import this
+// IMPORTED BY: adapters/bridge, and adapters/mcp for the key tables. Nothing under domain/ may import this
 // package; that rule is what keeps a future wire v2 from rewriting the domain,
 // and tests/architecture/imports_test.go enforces it.
 //
@@ -299,6 +320,12 @@ func Supports(version int) bool {
 	if err := emitStructs(&b, doc); err != nil {
 		return nil, err
 	}
+	if err := emitCommandFeatures(&b, doc); err != nil {
+		return nil, err
+	}
+	if err := emitKeyNotation(&b, doc); err != nil {
+		return nil, err
+	}
 	return []byte(b.String()), nil
 }
 
@@ -314,18 +341,17 @@ func emitCommands(b *strings.Builder, doc *document) error {
 
 func emitEnums(b *strings.Builder, doc *document) error {
 	values := map[string][]string{} // Go type name -> its values, in schema order
+	open := map[string]bool{}
 	var walk func(n *node) error
 	walk = func(n *node) error {
 		if len(n.Enum) > 0 && n.Type == "string" {
-			name, ok := enumNames[enumKey(n.Enum)]
-			if !ok {
-				return fmt.Errorf(
-					"enum %v has no Go type name; add one to enumNames in tools/wiregen",
-					n.Enum,
-				)
+			name, err := enumName(n)
+			if err != nil {
+				return err
 			}
 			if _, seen := values[name]; !seen {
 				values[name] = n.Enum
+				open[name] = n.Open
 			}
 		}
 		if n.Items != nil {
@@ -367,14 +393,85 @@ func emitEnums(b *strings.Builder, doc *document) error {
 	sort.Strings(names)
 
 	for _, name := range names {
-		fmt.Fprintf(b, "// %s is a closed value set in the wire contract.\ntype %s string\n\n", name, name)
+		if open[name] {
+			fmt.Fprintf(b, "// %s is an open value set: a peer may send a value not listed here, and it is kept.\n", name)
+		} else {
+			fmt.Fprintf(b, "// %s is a closed value set in the wire contract.\n", name)
+		}
+		fmt.Fprintf(b, "type %s string\n\n", name)
 		fmt.Fprintf(b, "// The values %s may take.\nconst (\n", name)
 		for _, value := range values[name] {
-			fmt.Fprintf(b, "\t%s%s %s = %q\n", name, exported(value), name, value)
+			fmt.Fprintf(b, "\t%s%s %s = %q\n", name, valueIdent(value), name, value)
 		}
 		b.WriteString(")\n\n")
 	}
 	return nil
+}
+
+func emitCommandFeatures(b *strings.Builder, doc *document) error {
+	b.WriteString("// CommandFeature is the feature a bridge must list before it is sent cmd; false is a lifecycle command,\n")
+	b.WriteString("// which belongs to none, or a command this binding does not know.\n")
+	b.WriteString("func CommandFeature(cmd Command) (Feature, bool) {\n\tswitch cmd {\n")
+	for _, name := range doc.Commands.Keys() {
+		var c command
+		if err := json.Unmarshal(doc.Commands.Raw(name), &c); err != nil {
+			return fmt.Errorf("commands.%s: %w", name, err)
+		}
+		if c.Feature == nil {
+			continue
+		}
+		fmt.Fprintf(b, "\tcase Command%s:\n\t\treturn %q, true\n", exported(name), *c.Feature)
+	}
+	b.WriteString("\t}\n\treturn \"\", false\n}\n\n")
+	return nil
+}
+
+func emitKeyNotation(b *strings.Builder, doc *document) error {
+	notation := doc.KeyNotation
+	if notation == nil {
+		return nil
+	}
+	b.WriteString("// KeyNotation is one platform's key names, each lower-case spelling mapped to its name.\n")
+	b.WriteString("type KeyNotation struct {\n\tModifiers   map[string]string\n\tKeys        map[string]string\n")
+	b.WriteString("\tCorrections map[string]string\n}\n\n")
+	fmt.Fprintf(b, "// ReaderKey is the screen reader's own key, on every platform.\nconst ReaderKey = %q\n\n", notation.ReaderKey)
+	b.WriteString("// ReaderKeyAliases is each reader's own spelling of ReaderKey, keyed by reader name.\n")
+	b.WriteString("func ReaderKeyAliases() map[string]string {\n\treturn ")
+	writeStringMap(b, notation.ReaderKeyAliases)
+	b.WriteString("\n}\n\n")
+	b.WriteString("// KeyNotations is every platform's table, built afresh on each call.\n")
+	b.WriteString("func KeyNotations() map[Platform]KeyNotation {\n\treturn map[Platform]KeyNotation{\n")
+	for _, platform := range notation.Platforms.Keys() {
+		var table platformNotation
+		if err := json.Unmarshal(notation.Platforms.Raw(platform), &table); err != nil {
+			return fmt.Errorf("keyNotation.platforms.%s: %w", platform, err)
+		}
+		fmt.Fprintf(b, "\t\tPlatform%s: {\n\t\t\tModifiers: ", valueIdent(platform))
+		writeStringMap(b, table.Modifiers)
+		b.WriteString(",\n\t\t\tKeys: ")
+		writeStringMap(b, table.Keys)
+		b.WriteString(",\n\t\t\tCorrections: ")
+		writeStringMap(b, table.Corrections)
+		b.WriteString(",\n\t\t},\n")
+	}
+	b.WriteString("\t}\n}\n\n")
+	return nil
+}
+
+func writeStringMap(b *strings.Builder, values map[string]string) {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	b.WriteString("map[string]string{")
+	for _, key := range keys {
+		fmt.Fprintf(b, "\n%q: %q,", key, values[key])
+	}
+	if len(keys) > 0 {
+		b.WriteString("\n")
+	}
+	b.WriteString("}")
 }
 
 func emitStructs(b *strings.Builder, doc *document) error {

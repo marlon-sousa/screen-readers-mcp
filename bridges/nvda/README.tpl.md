@@ -181,7 +181,7 @@ Nothing to configure. The braille buffer is available for the whole session and 
 
 ### Gesture injection
 
-The agent can press keys as if you had pressed them: `NVDA+control+f`, `alt+tab`, `downArrow`, and so on, in NVDA's own gesture syntax — the form the User Guide prints and the Input Gestures dialog accepts.
+The agent can press keys as if you had pressed them: `sr+control+f`, `alt+tab`, `windows+d`, `downArrow`, and so on. Keys are written the way Windows documentation writes them, and `sr` is the NVDA key, which can also be written `NVDA`. A list of keys the bridge cannot press is refused whole, before any of them is pressed.
 
 #### How it works?
 

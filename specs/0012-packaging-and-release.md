@@ -121,6 +121,21 @@ Three things:
   failing (`addonStore/models/status.py`). The store itself takes numeric
   versions only, so **a pre-release is never submitted to the store**. The tag
   check uses bash's `[[ =~ ]]`, so it needs no tool beyond the shell.
+- **A version bump freezes the wire — amended in conversation, 2026-12-04, with
+  [spec 0060](0060-a-bridge-lists-its-features.md).** Wire version 1 is frozen
+  at `specs/wire/v1/baseline.json`, and `poe gate-freeze` fails any change that
+  does not only add to it. The baseline moves only at a release: **the PR that
+  bumps a component's version for a release runs `uv run poe freeze-wire`**,
+  which copies `specs/wire/v1/schema.json` over the baseline, and **commits the
+  new `baseline.json` in that same PR**. That makes "in the baseline" mean
+  "something a released build may speak", so an addition made and removed
+  between releases costs nothing. It applies to every component's bump — the
+  server's and each bridge's — because whichever ships first is the one a peer
+  can meet; when `schema.json` already equals the baseline the task says so and
+  changes nothing. Nothing enforces the step: a bump that skips it leaves the
+  released shape unprotected until the next one. Until `0.1.0` is tagged, a
+  hand edit to the baseline needs Marlon's approval in conversation; after it,
+  none.
 
 ## Deliverables
 
@@ -208,8 +223,11 @@ command, and a pointer here. `ROADMAP.md` entry 12 splits into 12a and 12b.
 - **Code signing** of the `.nvda-addon`, and any release channel other than
   GitHub releases.
 - **Version bumping itself.** Handled by the `bump-nvda-addon` skill, which
-  edits `buildVars` and opens the bump PR. Its only divergence in this
-  repository is that the tag it pushes gains the `nvda-bridge-v` prefix.
+  edits `buildVars` and opens the bump PR. It diverges in this repository in
+  two ways: the tag it pushes gains the `nvda-bridge-v` prefix, and the bump PR
+  also runs `uv run poe freeze-wire` and commits the resulting
+  `specs/wire/v1/baseline.json` (see Decided, "A version bump freezes the
+  wire").
 
 ## Definition of done
 

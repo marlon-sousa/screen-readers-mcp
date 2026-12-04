@@ -17,7 +17,7 @@ import (
 func TestAMutatingCallEchoesTheAnnouncementItMade(t *testing.T) {
 	const narration = "walking the headings"
 
-	gestures := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	gestures := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	press, err := testsupport.NewToolCall(&tools.PressGesture{}).
 		WithConnection(gestures.Connection).
 		Run(`{"gestures":["h"],"announce":"` + narration + `"}`)
@@ -29,7 +29,7 @@ func TestAMutatingCallEchoesTheAnnouncementItMade(t *testing.T) {
 		t.Errorf("press_gesture carried %q to the reader, want the narration", said)
 	}
 
-	typing := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	typing := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	typed, err := testsupport.NewToolCall(&tools.TypeText{}).
 		WithConnection(typing.Connection).
 		Run(`{"text":"acter","announce":"` + narration + `"}`)
@@ -43,7 +43,7 @@ func TestAMutatingCallEchoesTheAnnouncementItMade(t *testing.T) {
 }
 
 func TestAMutatingCallOmitsTheAckWhenNothingWasAnnounced(t *testing.T) {
-	gestures := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	gestures := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	press, err := testsupport.NewToolCall(&tools.PressGesture{}).
 		WithConnection(gestures.Connection).
 		Run(`{"gestures":["h"]}`)
@@ -52,7 +52,7 @@ func TestAMutatingCallOmitsTheAckWhenNothingWasAnnounced(t *testing.T) {
 	}
 	assertNoAck(t, "press_gesture", press)
 
-	typing := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	typing := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	typed, err := testsupport.NewToolCall(&tools.TypeText{}).
 		WithConnection(typing.Connection).
 		Run(`{"text":"acter"}`)
@@ -63,7 +63,7 @@ func TestAMutatingCallOmitsTheAckWhenNothingWasAnnounced(t *testing.T) {
 }
 
 func TestAWhitespaceOnlyAnnouncementIsRefusedBeforeAnythingHappens(t *testing.T) {
-	gestures := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	gestures := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	if _, err := testsupport.NewToolCall(&tools.PressGesture{}).
 		WithConnection(gestures.Connection).
 		Run(`{"gestures":["h"],"announce":"   "}`); err == nil {
@@ -73,7 +73,7 @@ func TestAWhitespaceOnlyAnnouncementIsRefusedBeforeAnythingHappens(t *testing.T)
 		t.Errorf("the keys went out anyway: %v -- a narration that cannot be spoken must be caught before the machine moves", pressed)
 	}
 
-	typing := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	typing := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	if _, err := testsupport.NewToolCall(&tools.TypeText{}).
 		WithConnection(typing.Connection).
 		Run(`{"text":"acter","announce":"\t"}`); err == nil {
@@ -86,7 +86,7 @@ func TestAWhitespaceOnlyAnnouncementIsRefusedBeforeAnythingHappens(t *testing.T)
 
 // Empty, unlike whitespace, is the wire contract's spelling of "say nothing".
 func TestAnEmptyAnnouncementIsSilenceRatherThanAnError(t *testing.T) {
-	gestures := testsupport.NewConnection("nvda", entities.CapabilityGestures)
+	gestures := testsupport.NewConnection("nvda", entities.FeatureInputKeys)
 	if _, err := testsupport.NewToolCall(&tools.PressGesture{}).
 		WithConnection(gestures.Connection).
 		Run(`{"gestures":["h"],"announce":""}`); err != nil {

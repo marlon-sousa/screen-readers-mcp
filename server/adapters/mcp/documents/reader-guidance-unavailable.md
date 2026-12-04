@@ -1,9 +1,9 @@
 # This reader publishes no guidance of its own
 
-A session is live, but the connected bridge did not announce the `guidance`
-capability, so it has no written account of what your stance means on this
-reader. That is a supported configuration, not a fault: a bridge with nothing
-reader-specific to say leaves the capability out rather than shipping an empty
+A session is live, but the connected bridge did not list the `query.guidance`
+feature, so it has no written account of what your stance means on this reader.
+That is a supported configuration, not a fault: a bridge with nothing
+reader-specific to say leaves the feature out rather than shipping an empty
 document.
 
 **Your stance still holds in full.** It arrived with `connect_reader`'s result,

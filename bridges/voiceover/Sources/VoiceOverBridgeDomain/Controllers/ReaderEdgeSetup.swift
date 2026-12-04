@@ -55,7 +55,7 @@
 // IT IS FATAL IN BOTH MODES, which is NOT the asymmetry 13.6 drew. 13.6's rule
 // is about a promise concerning a human's EARS, which only `silent` makes, and
 // it stands. This is about a different promise: that `getSpeech` means anything
-// at all -- and a live session announces the `speech` capability exactly as
+// at all -- and a live session lists `query.speech` exactly as
 // loudly. The old "a live session may become healthy while it runs" was a
 // reasonable thing to say about a state nobody was repairing, and an
 // unreasonable one about a state this handshake has just tried to repair and
@@ -142,13 +142,13 @@ public struct ReaderEdgeSetup {
 	/// (`scripts/voiceover_default_bindings.py`), not recalled, and measured to
 	/// reach the reader as a synthesized event on 2026-09-02.
 	///
-	/// WHAT THIS RUNG MUST NOT DO IS ASSERT ON *WHICH* ANSWER COMES BACK. `vo+f7`
+	/// WHAT THIS RUNG MUST NOT DO IS ASSERT ON *WHICH* ANSWER COMES BACK. `sr+f7`
 	/// is three commands -- the time and date, the battery status, the wifi status
 	/// -- and the reader picks between them with a RING that each press advances
 	/// and only a different key resets (see the guidance document). So a healthy
 	/// machine can answer this probe with a battery percentage, and that is a pass:
 	/// the rung's question is whether an utterance ARRIVED, never what it said.
-	public static let captureProbeKeystroke = "vo+f7"
+	public static let captureProbeKeystroke = "sr+f7"
 
 	private let adapters: AdapterSet
 	private let context: SessionContext
@@ -192,7 +192,7 @@ public struct ReaderEdgeSetup {
 	/// process drive their screen reader (spec 0055). So the question is now the
 	/// narrow one:
 	///
-	///   Accessibility granted, AND a `vo` this bridge can press.
+	///   Accessibility granted, AND an `sr` this bridge can press.
 	///
 	/// THE SECOND HALF IS NOT PEDANTRY, AND IT WAS MEASURED. On a machine whose
 	/// VoiceOver modifier is bound to Caps Lock alone, a synthesized Caps Lock is
@@ -231,7 +231,7 @@ public struct ReaderEdgeSetup {
 					"this bridge drives VoiceOver by pressing the keys a person presses, and it cannot "
 						+ "do that here. The Accessibility grant is \(described(accessibility)), and the "
 						+ "VoiceOver modifier is set to \(modifier.rawValue) -- a synthesized Caps Lock "
-						+ "is invisible to the reader (measured 2026-09-02), so `vo` has to be "
+						+ "is invisible to the reader (measured 2026-09-02), so `sr` has to be "
 						+ "Control-Option for this bridge to press it.",
 					agentMustDo:
 						"ask the human at this machine for the Accessibility grant, under System "
@@ -522,7 +522,7 @@ public struct ReaderEdgeSetup {
 	/// was sound and the channel is gone (spec 0055), so the probe is now what
 	/// everything else in this bridge is: a keystroke.
 	///
-	/// THE KEY ROUTE NEEDS `vo` RESOLVED, and on a Caps-Lock machine it cannot be
+	/// THE KEY ROUTE NEEDS `sr` RESOLVED, and on a Caps-Lock machine it cannot be
 	/// (spec 0052 §3.3). Rung 1 has already refused that machine, so a refusal here
 	/// means the modifier changed under us mid-handshake -- reported as itself
 	/// rather than as "nothing was captured", because a bridge that could not press

@@ -127,7 +127,7 @@ page**, because reading a document by arrowing costs one round trip per line: a
 twenty-line page is twenty calls, and a session has been lost to exactly that --
 it reached a results page and never got the three titles it went there for.
 
-If the reader announced it, `get_document_snapshot` returns the **whole
+If the reader lists `query.page`, `get_document_snapshot` returns the **whole
 document** in one call, as the flat lines a user arrows through: headings with
 their level, links, radio buttons with their state, in the reader's own words.
 Call it with no arguments. It is not a structural read of an object model -- it
@@ -262,7 +262,7 @@ right now, if you want to know where you stand.
 
 ## The human can speak first
 
-On a reader that announced the `converse` capability, the person at the machine
+On a reader that lists the `interact.listen` feature, the person at the machine
 can stop you at any moment and send you a message, without ending the session.
 They hold **the floor** from the moment they open the message dialog, and while
 they hold it the reader refuses everything you send it except the few calls that

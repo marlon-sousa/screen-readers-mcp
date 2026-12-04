@@ -22,6 +22,7 @@ from fakes.bridge_config import FakeBridgeConfig
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log import FakeLog
 from fakes.log_capture import FakeLogCapture
+from fakes.machine_describer import FakeMachineDescriber
 from fakes.session_signals import FakeSessionSignals
 from fakes.user_prompter import FakeUserPrompter
 from nvdaMcpBridge import protocol as p
@@ -34,7 +35,7 @@ from nvdaMcpBridge.adapters.real_clock import RealClock
 from nvdaMcpBridge.adapters.socket_transport import SocketTransport
 from nvdaMcpBridge.adapters.tls_listener import TlsListener
 from nvdaMcpBridge.domain.controllers.address_blocks import AddressBlocks
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES
 from nvdaMcpBridge.domain.controllers.session import Session
 from nvdaMcpBridge.domain.entities.failed_attempt import FailedAttempt
 from nvdaMcpBridge.domain.entities.key_pin import KeyPin
@@ -68,7 +69,7 @@ def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
 	blocked: list[str] = []
 
 	def session_factory(transport: Any) -> Session:
-		factory = FakeAdapterFactory(speech={"NVDA+f7": ["Elements list dialog"]})
+		factory = FakeAdapterFactory(speech={"sr+f7": ["Elements list dialog"]})
 		factories.append(factory)
 		return build_session(
 			transport,
@@ -80,6 +81,7 @@ def _start(tmp_path: Path, *, deadline: float = 10.0) -> Bridge:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 
 	def report(address: str, kind: FailedAttempt) -> None:
@@ -166,7 +168,7 @@ def test_a_whole_session_over_tls(bridge: Bridge) -> None:
 		agent.write(request(1, "hello", mode="silent", protocolVersion=p.PROTOCOL_VERSION))
 		hello = read_reply(agent, awaiting="hello")
 		assert hello["result"]["reader"] == {"name": "nvda", "version": "2026.1.0"}
-		assert hello["result"]["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+		assert hello["result"]["features"] == [c.value for c in NVDA_FEATURES]
 		assert bridge.server.status.peer == "127.0.0.1"
 
 		payload = {"u": "olá café \U0001f600", "nested": [1, 2, {"x": True}], "long": "x" * 20000}

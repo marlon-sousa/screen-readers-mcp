@@ -17,7 +17,7 @@ import (
 // connected builds a control holding one live session that announced guidance.
 func connected(t *testing.T, reader string) (*testsupport.Connection, *fakeSessions) {
 	t.Helper()
-	session := testsupport.NewConnection(reader, testsupport.EveryCapability()...)
+	session := testsupport.NewConnection(reader, testsupport.EveryFeature()...)
 	if session.Guidance == nil {
 		t.Fatal("the builder announced `guidance` and handed over no port")
 	}
@@ -65,7 +65,7 @@ func TestReconnectingRefetchesRatherThanServingThePreviousSession(t *testing.T) 
 		t.Fatalf("first session: %v", err)
 	}
 
-	second := testsupport.NewConnection("nvda", testsupport.EveryCapability()...)
+	second := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
 	second.Guidance.Result = ports.ReaderGuidance{
 		Persona: "expert", Recognised: true, Text: "the expert's instruments",
 	}
@@ -94,7 +94,7 @@ func TestReadingWithNoSessionReportsThatRatherThanFailing(t *testing.T) {
 }
 
 func TestABridgeThatPublishesNoGuidanceIsReportedAsSuch(t *testing.T) {
-	session := testsupport.NewConnection("jaws", entities.CapabilitySpeech)
+	session := testsupport.NewConnection("jaws", entities.FeatureQuerySpeech)
 	guidance := controllers.NewReaderGuidance(&fakeSessions{current: session.Connection})
 
 	_, err := guidance.Document()

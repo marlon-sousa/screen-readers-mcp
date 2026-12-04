@@ -15,7 +15,7 @@ import (
 )
 
 func TestTypeTextSendsTheTextUnchanged(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	call := testsupport.NewToolCall(&tools.TypeText{}).WithConnection(built.Connection)
 
 	var typed struct {
@@ -37,7 +37,7 @@ func TestTypeTextSendsTheTextUnchanged(t *testing.T) {
 }
 
 func TestTypeTextResultNeverEchoesTheText(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	call := testsupport.NewToolCall(&tools.TypeText{}).WithConnection(built.Connection)
 
 	result, err := call.Run(`{"text":"hunter2"}`)
@@ -62,7 +62,7 @@ func TestTypeTextResultNeverEchoesTheText(t *testing.T) {
 }
 
 func TestTypeTextCountsRunesNotBytes(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	call := testsupport.NewToolCall(&tools.TypeText{}).WithConnection(built.Connection)
 
 	var typed struct {
@@ -81,7 +81,7 @@ func TestTypeTextCountsRunesNotBytes(t *testing.T) {
 }
 
 func TestTypeTextDefaultsToNoGraceAndCarriesOneWhenAsked(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	call := testsupport.NewToolCall(&tools.TypeText{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{"text":"ola"}`); err != nil {
@@ -100,7 +100,7 @@ func TestTypeTextDefaultsToNoGraceAndCarriesOneWhenAsked(t *testing.T) {
 }
 
 func TestTypeTextReportsTheWindowItObserved(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	built.Text.AnswerWith(ports.TypeOutcome{
 		Typed: 3,
 		Observation: ports.Observation{
@@ -141,7 +141,7 @@ func TestTypeTextReportsTheWindowItObserved(t *testing.T) {
 }
 
 func TestTypeTextRequiresText(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	call := testsupport.NewToolCall(&tools.TypeText{}).WithConnection(built.Connection)
 
 	if _, err := call.Run(`{}`); err == nil {
@@ -153,25 +153,25 @@ func TestTypeTextRequiresText(t *testing.T) {
 }
 
 func TestTypeTextIsRefusedWhenTheReaderDidNotAnnounceIt(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.TypeText{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"text":"hello"}`)
 
-	var capability *tools.CapabilityError
-	if !errors.As(err, &capability) {
-		t.Fatalf("type_text = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !errors.As(err, &feature) {
+		t.Fatalf("type_text = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityTyping {
-		t.Errorf("Capability = %q, want typing", capability.Capability)
+	if feature.Feature != entities.FeatureInputText {
+		t.Errorf("Feature = %q, want typing", feature.Feature)
 	}
-	if capability.Reader != "nvda" {
-		t.Errorf("Reader = %q, want the connected reader named", capability.Reader)
+	if feature.Reader != "nvda" {
+		t.Errorf("Reader = %q, want the connected reader named", feature.Reader)
 	}
 }
 
 func TestTypeTextSurfacesABridgeFailure(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityTyping)
+	built := testsupport.NewConnection("nvda", entities.FeatureInputText)
 	call := testsupport.NewToolCall(&tools.TypeText{}).WithConnection(built.Connection)
 	built.Text.FailWith(errors.New("SendInput inserted 0 of 1 event"))
 

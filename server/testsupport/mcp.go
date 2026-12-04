@@ -145,6 +145,9 @@ type ToolResult struct {
 	Text string
 
 	IsError bool
+
+	// Failure is the JSON block a failed call carries after its sentence; nil on success.
+	Failure map[string]string
 }
 
 func (h *MCPHarness) Call(t *testing.T, name string, arguments map[string]any) ToolResult {
@@ -159,6 +162,19 @@ func (h *MCPHarness) Call(t *testing.T, name string, arguments map[string]any) T
 	if len(result.Content) > 0 {
 		if text, ok := result.Content[0].(*sdk.TextContent); ok {
 			answer.Text = text.Text
+		}
+	}
+	if result.IsError {
+		if len(result.Content) != 2 {
+			t.Fatalf("tools/call %s failed with %d content blocks, want the sentence and the JSON block",
+				name, len(result.Content))
+		}
+		block, ok := result.Content[1].(*sdk.TextContent)
+		if !ok {
+			t.Fatalf("tools/call %s: the failure's second block is not text", name)
+		}
+		if err := json.Unmarshal([]byte(block.Text), &answer.Failure); err != nil {
+			t.Fatalf("tools/call %s: the failure's JSON block %q: %v", name, block.Text, err)
 		}
 	}
 	return answer

@@ -44,7 +44,7 @@ struct GuidanceDocumentsTests {
 		let text = try GuidanceDocuments.read(GuidanceDocuments.common)
 
 		#expect(text.contains("Commands menu"))
-		#expect(text.contains("vo+h"))
+		#expect(text.contains("sr+h"))
 		#expect(!text.contains("press_gesture { gestures: [\"describe item"))
 
 		#expect(text.contains("do not compose"))
@@ -54,7 +54,7 @@ struct GuidanceDocumentsTests {
 
 		#expect(text.contains("toggle web navigation dom or group"))
 
-		#expect(text.contains("vo+m"))
+		#expect(text.contains("sr+m"))
 		#expect(text.contains("Caps Lock"))
 		#expect(text.contains("never passes the application"))
 		#expect(text.contains("shifted character"))
@@ -64,9 +64,9 @@ struct GuidanceDocumentsTests {
 	func theUserStancePressesKeys() throws {
 		let text = try GuidanceDocuments.guidance(for: "user").text
 		#expect(text.contains("Press the keys"))
-		#expect(text.contains("vo+m"))
+		#expect(text.contains("sr+m"))
 		#expect(text.contains("NOBODY'S NOW"))
-		#expect(text.contains("vo+h"))
+		#expect(text.contains("sr+h"))
 		#expect(text.contains("Accessibility grant"))
 	}
 
@@ -87,7 +87,7 @@ struct GuidanceDocumentsTests {
 		#expect(text.contains("you are not blocked"))
 	}
 
-	@Test("no document promises a capability this bridge does not serve")
+	@Test("no document promises a feature this bridge does not serve")
 	func itPromisesNothingAbsent() throws {
 		let text = try GuidanceDocuments.read(GuidanceDocuments.common)
 		#expect(text.contains("No braille content"))

@@ -90,9 +90,9 @@ func (c *Connection) Connect(readerName string, opts ports.SessionOptions) (*por
 	c.status = entities.ConnectionStatus{State: entities.Connected}
 	c.mu.Unlock()
 
-	c.log.Infof("connected to %q over %s; the reader announced %d capability(ies)",
+	c.log.Infof("connected to %q over %s; the reader listed %d feature(s)",
 		connection.Session.Reader.Name, connection.Endpoint,
-		len(connection.Session.Capabilities.All()))
+		len(connection.Session.Features.All()))
 	return connection, nil
 }
 
@@ -236,7 +236,7 @@ func (c *Connection) lose(cause error) {
 	c.log.Infof("connection to %q lost: %v", connection.Session.Reader.Name, cause)
 }
 
-// clear drops the session; afterwards every gated tool answers a CapabilityError, whether it ended politely or was lost.
+// clear drops the session; afterwards every gated tool answers a FeatureError, whether it ended politely or was lost.
 func (c *Connection) clear(status entities.ConnectionStatus) {
 	c.mu.Lock()
 	c.connection = nil

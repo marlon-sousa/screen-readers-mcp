@@ -22,7 +22,7 @@ type observation struct {
 	// [SpeechFrom, SpeechTo) is half-open; SpeechTo is where to read from next.
 	SpeechFrom int `json:"speechFrom"`
 	SpeechTo   int `json:"speechTo"`
-	// State is absent when the reader serves no state capability, which is a different answer from all fields zero.
+	// State is absent when the reader does not list query.state, which is a different answer from all fields zero.
 	State *stateResult `json:"state,omitempty"`
 	// Announced is omitted when none was asked for, and says the announcement was made, never that it was heard.
 	Announced string `json:"announced,omitempty"`

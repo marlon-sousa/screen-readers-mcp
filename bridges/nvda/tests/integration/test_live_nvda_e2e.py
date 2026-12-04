@@ -20,7 +20,7 @@ pytestmark = pytest.mark.live_nvda
 from nvdaMcpBridge import protocol as p
 from nvdaMcpBridge.adapters.json_lines_channel import JsonLinesChannel
 from nvdaMcpBridge.adapters.socket_transport import SocketTransport
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES
 from nvdaMcpBridge.domain.entities.key_pin import KeyPin
 from nvdaMcpBridge.domain.ports.message_channel import ChannelClosed, Timeout
 
@@ -196,13 +196,13 @@ def _spoken(speech: dict[str, Any]) -> str:
 	return "\n".join(entry["text"] for entry in speech["entries"])
 
 
-def test_hello_reports_real_nvda_and_served_capabilities() -> None:
+def test_hello_reports_real_nvda_and_served_features() -> None:
 	agent = _dial()
 	try:
 		hello = _hello(agent, "silent")
 		assert hello["reader"]["name"] == "nvda"
 		assert hello["reader"]["version"], "reader.version should match About NVDA"
-		assert hello["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+		assert hello["features"] == [c.value for c in NVDA_FEATURES]
 		assert hello["mode"] == "silent"
 		assert hello["synth"], "hello should report NVDA's real synth"
 		agent.result("bye")

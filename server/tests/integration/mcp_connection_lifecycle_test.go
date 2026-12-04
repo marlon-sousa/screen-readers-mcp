@@ -109,7 +109,7 @@ func TestConnectingHandshakesAndDescribesTheSession(t *testing.T) {
 		Reader        string   `json:"reader"`
 		ReaderVersion string   `json:"readerVersion"`
 		Endpoint      string   `json:"endpoint"`
-		Capabilities  []string `json:"capabilities"`
+		Features      []string `json:"features"`
 		Mode          string   `json:"mode"`
 		LogPath       string   `json:"logPath"`
 	}

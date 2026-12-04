@@ -47,8 +47,8 @@ func TestTheToolsDocumentListsEveryToolExactlyOnceWithTheGateTheCatalogGivesIt(t
 			continue
 		}
 
-		capability, _ := catalog.CapabilityOf(tool.Name())
-		switch capability {
+		feature, _ := catalog.FeatureOf(tool.Name())
+		switch feature {
 		case "":
 			if !strings.Contains(section, "Ungated") {
 				t.Errorf("%s is ungated and its section does not say so", tool.Name())
@@ -58,17 +58,17 @@ func TestTheToolsDocumentListsEveryToolExactlyOnceWithTheGateTheCatalogGivesIt(t
 				t.Errorf("%s is gated by its steps and its section does not say so", tool.Name())
 			}
 			if strings.Contains(section, "**Gated on `") {
-				t.Errorf("%s claims a single gating capability, which it does not have",
+				t.Errorf("%s claims a single gating feature, which it does not have",
 					tool.Name())
 			}
 		default:
-			if !strings.Contains(section, "`"+string(capability)+"`") {
-				t.Errorf("%s is gated on %q and its section never names that capability",
-					tool.Name(), capability)
+			if !strings.Contains(section, "`"+string(feature)+"`") {
+				t.Errorf("%s is gated on %q and its section never names that feature",
+					tool.Name(), feature)
 			}
-			if !strings.Contains(document, capability.Meaning()) {
+			if !strings.Contains(document, feature.Meaning()) {
 				t.Errorf("the document never says what %q means; the sentence lives on "+
-					"the entity precisely so it cannot be left out", capability)
+					"the entity precisely so it cannot be left out", feature)
 			}
 		}
 	}

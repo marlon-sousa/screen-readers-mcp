@@ -12,11 +12,14 @@ from __future__ import annotations
 import threading
 
 import inputCore
+import winUser
 import wx
-from keyboardHandler import KeyboardInputGesture
+from keyboardHandler import KeyboardInputGesture, getInputHkl
 
+from .. import protocol
 from ..domain.ports.gesture_sender import GestureError, GestureSender
-from .keyboard_gesture_name import bare_key_name
+from .keyboard_gesture_name import nvda_name
+from .nvda_main_thread import run_on_main
 
 DEFAULT_GESTURE_TIMEOUT: float = 10.0
 
@@ -25,11 +28,22 @@ class NvdaGestureSender(GestureSender):
 	def __init__(self, *, timeout: float = DEFAULT_GESTURE_TIMEOUT) -> None:
 		self._timeout = timeout
 
-	def press(self, gesture_id: str) -> None:
+	def unreachable(self, chord: protocol.KeyChord) -> str | None:
+		characters = [key for key in chord.keys if len(key) == 1]
+		if not characters:
+			return None
 		try:
-			gesture = KeyboardInputGesture.fromName(bare_key_name(gesture_id))
+			return run_on_main(lambda: _first_unreachable(characters), block=True)
+		except Exception:
+			# The press itself still fails cleanly if the layout really lacks the character.
+			return None
+
+	def press(self, chord: protocol.KeyChord) -> None:
+		name = nvda_name(chord)
+		try:
+			gesture = KeyboardInputGesture.fromName(name)
 		except Exception as exc:
-			raise GestureError(f"unknown gesture id {gesture_id!r}: {exc}") from exc
+			raise GestureError(f"NVDA cannot press {name!r}: {exc!r}") from exc
 
 		done = threading.Event()
 		failure: list[BaseException] = []
@@ -44,6 +58,17 @@ class NvdaGestureSender(GestureSender):
 
 		wx.CallAfter(_emulate)
 		if not done.wait(self._timeout):
-			raise GestureError(f"gesture {gesture_id!r} timed out after {self._timeout}s")
+			raise GestureError(f"gesture {name!r} timed out after {self._timeout}s")
 		if failure:
-			raise GestureError(f"gesture {gesture_id!r} failed: {failure[0]}") from failure[0]
+			raise GestureError(f"gesture {name!r} failed: {failure[0]}") from failure[0]
+
+
+def _first_unreachable(characters: list[str]) -> str | None:
+	"""winUser.VkKeyScanEx raises LookupError in NVDA 2026.1 when the layout has no key for a character."""
+	hkl = getInputHkl()
+	for character in characters:
+		try:
+			winUser.VkKeyScanEx(character, hkl)
+		except LookupError:
+			return character
+	return None

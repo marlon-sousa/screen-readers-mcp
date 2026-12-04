@@ -192,7 +192,7 @@ Inside the server, the same four roles as the bridge (the rules are in
 server/
   domain/         # PURE core: no wire types, no MCP SDK, no sockets
     ports/        #   one interface per file
-    entities/     #   the pure model, including the capability gate
+    entities/     #   the pure model, including the feature gate
     controllers/  #   the connection lifecycle, and one controller per tool
   adapters/       # the only place the OS, the SDK and the wire binding live
     wire/         #   GENERATED from specs/wire/v1/schema.json; do not edit

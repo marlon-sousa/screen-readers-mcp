@@ -21,7 +21,7 @@ skip_module_unless_windows("dials a real named pipe, which is a Win32 facility")
 from nvdaMcpBridge import protocol as p
 from nvdaMcpBridge.adapters import named_pipe_transport
 from nvdaMcpBridge.adapters.json_lines_channel import JsonLinesChannel
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES
 from nvdaMcpBridge.domain.ports.message_channel import Timeout
 
 #: Speaks in essentially any focus context.
@@ -153,13 +153,13 @@ def test_the_installed_addon_is_the_one_in_this_checkout() -> None:
 		agent.close()
 
 
-def test_hello_reports_real_nvda_and_served_capabilities() -> None:
+def test_hello_reports_real_nvda_and_served_features() -> None:
 	agent = _dial()
 	try:
 		hello = _hello(agent, "silent")
 		assert hello["reader"]["name"] == "nvda"
 		assert hello["reader"]["version"], "reader.version should match About NVDA"
-		assert hello["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+		assert hello["features"] == [c.value for c in NVDA_FEATURES]
 		assert hello["mode"] == "silent"
 		assert hello["synth"], "hello should report NVDA's real synth"
 		agent.result("bye")

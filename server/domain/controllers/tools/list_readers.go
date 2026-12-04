@@ -18,7 +18,7 @@ var _ Tool = (*ListReaders)(nil)
 
 func (t *ListReaders) Name() string { return "list_readers" }
 
-func (t *ListReaders) Capability() entities.Capability { return "" }
+func (t *ListReaders) Feature() entities.Feature { return "" }
 
 func (t *ListReaders) Description() string {
 	return "List the screen readers this server knows how to reach, each with its " +

@@ -47,8 +47,8 @@ func newHarness(t *testing.T, readers ...entities.ConfiguredReader) *harness {
 }
 
 // connected scripts a successful dial for a reader announcing these
-// capabilities, and returns the connection's fakes.
-func (h *harness) connected(reader string, announced ...entities.Capability) *testsupport.Connection {
+// features, and returns the connection's fakes.
+func (h *harness) connected(reader string, announced ...entities.Feature) *testsupport.Connection {
 	built := testsupport.NewConnection(reader, announced...)
 	h.dialer.Returns(built.Connection)
 	return built
@@ -74,7 +74,7 @@ func TestAFreshControllerIsDisconnectedAndHasDialedNothing(t *testing.T) {
 
 func TestConnectingRecordsTheSessionTheBridgeConfirmed(t *testing.T) {
 	h := newHarness(t)
-	h.connected("nvda", entities.CapabilitySpeech, entities.CapabilityGestures)
+	h.connected("nvda", entities.FeatureQuerySpeech, entities.FeatureInputKeys)
 
 	connection, err := h.controller.Connect("nvda", silent())
 	if err != nil {
@@ -90,17 +90,17 @@ func TestConnectingRecordsTheSessionTheBridgeConfirmed(t *testing.T) {
 	if h.controller.Current() != connection {
 		t.Error("the connection Connect returned is not the one it recorded")
 	}
-	if !connection.Session.Capabilities.Has(entities.CapabilitySpeech) {
-		t.Error("the announced speech capability did not reach the session")
+	if !connection.Session.Features.Has(entities.FeatureQuerySpeech) {
+		t.Error("the announced speech feature did not reach the session")
 	}
-	if connection.Session.Capabilities.Has(entities.CapabilityBraille) {
-		t.Error("a capability the reader never announced reached the session")
+	if connection.Session.Features.Has(entities.FeatureQueryBraille) {
+		t.Error("a feature the reader never announced reached the session")
 	}
 }
 
 func TestTheSessionParametersReachTheDialerUnchanged(t *testing.T) {
 	h := newHarness(t)
-	h.connected("nvda", entities.CapabilitySpeech)
+	h.connected("nvda", entities.FeatureQuerySpeech)
 	level := entities.ReaderLogDebug
 
 	_, err := h.controller.Connect("nvda", ports.SessionOptions{
@@ -127,7 +127,7 @@ func TestTheSessionParametersReachTheDialerUnchanged(t *testing.T) {
 
 func TestConnectingWhileConnectedIsAnErrorAndLeavesTheSessionAlone(t *testing.T) {
 	h := newHarness(t)
-	h.connected("nvda", entities.CapabilitySpeech)
+	h.connected("nvda", entities.FeatureQuerySpeech)
 	first, err := h.controller.Connect("nvda", silent())
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
@@ -209,7 +209,7 @@ func TestAFailedConnectIsDisconnectedWithAReasonAndNoRetry(t *testing.T) {
 
 func TestDisconnectingSendsByeAndRetractsTheGatedTools(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech, entities.CapabilityBraille)
+	built := h.connected("nvda", entities.FeatureQuerySpeech, entities.FeatureQueryBraille)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestDisconnectingWithNoSessionIsHarmless(t *testing.T) {
 
 func TestDisconnectingAnAlreadyDeadBridgeStillSucceeds(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech)
+	built := h.connected("nvda", entities.FeatureQuerySpeech)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestDisconnectingAnAlreadyDeadBridgeStillSucceeds(t *testing.T) {
 
 func TestAnObservedLossEndsTheSessionAndSaysWhy(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech)
+	built := h.connected("nvda", entities.FeatureQuerySpeech)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -282,7 +282,7 @@ func TestAnObservedLossEndsTheSessionAndSaysWhy(t *testing.T) {
 
 func TestARefusedPingLeavesTheSessionStanding(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech)
+	built := h.connected("nvda", entities.FeatureQuerySpeech)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -307,14 +307,14 @@ func TestVerifyingWithNoSessionIsNotAFailure(t *testing.T) {
 
 func TestReconnectingAfterALossOpensAFreshSession(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech)
+	built := h.connected("nvda", entities.FeatureQuerySpeech)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
 	built.Lifecycle.FailPingWith(ports.ErrConnectionLost)
 	_, _ = h.controller.Verify()
 
-	h.connected("nvda", entities.CapabilitySpeech, entities.CapabilityBraille)
+	h.connected("nvda", entities.FeatureQuerySpeech, entities.FeatureQueryBraille)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("reconnecting: %v", err)
 	}
@@ -323,7 +323,7 @@ func TestReconnectingAfterALossOpensAFreshSession(t *testing.T) {
 	if current == nil {
 		t.Fatal("reconnecting left no session")
 	}
-	if !current.Session.Capabilities.Has(entities.CapabilityBraille) {
+	if !current.Session.Features.Has(entities.FeatureQueryBraille) {
 		t.Error("the reconnected session did not pick up the newly announced braille")
 	}
 	if state := h.controller.Status().State; state != entities.Connected {
@@ -358,7 +358,7 @@ func TestListJoinsTheConfiguredReadersWithTheProbe(t *testing.T) {
 
 func TestTheHeartbeatProvesTheConnectionOnASchedule(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech)
+	built := h.connected("nvda", entities.FeatureQuerySpeech)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestTheHeartbeatProvesTheConnectionOnASchedule(t *testing.T) {
 
 func TestTheHeartbeatRetractsTheToolsWhenTheConnectionHasDied(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech)
+	built := h.connected("nvda", entities.FeatureQuerySpeech)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -422,7 +422,7 @@ func TestTheHeartbeatIsHarmlessWithNoSession(t *testing.T) {
 
 func TestClosingTheControllerEndsALiveSession(t *testing.T) {
 	h := newHarness(t)
-	built := h.connected("nvda", entities.CapabilitySpeech)
+	built := h.connected("nvda", entities.FeatureQuerySpeech)
 	if _, err := h.controller.Connect("nvda", silent()); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}

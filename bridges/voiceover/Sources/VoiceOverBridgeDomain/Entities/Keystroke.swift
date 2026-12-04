@@ -1,60 +1,51 @@
-// ROLE: entity, what a keystroke id means, parsed once before anything is posted at the machine.
-// USED BY: CommandVocabulary, and through it the PressGesture handler; keycodes and the keyboard
-// layout belong to the KeyPresser adapter, never here.
-// Every token accepted here names the same physical key on NVDA, the contract's other reader; a
-// token naming a different key there, such as `delete`, is refused by name. `vo` is the one
-// exception: each bridge resolves its own reader's modifier symbol.
+// ROLE: entity, what a keystroke id means, parsed against the macOS table of `KeyNotation` before anything is
+// posted at the machine.
+// USED BY: CommandVocabulary, and through it the PressGesture handler; keycodes and the keyboard layout belong
+// to the KeyPresser adapter, never here.
+// It accepts and refuses exactly what the contract's `parse_gesture` does for macOS, plus the two refusals
+// only a bridge can make: `sr` on a machine whose reader key cannot be pressed, and, in the handler, a
+// character the layout cannot produce.
 
 import Foundation
+import ScreenReaderWire
 
-/// A keystroke id that is not one, and why.
-/// Carries the id so an agent sending a batch learns which one was refused.
+/// A keystroke id that is not one, and why; carries the id so an agent sending a batch learns which one.
 public struct KeystrokeMalformed: Error, Equatable, CustomStringConvertible {
 	public let id: String
+	public let refusal: GestureRefusal
 	public let reason: String
 
-	public init(id: String, reason: String) {
+	public init(id: String, refusal: GestureRefusal, reason: String) {
 		self.id = id
+		self.refusal = refusal
 		self.reason = reason
 	}
 
 	public var description: String {
-		"'\(id)' is not a keystroke this bridge can press: \(reason)"
+		"'\(id)': \(reason)"
 	}
 }
 
-/// One or more keys, pressed together with zero or more modifiers held.
+/// Zero or more keys pressed together while zero or more modifiers are held.
 /// A discrete press and release: nothing is held across gestures, and there is no key repeat.
 public struct Keystroke: Equatable, Sendable {
-	/// The modifiers this bridge knows, in the order `described` writes them.
+	/// The modifiers macOS names, in the order `described` writes them; each raw value is the table's name.
 	public enum Modifier: String, CaseIterable, Sendable {
 		case fn
 		case control
 		case option
 		case shift
 		case command
-
-		/// Parse one already-lower-cased token, or answer nil if it names no
-		/// modifier this bridge knows.
-		public init?(token: String) {
-			switch token {
-			case "alt": self = .option
-			default:
-				guard let known = Modifier(rawValue: token) else { return nil }
-				self = known
-			}
-		}
 	}
 
-	/// A key whose position is the same on every layout.
-	/// Named keys skip the layout, which only a character needs; each case is spelled as NVDA spells it.
-	public enum NamedKey: Hashable, Sendable {
+	/// A key whose position is the same on every layout; each raw value is the macOS table's name for it.
+	public enum NamedKey: String, CaseIterable, Sendable {
 		case space
-		case enter
+		case returnKey = "return"
 		case tab
 		case escape
-		/// This machine's Delete key, which erases backwards; see `ambiguousKeyNames`.
-		case backspace
+		/// The key Apple calls Delete, which erases backward.
+		case delete
 		case forwardDelete
 		case leftArrow
 		case rightArrow
@@ -64,85 +55,40 @@ public struct Keystroke: Equatable, Sendable {
 		case end
 		case pageUp
 		case pageDown
-		/// `f1` through `f20`.
-		case function(Int)
-
-		/// The largest function key macOS names.
-		public static let highestFunctionKey = 20
-
-		/// Parse one already-lower-cased token, or answer nil if it names no key.
-		/// The first spelling in each case is NVDA's and is what `described` emits.
-		public init?(token: String) {
-			switch token {
-			case "space": self = .space
-			case "enter", "return": self = .enter
-			case "tab": self = .tab
-			case "escape", "esc": self = .escape
-			case "backspace": self = .backspace
-			case "forwarddelete": self = .forwardDelete
-			case "leftarrow", "left": self = .leftArrow
-			case "rightarrow", "right": self = .rightArrow
-			case "uparrow", "up": self = .upArrow
-			case "downarrow", "down": self = .downArrow
-			case "home": self = .home
-			case "end": self = .end
-			case "pageup": self = .pageUp
-			case "pagedown": self = .pageDown
-			default:
-				guard token.first == "f", token.count >= 2 else { return nil }
-				guard let number = Int(token.dropFirst()),
-					number >= 1, number <= Self.highestFunctionKey
-				else { return nil }
-				self = .function(number)
-			}
-		}
-
-		/// NVDA's spelling, the first accepted above, so parsing a `described` id round-trips.
-		public var described: String {
-			switch self {
-			case .space: return "space"
-			case .enter: return "enter"
-			case .tab: return "tab"
-			case .escape: return "escape"
-			case .backspace: return "backspace"
-			case .forwardDelete: return "forwardDelete"
-			case .leftArrow: return "leftArrow"
-			case .rightArrow: return "rightArrow"
-			case .upArrow: return "upArrow"
-			case .downArrow: return "downArrow"
-			case .home: return "home"
-			case .end: return "end"
-			case .pageUp: return "pageUp"
-			case .pageDown: return "pageDown"
-			case .function(let number): return "f\(number)"
-			}
-		}
+		case capsLock
+		case f1, f2, f3, f4, f5, f6, f7, f8, f9, f10
+		case f11, f12, f13, f14, f15, f16, f17, f18, f19, f20
+		case numpad0, numpad1, numpad2, numpad3, numpad4, numpad5, numpad6, numpad7, numpad8, numpad9
+		case numpadPlus
+		case numpadMinus
+		case numpadMultiply
+		case numpadDivide
+		case numpadDecimal
+		case numpadEnter
 	}
 
 	/// What is actually pressed, once the modifiers are accounted for.
 	public enum Key: Equatable, Sendable {
 		/// A character the active layout has to be asked about, lower-cased by the parser.
 		case character(Character)
-		/// A key in the same physical place on every keyboard.
 		case named(NamedKey)
 
 		public var described: String {
 			switch self {
-			case .character(let character): return String(character)
-			case .named(let key): return key.described
+			case .character(let character): return character == "+" ? "plus" : String(character)
+			case .named(let key): return key.rawValue
 			}
 		}
 	}
 
 	public let modifiers: Set<Modifier>
 
-	/// The keys held together, in the order written: the adapter presses them down in this order and
-	/// releases them in reverse.
-	/// `parse` never produces an empty list; a hand-built empty one holds the modifiers and presses nothing.
+	/// The keys held together, in the order written: the adapter presses them down in this order and releases
+	/// them in reverse. Empty means the modifiers are pressed alone.
 	public let keys: [Key]
 
-	/// Whether the chord holds every modifier this machine's reader uses for its own commands, so `vo+m`
-	/// and `control+option+m` are the same fact; false when the reader's modifier is Caps Lock or unknown.
+	/// Whether the chord holds every modifier this machine's reader uses for its own commands, so `sr+m` and
+	/// `control+option+m` are the same fact; false when the reader's key is Caps Lock or unknown.
 	public let holdsReaderModifier: Bool
 
 	public init(modifiers: Set<Modifier>, keys: [Key], holdsReaderModifier: Bool = false) {
@@ -151,87 +97,80 @@ public struct Keystroke: Equatable, Sendable {
 		self.holdsReaderModifier = holdsReaderModifier
 	}
 
-	/// Parse `command+l` or `h`, or say by name why it is not a keystroke.
-	/// `vo` is resolved against `readerModifier` here or the parse fails, so the adapter never sees it.
+	/// This reader's name as `hello` reports it, which picks its own spelling of the reader key.
+	public static let readerName = "voiceover"
+
+	/// This reader's own spelling of `KeyNotation.readerKey`: `vo`.
+	public static let readerKeyAlias = KeyNotation.readerKeyAliases[readerName] ?? ""
+
+	static let table = KeyNotation.macos
+
+	/// Parse `command+l`, `sr+f7` or `h`, or say by name why it is not a keystroke.
+	/// `sr` is resolved against `readerModifier` here or the parse fails, so the adapter never sees it.
 	public static func parse(_ id: String, readerModifier: ModifierSetting) throws -> Keystroke {
-		let lowered = id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-		let tokens = lowered.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
-		guard !tokens.isEmpty, !tokens.contains(where: \.isEmpty) else {
-			throw KeystrokeMalformed(
-				id: id,
-				reason: "one of its parts is empty -- write \"command+l\", not \"command+\" or "
-					+ "\"command++l\". A literal '+' key is not expressible here; press it as a "
-					+ "character with `type_text`"
-			)
+		func refuse(_ refusal: GestureRefusal, _ why: String) -> KeystrokeMalformed {
+			KeystrokeMalformed(id: id, refusal: refusal, reason: why)
+		}
+
+		guard !id.isEmpty, !id.contains(where: \.isWhitespace) else {
+			throw refuse(.malformed, "a gesture id has no spaces; join keys pressed together with +")
+		}
+		let tokens = id.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+		guard !tokens.contains(where: \.isEmpty) else {
+			throw refuse(.malformed, "a + with no key beside it; the + key itself is written 'plus'")
+		}
+
+		var written: [String] = []
+		var keys: [Key] = []
+		for token in tokens {
+			let lowered = token.lowercased()
+			if token.count > 1, token.contains(":"), let colon = id.firstIndex(of: ":") {
+				let rest = String(id[id.index(after: colon)...])
+				throw refuse(.sourcePrefix, "there is no source prefix; write '\(rest)'")
+			}
+			if let modifier = modifierName(lowered) {
+				guard keys.isEmpty else {
+					throw refuse(
+						.modifierAfterKey, "modifiers come before keys, and '\(token)' follows one")
+				}
+				guard !written.contains(modifier) else {
+					throw refuse(.repeated, "'\(token)' is written twice")
+				}
+				written.append(modifier)
+				continue
+			}
+			guard let key = keyNamed(token, lowered) else {
+				throw unknown(token, lowered, refuse)
+			}
+			guard !keys.contains(key) else {
+				throw refuse(.repeated, "'\(token)' is written twice")
+			}
+			keys.append(key)
 		}
 
 		var modifiers: Set<Modifier> = []
-		var index = 0
-		// The last token is never a modifier, so `command+shift` fails as a keystroke with no key.
-		while index < tokens.count - 1, isModifierToken(tokens[index]) {
-			modifiers.formUnion(try resolveModifier(tokens[index], in: id, readerModifier))
-			index += 1
-		}
-
-		var keys: [Key] = []
-		for (offset, token) in tokens[index...].enumerated() {
-			// A modifier after a key stays a named failure: reordering would hide a typo where a key is pressed.
-			if !keys.isEmpty, isModifierToken(token) {
-				throw KeystrokeMalformed(id: id, reason: reasonModifierAfterKey(token))
+		for name in written {
+			if name == KeyNotation.readerKey {
+				guard let readers = readerModifierKeys(readerModifier) else {
+					throw refuse(.readerKeyUnresolved, reasonReaderKeyUnresolved(readerModifier))
+				}
+				modifiers.formUnion(readers)
+			} else if let modifier = Modifier(rawValue: name) {
+				modifiers.insert(modifier)
 			}
-			keys.append(
-				try parseKey(token, in: id, isLast: index + offset == tokens.count - 1))
 		}
-
 		return Keystroke(
 			modifiers: modifiers,
 			keys: keys,
 			holdsReaderModifier: holdsReaderModifier(modifiers, readerModifier))
 	}
 
-	/// The modifiers this machine's reader holds its own commands with, or nil
-	/// when the machine does not say.
-	/// The single place this mapping lives, so `vo` and `holdsReaderModifier` cannot drift apart.
+	/// The modifiers this machine's reader holds its own commands with, or nil when the machine does not say.
+	/// The single place this mapping lives, so `sr` and `holdsReaderModifier` cannot drift apart.
 	public static func readerModifierKeys(_ setting: ModifierSetting) -> Set<Modifier>? {
 		switch setting {
 		case .controlOption, .controlOptionOrCapsLock: return [.control, .option]
 		case .capsLock, .unknown: return nil
-		}
-	}
-
-	/// Whether a modifier set holds every modifier the reader claims.
-	private static func holdsReaderModifier(
-		_ modifiers: Set<Modifier>, _ setting: ModifierSetting
-	) -> Bool {
-		guard let readers = readerModifierKeys(setting), !readers.isEmpty else { return false }
-		return readers.isSubset(of: modifiers)
-	}
-
-	/// The token that means "the modifier this reader's own commands are held
-	/// with", whatever that is on this machine.
-	public static let readerModifierToken = "vo"
-
-	/// Whether a token occupies a modifier position, which `vo` does though it is not a `Modifier`.
-	private static func isModifierToken(_ token: String) -> Bool {
-		Modifier(token: token) != nil || token == readerModifierToken
-	}
-
-	/// One modifier token as the set of real modifiers it stands for.
-	/// `vo` is refused, never approximated, when the reader's modifier is Caps Lock alone or could not
-	/// be read: `control+option` would then press keys that mean nothing here.
-	private static func resolveModifier(
-		_ token: String, in id: String, _ readerModifier: ModifierSetting
-	) throws -> Set<Modifier> {
-		guard token == readerModifierToken else {
-			guard let modifier = Modifier(token: token) else { return [] }
-			return [modifier]
-		}
-		if let readers = readerModifierKeys(readerModifier) { return readers }
-		switch readerModifier {
-		case .capsLock:
-			throw KeystrokeMalformed(id: id, reason: reasonModifierIsCapsLock)
-		default:
-			throw KeystrokeMalformed(id: id, reason: reasonModifierUnknown)
 		}
 	}
 
@@ -242,105 +181,118 @@ public struct Keystroke: Equatable, Sendable {
 		return (held + keys.map(\.described)).joined(separator: "+")
 	}
 
-	/// One key token, or why it is not one.
-	/// `isLast` picks the diagnosis, never the outcome: an unknown token before the last is told about
-	/// modifiers.
-	private static func parseKey(_ token: String, in id: String, isLast: Bool) throws -> Key {
-		if token == readerModifierToken {
-			throw KeystrokeMalformed(
-				id: id,
-				reason: "\"vo\" is the reader's own modifier and a keystroke needs a key beside it "
-					+ "-- \"vo+m\" for the menu bar, \"vo+shift+w\" to read the window. On its own it "
-					+ "presses nothing"
-			)
+	private static func holdsReaderModifier(
+		_ modifiers: Set<Modifier>, _ setting: ModifierSetting
+	) -> Bool {
+		guard let readers = readerModifierKeys(setting), !readers.isEmpty else { return false }
+		return readers.isSubset(of: modifiers)
+	}
+
+	/// The table's name for a modifier token, `sr` for the reader key in either spelling, or nil.
+	private static func modifierName(_ lowered: String) -> String? {
+		if lowered == KeyNotation.readerKey || lowered == readerKeyAlias {
+			return KeyNotation.readerKey
 		}
-		if let reason = ambiguousKeyNames[token] {
-			throw KeystrokeMalformed(id: id, reason: reason)
+		return table.modifiers[lowered]
+	}
+
+	private static func keyNamed(_ token: String, _ lowered: String) -> Key? {
+		if lowered == "plus" { return .character("+") }
+		if token.count == 1, let original = token.first {
+			return .character(lowered.count == 1 ? (lowered.first ?? original) : original)
 		}
-		if let named = NamedKey(token: token) { return .named(named) }
-		let characters = Array(token)
-		guard characters.count == 1, let character = characters.first else {
-			guard isLast else {
-				throw KeystrokeMalformed(id: id, reason: reasonNoSuchModifier(token))
+		guard let name = table.keys[lowered], let named = NamedKey(rawValue: name) else { return nil }
+		return .named(named)
+	}
+
+	private static func unknown(
+		_ token: String, _ lowered: String,
+		_ refuse: (GestureRefusal, String) -> KeystrokeMalformed
+	) -> KeystrokeMalformed {
+		if KeyNotation.readerKeyAliases.values.contains(lowered) {
+			return refuse(
+				.otherReader,
+				"'\(token)' is another screen reader's key; write '\(KeyNotation.readerKey)' or "
+					+ "'\(readerKeyAlias)'")
+		}
+		if let name = table.corrections[lowered] {
+			return refuse(
+				.notOnPlatform, "'\(token)' is not a macOS key name; macOS calls that key '\(name)'")
+		}
+		for (platform, other) in KeyNotation.platforms where platform != .macos {
+			if other.modifiers[lowered] != nil {
+				let own = Set(table.modifiers.values).sorted().joined(separator: ", ")
+				return refuse(
+					.notOnPlatform,
+					"'\(token)' is not a macOS key; macOS's modifiers are \(own), and "
+						+ "\(KeyNotation.readerKey) for the screen reader's")
 			}
-			throw KeystrokeMalformed(
-				id: id,
-				reason: "'\(token)' is neither a single character nor a key this bridge names. It "
-					+ "names space, enter, tab, escape, backspace, forwardDelete, the four arrows "
-					+ "(leftArrow, rightArrow, upArrow, downArrow), home, end, pageUp, pageDown and "
-					+ "f1 to f\(NamedKey.highestFunctionKey)"
-			)
+			if other.keys[lowered] != nil {
+				return refuse(.notOnPlatform, "'\(token)' does not exist on macOS")
+			}
 		}
-		return .character(character)
+		if token.contains("-") {
+			let rewrite = lowered.replacingOccurrences(of: "-", with: "+")
+			return refuse(
+				.unknownName,
+				"'\(token)' is not a key name on macOS; keys pressed together are joined with +, "
+					+ "as in '\(rewrite)'")
+		}
+		let near = nearestNames(to: lowered)
+		let hint = near.isEmpty ? "" : "; did you mean \(near.joined(separator: ", "))?"
+		return refuse(.unknownName, "'\(token)' is not a key name on macOS\(hint)")
 	}
 
-	/// Why `vo` cannot be pressed on a machine bound to Caps Lock; it also says `control+option` is not
-	/// the substitute.
-	private static let reasonModifierIsCapsLock =
-		"\"vo\" is the VoiceOver modifier, and on this machine it is bound to CAPS LOCK alone -- "
-		+ "read from the reader's own preferences, not assumed. This bridge cannot synthesize that "
-		+ "-- measured 2026-09-02, and it is a property of the platform rather than a gap here: "
-		+ "Caps Lock is a system-level toggle, a posted `CGEvent` cannot hold it, and the reader "
-		+ "never sees the chord (the letter reached the focused application instead). Reaching it "
-		+ "would take HID-level remapping, which is not something to do to somebody's keyboard, "
-		+ "and \"control+option\" is NOT a substitute here: those two keys are not the modifier on "
-		+ "this machine and pressing them would do something else entirely. Send the reader's own "
-		+ "command name instead (\"go to menu bar\", \"read contents of window\"), which works "
-		+ "whatever the modifier is bound to and costs no permission -- or ask the person at this "
-		+ "machine to set the modifier to Control-Option in VoiceOver Utility > Commands"
-
-	/// Why `vo` cannot be pressed when the machine would not say what it is bound
-	/// to.
-	private static let reasonModifierUnknown =
-		"\"vo\" is the VoiceOver modifier, and this bridge could not read what it is bound to on "
-		+ "this machine -- VoiceOver's preferences could not be read, or hold a value this bridge "
-		+ "does not know. It will not guess: Control-Option and Caps Lock are both possible, and "
-		+ "pressing the wrong one presses something else with total confidence. Send the reader's "
-		+ "own command name, which works whatever the modifier is bound to"
-
-	/// Key names refused rather than mapped: `delete` erases backwards here and forwards on NVDA.
-	private static let ambiguousKeyNames: [String: String] = [
-		"delete":
-			"'delete' names a different key on each of this contract's readers, so this bridge will "
-			+ "not guess. On this machine the Delete key erases BACKWARDS, which is \"backspace\" "
-			+ "here; on NVDA \"delete\" is the forward delete, which is \"forwardDelete\" here. Say "
-			+ "which you meant -- or send the reader's own \"delete key\" command, which erases "
-			+ "backwards and costs no permission",
-		"insert":
-			"this keyboard has no Insert key. It is NVDA's own modifier and a key its users press "
-			+ "constantly; there is nothing here to press. THE COUNTERPART ON THIS READER IS "
-			+ "\"vo\" -- write \"vo+m\" where you would have written \"insert+m\", and this bridge "
-			+ "resolves it against what the person has actually bound their VoiceOver modifier to",
-	]
-
-	/// Why a modifier may not follow a key, and how to write what was probably
-	/// meant.
-	private static func reasonModifierAfterKey(_ token: String) -> String {
-		"'\(token)' is a modifier, and a modifier may not follow a key: the modifiers come first "
-			+ "and the keys LAST, so \"command+l\" and not \"l+command\". This bridge does not "
-			+ "reorder them, because the one place not to hide a typo is the one that presses a "
-			+ "key. If you meant two ordinary keys held together, every part after the modifiers "
-			+ "has to be a key -- \"leftArrow+rightArrow\""
+	/// Up to three listed names at least 0.6 alike by the Ratcliff-Obershelp measure, most alike first.
+	static func nearestNames(to lowered: String) -> [String] {
+		let known = Set(table.modifiers.values).union(table.keys.values).union([KeyNotation.readerKey])
+		let scored = known.map { (name: $0, score: similarity(lowered, $0.lowercased())) }
+		let close = scored.filter { $0.score >= 0.6 }
+		let ranked = close.sorted { $0.score != $1.score ? $0.score > $1.score : $0.name < $1.name }
+		return ranked.prefix(3).map { $0.name }
 	}
 
-	/// Why a token is not a modifier here, naming the fix where there is one.
-	private static func reasonNoSuchModifier(_ token: String) -> String {
-		switch token {
-		case "nvda":
-			return "there is no NVDA key on this machine. THE COUNTERPART HERE IS \"vo\", the "
-				+ "VoiceOver modifier -- write \"vo+m\" where you would have written \"NVDA+m\", and "
-				+ "this bridge resolves it against what the person has actually bound it to, exactly "
-				+ "as NVDA resolves its own"
-		case "windows", "win":
-			return "there is no Windows key on this machine; the key in that place is \"command\""
-		default:
-			return "'\(token)' is not a modifier this bridge knows, and it names no key either. "
-				+ "It knows the modifiers "
-				+ (Modifier.allCases.map(\.rawValue) + [readerModifierToken]).joined(separator: ", ")
-				+ " (\"alt\" for option, and \"vo\" for the reader's own modifier), and they come "
-				+ "first -- every part after them is a key, so \"command+l\" and not \"l+command\" is "
-				+ "the spelling to write. Two ordinary keys held together are written the same way: "
-				+ "\"leftArrow+rightArrow\""
+	private static func similarity(_ first: String, _ second: String) -> Double {
+		let left = Array(first)
+		let right = Array(second)
+		guard !left.isEmpty || !right.isEmpty else { return 1 }
+		return 2 * Double(matching(left[...], right[...])) / Double(left.count + right.count)
+	}
+
+	private static func matching(_ left: ArraySlice<Character>, _ right: ArraySlice<Character>) -> Int {
+		var best = (left: left.startIndex, right: right.startIndex, size: 0)
+		for i in left.indices {
+			for j in right.indices {
+				var size = 0
+				while i + size < left.endIndex, j + size < right.endIndex,
+					left[i + size] == right[j + size]
+				{
+					size += 1
+				}
+				if size > best.size { best = (left: i, right: j, size: size) }
+			}
+		}
+		guard best.size > 0 else { return 0 }
+		return best.size
+			+ matching(left[left.startIndex..<best.left], right[right.startIndex..<best.right])
+			+ matching(left[(best.left + best.size)...], right[(best.right + best.size)...])
+	}
+
+	private static func reasonReaderKeyUnresolved(_ setting: ModifierSetting) -> String {
+		switch setting {
+		case .capsLock:
+			return "the screen reader's key ('\(KeyNotation.readerKey)', or '\(readerKeyAlias)') is "
+				+ "bound to Caps Lock alone on this machine, read from VoiceOver's own preferences. A "
+				+ "posted keyboard event cannot hold Caps Lock, so this bridge cannot press it, and "
+				+ "'control+option' is not a substitute: those keys are not the modifier here. Nothing "
+				+ "was pressed. Ask the person at this machine to let the VoiceOver modifier include "
+				+ "Control-Option, in VoiceOver Utility > Commands"
+		case .controlOption, .controlOptionOrCapsLock, .unknown:
+			return "the screen reader's key ('\(KeyNotation.readerKey)', or '\(readerKeyAlias)') "
+				+ "could not be read on this machine: VoiceOver's preferences could not be read, or "
+				+ "hold a value this bridge does not know. It will not guess, because Control-Option "
+				+ "and Caps Lock are both possible and the wrong one presses something else. Nothing "
+				+ "was pressed"
 		}
 	}
 }

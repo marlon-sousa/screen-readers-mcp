@@ -21,7 +21,7 @@ def main() -> int:
 		print("baseline.json already matches schema.json; nothing to freeze.")
 		return 0
 	shutil.copyfile(SCHEMA, BASELINE)
-	print(f"Froze {SCHEMA.relative_to(ROOT)} as {BASELINE.relative_to(ROOT)}; commit it with the version bump.")
+	print(f"Froze {SCHEMA.relative_to(ROOT)} as {BASELINE.relative_to(ROOT)}; commit it with the bump.")
 	return 0
 
 

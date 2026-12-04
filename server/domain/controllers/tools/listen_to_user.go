@@ -36,7 +36,7 @@ var _ Tool = (*ListenToUser)(nil)
 
 func (t *ListenToUser) Name() string { return "listen_to_user" }
 
-func (t *ListenToUser) Capability() entities.Capability { return entities.CapabilityConverse }
+func (t *ListenToUser) Feature() entities.Feature { return entities.FeatureInteractListen }
 
 func (t *ListenToUser) Description() string {
 	return "Read what the human at the reader has sent you, unasked. They can stop you at any " +

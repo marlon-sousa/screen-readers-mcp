@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the LogReader port (the `log` capability).
+// screenreader-mcp domain -- the LogReader port (the `query.log` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, the `log` capability group: every command that reads or configures the reader's diagnostic log.
+// ROLE: domain port, the `query.log` feature: every command that reads the reader's diagnostic log.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
-// USED BY: the get_log, set_log_level, get_log_position and wait_for_log tool controllers.
-// HANDED OUT BY: the handshake, only when the reader announced `log`.
+// USED BY: the get_log, get_log_position and wait_for_log tool controllers.
+// HANDED OUT BY: the handshake, only when the reader listed `query.log`.
 
 package ports
 
@@ -61,16 +61,8 @@ type LogMatch struct {
 	Text string
 }
 
-type LogLevelResult struct {
-	Level    string `json:"level"`
-	Previous string `json:"previous"`
-}
-
 type LogReader interface {
 	GetLog(params GetLogParams) (LogSliceResult, error)
-
-	// SetLogLevel works forwards only; records never emitted cannot be recovered.
-	SetLogLevel(level string) (LogLevelResult, error)
 
 	LogPosition() (LogPosition, error)
 

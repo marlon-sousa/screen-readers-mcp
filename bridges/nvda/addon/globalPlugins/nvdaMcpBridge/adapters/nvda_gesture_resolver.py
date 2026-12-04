@@ -23,7 +23,7 @@ from ..domain.ports.gesture_resolver import (
 	GestureResolver,
 	ResolvedCommand,
 )
-from .keyboard_gesture_name import press_order
+from .keyboard_gesture_name import notation_id
 from .nvda_main_thread import run_on_main
 
 _CATEGORIES: dict[str, str] = {
@@ -89,7 +89,7 @@ class NvdaGestureResolver(GestureResolver):
 
 	@staticmethod
 	def _keyboard_gestures(identifiers: list[str], layout: str) -> list[str]:
-		"""Touch and braille bindings are dropped, because pressGesture sends keystrokes only."""
+		"""Touch, braille and bindings the key notation cannot spell are dropped, never shown wrongly."""
 		kept: list[str] = []
 		for identifier in identifiers:
 			source, _, keys = identifier.partition(":")
@@ -97,7 +97,7 @@ class NvdaGestureResolver(GestureResolver):
 				continue
 			if source != "kb" and source != f"kb({layout})":
 				continue
-			pressable = press_order(keys)
-			if pressable not in kept:
+			pressable = notation_id(keys)
+			if pressable is not None and pressable not in kept:
 				kept.append(pressable)
 		return kept

@@ -23,10 +23,10 @@ struct EnvelopeTests {
 	func paramsAsATypedShape() throws {
 		let request = try WireJSON.decode(
 			Request.self,
-			#"{"id":3,"cmd":"pressGesture","params":{"gestures":["kb:tab"]}}"#
+			#"{"id":3,"cmd":"pressGesture","params":{"gestures":["tab"]}}"#
 		)
 		let params = try request.params(as: PressGestureParams.self)
-		#expect(params.gestures == ["kb:tab"])
+		#expect(params.gestures == ["tab"])
 		#expect(params.graceMs == 100)
 	}
 
@@ -71,5 +71,28 @@ struct EnvelopeTests {
 	func explicitNullResultIsASuccess() throws {
 		let response = try WireJSON.decode(Response.self, #"{"id":9,"result":null}"#)
 		#expect(try response.outcome() == .success(.null))
+	}
+
+	@Test("an error with no `data` decodes with none, as one from a peer older than the field does")
+	func errorDataDefaultsToEmpty() throws {
+		let error = try WireJSON.decode(ErrorInfo.self, #"{"message":"nope"}"#)
+		#expect(error.code == nil)
+		#expect(error.data.isEmpty)
+	}
+
+	@Test("a refused gesture carries its code and the details of it")
+	func invalidGestureCarriesItsData() throws {
+		let json = #"{"message":"no","code":"invalidGesture","data":{"gesture":"kb:h","reason":"sourcePrefix"}}"#
+		let error = try WireJSON.decode(ErrorInfo.self, json)
+		#expect(error.code == .invalidGesture)
+		#expect(error.data == ["gesture": "kb:h", "reason": "sourcePrefix"])
+		#expect(try WireJSON.roundTrip(error) == error)
+	}
+
+	@Test("a code a newer peer invented still reads as an error, with its message")
+	func unknownCodeIsKept() throws {
+		let error = try WireJSON.decode(ErrorInfo.self, #"{"message":"later","code":"somethingNew"}"#)
+		#expect(error.code == ErrorCode(rawValue: "somethingNew"))
+		#expect(error.message == "later")
 	}
 }

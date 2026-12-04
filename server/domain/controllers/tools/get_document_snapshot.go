@@ -18,8 +18,8 @@ var _ Tool = (*GetDocumentSnapshot)(nil)
 
 func (t *GetDocumentSnapshot) Name() string { return "get_document_snapshot" }
 
-func (t *GetDocumentSnapshot) Capability() entities.Capability {
-	return entities.CapabilityDocument
+func (t *GetDocumentSnapshot) Feature() entities.Feature {
+	return entities.FeatureQueryPage
 }
 
 func (t *GetDocumentSnapshot) Description() string {

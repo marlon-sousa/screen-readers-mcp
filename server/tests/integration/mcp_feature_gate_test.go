@@ -1,14 +1,15 @@
 //go:build integration
 
-// screenreader-mcp tests -- capability enforcement, over MCP.
+// screenreader-mcp tests -- feature enforcement, over MCP.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 // ROLE: integration scenario at the MCP boundary, with everything below the client real except the bridge.
-// Enforcement is keyed on capability strings, never reader names, so every bridge here is called "nvda".
+// Enforcement is keyed on feature strings, never reader names, so every bridge here is called "nvda".
 package integration_test
 
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -27,14 +28,14 @@ var everyGatedTool = []string{
 	"wait_for_user_reply",
 }
 
-// The empty slice is non-nil on purpose: nil in BridgeOptions means every capability.
-func nvda(capabilities ...wire.Capability) testsupport.BridgeOptions {
-	if capabilities == nil {
-		capabilities = []wire.Capability{}
+// The empty slice is non-nil on purpose: nil in BridgeOptions means every feature.
+func nvda(features ...wire.Feature) testsupport.BridgeOptions {
+	if features == nil {
+		features = []wire.Feature{}
 	}
 	return testsupport.BridgeOptions{
-		Reader:       wire.ReaderInfo{Name: "nvda", Version: "2026.1"},
-		Capabilities: capabilities,
+		Reader:   wire.ReaderInfo{Name: "nvda", Version: "2026.1"},
+		Features: features,
 	}
 }
 
@@ -109,7 +110,7 @@ func TestTheAdvertisedListIsIdenticalBeforeDuringAndAfterASession(t *testing.T) 
 
 func TestAReaderWithoutBrailleIsRefusedTheBrailleToolWithAReason(t *testing.T) {
 	h := testsupport.StartMCP(t, nvda(
-		wire.CapabilitySpeech, wire.CapabilityGestures, wire.CapabilityFocus,
+		wire.FeatureQuerySpeech, wire.FeatureInputKeys, wire.FeatureQueryFocus,
 	))
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
@@ -124,14 +125,17 @@ func TestAReaderWithoutBrailleIsRefusedTheBrailleToolWithAReason(t *testing.T) {
 	if !result.IsError {
 		t.Fatal("get_braille succeeded on a reader with no braille")
 	}
-	if !strings.Contains(result.Text, "braille") {
-		t.Errorf("error = %q, want the missing capability named", result.Text)
+	if !strings.Contains(result.Text, "query.braille") {
+		t.Errorf("error = %q, want the missing feature named", result.Text)
+	}
+	if want := map[string]string{"error": "featureNotOffered", "feature": "query.braille"}; !maps.Equal(result.Failure, want) {
+		t.Errorf("failure block = %v, want %v", result.Failure, want)
 	}
 	if !strings.Contains(result.Text, "nvda") {
 		t.Errorf("error = %q, want the connected reader named", result.Text)
 	}
 	if strings.Contains(result.Text, "unknown tool") {
-		t.Errorf("error = %q, want a capability error rather than the SDK's "+
+		t.Errorf("error = %q, want a feature error rather than the SDK's "+
 			"unknown-tool answer", result.Text)
 	}
 
@@ -155,34 +159,34 @@ func TestAReaderAnnouncingNothingCanBeDrivenThroughNothing(t *testing.T) {
 			t.Errorf("%s left the list; the advertised surface is a constant", name)
 		}
 		if got := h.Call(t, name, map[string]any{"since_index": 0}); !got.IsError {
-			t.Errorf("%s ran for a reader that announced no capabilities at all", name)
+			t.Errorf("%s ran for a reader that announced no features at all", name)
 		}
 	}
 }
 
-func TestAnUnknownAnnouncedCapabilityIsIgnoredButStillReported(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilitySpeech, wire.Capability("telepathy")))
+func TestAnUnknownListedFeatureIsIgnoredButStillReported(t *testing.T) {
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQuerySpeech, wire.Feature("telepathy")))
 
 	result := h.Connect(t)
 	if result.IsError {
-		t.Fatalf("an unknown capability broke the handshake: %s", result.Text)
+		t.Fatalf("an unknown feature broke the handshake: %s", result.Text)
 	}
 
 	var connected struct {
-		Capabilities []string `json:"capabilities"`
+		Features []string `json:"features"`
 	}
 	result.Decode(t, &connected)
-	if !slices.Contains(connected.Capabilities, "telepathy") {
-		t.Errorf("capabilities = %v, want the unknown one retained and reported",
-			connected.Capabilities)
+	if !slices.Contains(connected.Features, "telepathy") {
+		t.Errorf("features = %v, want the unknown one retained and reported",
+			connected.Features)
 	}
 	if !h.Advertises(t, "get_speech") {
-		t.Error("the known capability was not honoured alongside the unknown one")
+		t.Error("the known feature was not honoured alongside the unknown one")
 	}
 }
 
 func TestCallingAGatedToolWithNoSessionSaysToConnectFirst(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilitySpeech))
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQuerySpeech))
 
 	result := h.Call(t, "get_speech", map[string]any{"since_index": 0})
 
@@ -192,16 +196,19 @@ func TestCallingAGatedToolWithNoSessionSaysToConnectFirst(t *testing.T) {
 	if !strings.Contains(result.Text, "connect_reader") {
 		t.Errorf("error = %q, want it to name the tool that fixes this", result.Text)
 	}
+	if want := map[string]string{"error": "notConnected"}; !maps.Equal(result.Failure, want) {
+		t.Errorf("failure block = %v, want %v", result.Failure, want)
+	}
 }
 
 func TestAGenuinelyUnknownToolIsStillAProtocolError(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilitySpeech))
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQuerySpeech))
 
 	h.CallExpectingProtocolError(t, "make_coffee")
 }
 
 func TestAConnectionThatDiesMidSessionIsNoticedAndCanBeReopened(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireCapability()...))
+	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireFeature()...))
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
 	}
@@ -244,7 +251,7 @@ func TestAConnectionThatDiesMidSessionIsNoticedAndCanBeReopened(t *testing.T) {
 }
 
 func TestReaderVocabularyPassesThroughUntouched(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireCapability()...))
+	h := testsupport.StartMCP(t, nvda(testsupport.EveryWireFeature()...))
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
 	}
@@ -268,11 +275,11 @@ func TestReaderVocabularyPassesThroughUntouched(t *testing.T) {
 	})
 
 	if got := h.Call(t, "press_gesture", map[string]any{
-		"gestures": []string{"kb:NVDA+control+f7"},
+		"gestures": []string{"sr+control+f7"},
 	}); got.IsError {
 		t.Fatalf("press_gesture failed: %s", got.Text)
 	}
-	if !slices.Equal(pressed, []string{"kb:NVDA+control+f7"}) {
+	if !slices.Equal(pressed, []string{"sr+control+f7"}) {
 		t.Errorf("the bridge received %v, want the id unchanged", pressed)
 	}
 
@@ -287,7 +294,7 @@ func TestReaderVocabularyPassesThroughUntouched(t *testing.T) {
 }
 
 func TestARefusedCommandDoesNotEndTheSession(t *testing.T) {
-	h := testsupport.StartMCP(t, nvda(wire.CapabilityGestures))
+	h := testsupport.StartMCP(t, nvda(wire.FeatureInputKeys))
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
 	}
@@ -296,9 +303,12 @@ func TestARefusedCommandDoesNotEndTheSession(t *testing.T) {
 		return nil, errUnknownGesture
 	})
 
-	result := h.Call(t, "press_gesture", map[string]any{"gestures": []string{"kb:nonsense"}})
+	result := h.Call(t, "press_gesture", map[string]any{"gestures": []string{"nonsense"}})
 	if !result.IsError {
 		t.Fatal("a refused gesture reported success")
+	}
+	if want := map[string]string{"error": "failed"}; !maps.Equal(result.Failure, want) {
+		t.Errorf("failure block = %v, want %v for a refusal with no code", result.Failure, want)
 	}
 
 	if !h.Advertises(t, "press_gesture") {
@@ -314,3 +324,43 @@ func TestARefusedCommandDoesNotEndTheSession(t *testing.T) {
 }
 
 var errUnknownGesture = errors.New("unknown gesture id")
+
+func TestARefusedGestureCarriesTheBridgesReasonToTheAgent(t *testing.T) {
+	h := testsupport.StartMCP(t, nvda(wire.FeatureInputKeys))
+	if got := h.Connect(t); got.IsError {
+		t.Fatalf("connect_reader: %s", got.Text)
+	}
+	h.Bridge.Handle(wire.CommandPressGesture, func(json.RawMessage) (any, error) {
+		return nil, &testsupport.Refusal{
+			Code:    wire.ErrorCodeInvalidGesture,
+			Message: "'kb:h': there is no source prefix; write 'h'",
+			Data:    map[string]string{"gesture": "kb:h", "reason": "sourcePrefix"},
+		}
+	})
+
+	result := h.Call(t, "press_gesture", map[string]any{"gestures": []string{"kb:h"}})
+
+	if !strings.Contains(result.Text, "write 'h'") {
+		t.Errorf("error = %q, want the bridge's correction passed on", result.Text)
+	}
+	want := map[string]string{"error": "invalidGesture", "gesture": "kb:h", "reason": "sourcePrefix"}
+	if !maps.Equal(result.Failure, want) {
+		t.Errorf("failure block = %v, want %v", result.Failure, want)
+	}
+}
+
+func TestACommandWhoseFeatureWasNotListedIsNeverWritten(t *testing.T) {
+	h := testsupport.StartMCP(t, nvda(wire.FeatureQueryLog))
+	if got := h.Connect(t); got.IsError {
+		t.Fatalf("connect_reader: %s", got.Text)
+	}
+
+	result := h.Call(t, "set_log_level", map[string]any{"level": "debug"})
+
+	if want := map[string]string{"error": "featureNotOffered", "feature": "controlScreenReader.logLevel"}; !maps.Equal(result.Failure, want) {
+		t.Errorf("failure block = %v, want %v", result.Failure, want)
+	}
+	if slices.Contains(h.Bridge.Received(), wire.CommandSetLogLevel) {
+		t.Error("setLogLevel reached a bridge that never listed controlScreenReader.logLevel")
+	}
+}

@@ -167,7 +167,7 @@ def scenario_capture(server, console, checks, mode):
 
 	bookmark = server.tool("get_next_speech_index")["index"]
 	console.step(f"bookmarked speech index {bookmark}; opening the Elements List (NVDA+f7)")
-	server.tool("press_gesture", {"gestures": ["kb:NVDA+f7"]})
+	server.tool("press_gesture", {"gestures": ["sr+f7"]})
 	server.tool("wait_for_speech_to_finish", {"timeout": 3})
 
 	got = server.tool("get_speech", {"since_index": bookmark})
@@ -212,7 +212,7 @@ def scenario_capture(server, console, checks, mode):
 		"the session still answers after the timeout", "index" in still_alive, detail=str(still_alive)
 	)
 
-	server.tool("press_gesture", {"gestures": ["kb:escape"]})  # close the list
+	server.tool("press_gesture", {"gestures": ["escape"]})  # close the list
 	_disconnect(server, console)
 
 
@@ -242,7 +242,7 @@ def scenario_finddialog(server, console, checks, mode):
 
 	bookmark = server.tool("get_next_speech_index")["index"]
 	console.step("opening EnhancedFindDialog (NVDA+control+f)")
-	server.tool("press_gesture", {"gestures": ["kb:NVDA+control+f"]})
+	server.tool("press_gesture", {"gestures": ["sr+control+f"]})
 	server.tool("wait_for_speech_to_finish", {"timeout": 3})
 	opened = server.tool("get_speech", {"since_index": bookmark})
 	console.note(f"on open: {json.dumps(opened, ensure_ascii=False)}")
@@ -266,12 +266,12 @@ def scenario_finddialog(server, console, checks, mode):
 	term = console.ask("Type a search term the page contains", default="the")
 	console.step(f'typing "{term}" and searching')
 	# The field remembers the last search, so clear it and prove it is clear.
-	server.tool("press_gesture", {"gestures": ["kb:control+a", "kb:delete"]})
+	server.tool("press_gesture", {"gestures": ["control+a", "delete"]})
 	time.sleep(0.3)
 	cleared = server.tool("get_focus_info").get("value")
 	checks.check("finddialog: the field was cleared before typing", not cleared, detail=repr(cleared))
 	for ch in term:
-		server.tool("press_gesture", {"gestures": [f"kb:{ch}"]})
+		server.tool("press_gesture", {"gestures": [{" ": "space", "+": "plus"}.get(ch, ch)]})
 	time.sleep(0.3)
 	in_box = server.tool("get_focus_info").get("value")
 	console.note(f"field now holds: {in_box!r}")
@@ -281,7 +281,7 @@ def scenario_finddialog(server, console, checks, mode):
 		detail=f"expected {term!r}, got {in_box!r}",
 	)
 	mark2 = server.tool("get_next_speech_index")["index"]
-	server.tool("press_gesture", {"gestures": ["kb:enter"]})
+	server.tool("press_gesture", {"gestures": ["enter"]})
 	server.tool("wait_for_speech_to_finish", {"timeout": 3})
 	result = server.tool("get_speech", {"since_index": mark2})
 	console.note(f"on search: {json.dumps(result, ensure_ascii=False)}")
@@ -338,7 +338,7 @@ def scenario_log(server, console, checks, mode):
 
 	console.step("item 1: pressing NVDA+t (report title), then reading that command's span alone")
 	server.tool("announce", {"text": "Item one. Reading a gesture's own log span."})
-	server.tool("press_gesture", {"gestures": ["kb:NVDA+t"]})
+	server.tool("press_gesture", {"gestures": ["sr+t"]})
 	# A span closes at the next command, so give NVDA time to finish the gesture's work first.
 	time.sleep(1.5)
 	span = server.tool("get_log", {"maxEntries": 400})
@@ -431,7 +431,7 @@ def scenario_log(server, console, checks, mode):
 
 	console.step("item 5: lastSeconds:10 right after something audible, with no prior mark")
 	server.tool("announce", {"text": "Item five. Reading the last ten seconds with no mark."})
-	server.tool("press_gesture", {"gestures": ["kb:NVDA+t"]})
+	server.tool("press_gesture", {"gestures": ["sr+t"]})
 	time.sleep(1.5)
 	recent = server.tool("get_log", {"lastSeconds": 10, "maxEntries": 500})
 	console.note(f"lastSeconds 10: entries={recent.get('entries')} next={recent.get('nextPosition')}")
@@ -538,7 +538,7 @@ def scenario_logerror(server, console, checks, mode):
 	server.tool("announce", {"text": "Item six. Causing a real error to wake a waiting agent."})
 
 	console.step("opening the NVDA Python console (NVDA+control+z)")
-	server.tool("press_gesture", {"gestures": ["kb:NVDA+control+z"]})
+	server.tool("press_gesture", {"gestures": ["sr+control+z"]})
 	time.sleep(1.5)
 	focus = server.tool("get_focus_info")
 	console.note(f"focus after opening: {json.dumps(focus, ensure_ascii=False)}")
@@ -566,7 +566,7 @@ def scenario_logerror(server, console, checks, mode):
 	console.step(f"typing a line that logs an error {delay}s from now, then waiting for it")
 	# The console keeps its input across openings, and a SyntaxError goes to the console's output,
 	# not the log, so the wait would time out with nothing saying why.
-	server.tool("press_gesture", {"gestures": ["kb:control+a", "kb:delete"]})
+	server.tool("press_gesture", {"gestures": ["control+a", "delete"]})
 	time.sleep(0.4)
 	cleared = server.tool("get_focus_info").get("value")
 	console.note(f"prompt after clearing: {cleared!r}")
@@ -581,7 +581,7 @@ def scenario_logerror(server, console, checks, mode):
 		on_prompt == line,
 		detail=f"expected {line!r}, got {on_prompt!r}",
 	)
-	server.tool("press_gesture", {"gestures": ["kb:enter"]})
+	server.tool("press_gesture", {"gestures": ["enter"]})
 	time.sleep(0.4)
 	after_enter = server.tool("get_focus_info").get("value")
 	console.note(f"prompt after enter: {after_enter!r}")
@@ -614,7 +614,7 @@ def scenario_logerror(server, console, checks, mode):
 	)
 
 	console.step("closing the Python console")
-	server.tool("press_gesture", {"gestures": ["kb:escape"]})
+	server.tool("press_gesture", {"gestures": ["escape"]})
 	server.tool("announce", {"text": "Item six finished. The console is closed."})
 	_disconnect(server, console)
 
@@ -673,7 +673,7 @@ def scenario_logsilent(server, console, checks, mode):
 
 	console.step("item 9: taking a speech entry's logPosition and reading the journal around it")
 	mark = server.tool("get_log_position")["position"]
-	server.tool("press_gesture", {"gestures": ["kb:NVDA+t"]})
+	server.tool("press_gesture", {"gestures": ["sr+t"]})
 	server.tool("wait_for_speech_to_finish", {"timeout": 5})
 	last = server.tool("get_last_speech")
 	console.note(f"last speech (captured, NOT spoken): {json.dumps(last, ensure_ascii=False)}")

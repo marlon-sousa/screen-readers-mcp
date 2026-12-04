@@ -32,10 +32,20 @@ public struct ErrorInfo: Codable, Equatable, Sendable {
 	public var message: String
 	/// nil means an ordinary failure, the only kind there was before codes existed.
 	public var code: ErrorCode?
+	/// The details of `code`; empty when it has none.
+	public var data: [String: String] = [:]
 
-	public init(message: String, code: ErrorCode? = nil) {
+	public init(message: String, code: ErrorCode? = nil, data: [String: String] = [:]) {
 		self.message = message
 		self.code = code
+		self.data = data
+	}
+
+	public init(from decoder: any Decoder) throws {
+		let box = try decoder.container(keyedBy: CodingKeys.self)
+		message = try box.decode(String.self, forKey: .message)
+		code = try box.decodeIfPresent(ErrorCode.self, forKey: .code)
+		data = try box.decode([String: String].self, forKey: .data, orDefault: data)
 	}
 }
 

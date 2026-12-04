@@ -12,6 +12,7 @@ from fakes.announcer import FakeAnnouncer
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
 from fakes.loopback_transport import loopback_pair
+from fakes.machine_describer import FakeMachineDescriber
 from fakes.message_dialog import FakeMessageDialog
 from fakes.session_signals import FakeSessionSignals
 from fakes.user_prompter import FakeUserPrompter
@@ -63,13 +64,14 @@ def test_the_person_takes_the_floor_and_the_agent_must_listen(tmp_path: Path) ->
 		FakeLogCapture(),
 		FakeUserPrompter(),
 		FakeGestureResolver(),
+		FakeMachineDescriber(),
 	)
 	agent = Agent(JsonLinesChannel(agent_end))
 	session_thread = threading.Thread(target=session.run, daemon=True)
 	session_thread.start()
 	try:
 		hello = agent.result("hello", mode="silent", protocolVersion=p.PROTOCOL_VERSION)
-		assert "converse" in hello["capabilities"]
+		assert p.Feature.INTERACT_LISTEN.value in hello["features"]
 
 		dialog = FakeMessageDialog(held=True)
 		person = _person_writes(session, dialog)
@@ -126,6 +128,7 @@ def test_a_session_that_ends_while_the_person_types_closes_the_dialog(tmp_path: 
 		FakeLogCapture(),
 		FakeUserPrompter(),
 		FakeGestureResolver(),
+		FakeMachineDescriber(),
 	)
 	agent = Agent(JsonLinesChannel(agent_end))
 	session_thread = threading.Thread(target=session.run, daemon=True)

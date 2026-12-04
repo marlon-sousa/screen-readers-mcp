@@ -15,7 +15,7 @@ let readerVersion = "macOS 0.0.0-conformance"
 
 let bridgeVersion = "0.0.0-conformance"
 
-/// Keys are resolved spellings, since `vo` is expanded before the presser sees it; the probe entry uses the constant, and `vo+m` is a literal the Go driver repeats.
+/// Keys are resolved spellings, since `sr` and its alias `vo` are expanded before the presser sees them; the probe entry uses the constant, and `sr+m` is a literal the Go driver repeats.
 let harnessModifier = ModifierSetting.controlOption
 
 /// An id this harness cannot classify answers itself, so the missing speech names it.
@@ -29,7 +29,7 @@ let scriptedSpeech: [String: [String]] = [
 	resolved(ReaderEdgeSetup.captureProbeKeystroke): [
 		"conformance harness, the reader speaks"
 	],
-	resolved("vo+m"): [
+	resolved("sr+m"): [
 		"conformance harness, text area",
 		"one of two",
 	],

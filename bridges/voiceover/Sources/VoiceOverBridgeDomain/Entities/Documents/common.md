@@ -16,26 +16,32 @@ reaches the menu bar, VO-Right Arrow moves to the next item, VO-Space activates
 what the cursor is on. That is the vocabulary this document is written in, and it
 is what you should be sending:
 
-    press_gesture { gestures: ["vo+m"] }            # go to the menu bar
-    press_gesture { gestures: ["vo+rightArrow"] }   # move to the next item
-    press_gesture { gestures: ["vo+space"] }        # activate it
+    press_gesture { gestures: ["sr+m"] }            # go to the menu bar
+    press_gesture { gestures: ["sr+rightArrow"] }   # move to the next item
+    press_gesture { gestures: ["sr+space"] }        # activate it
     press_gesture { gestures: ["command+l"] }       # and the ordinary Mac chords
 
-**`vo` is read off this machine, never guessed.** VoiceOver's modifier is
+**`sr` is the screen reader's key, and `vo` is accepted for it.** `sr` is the
+one token every bridge in this contract gives to its reader's own key, so a
+gesture written with it means the reader's key on any reader; `vo` is
+VoiceOver's own name for the same key and is accepted here. `NVDA+…` is another
+reader's key and is refused, naming `sr`.
+
+**The key is read off this machine, never guessed.** VoiceOver's modifier is
 Control-Option, or Caps Lock, or either — the person chooses it in VoiceOver
 Utility — and this bridge reads their choice and presses that. What comes back in
 `pressed` is the **resolved** spelling (`control+option+m`), so the record of your
 run says which keys actually went out, and one press tells you what this machine
 is set to.
 
-If the person here has bound it to **Caps Lock alone**, `vo+…` is refused by name
+If the person here has bound it to **Caps Lock alone**, `sr+…` is refused by name
 and nothing is pressed. This bridge cannot synthesize that key, and
 `control+option+…` is not a substitute: on that machine those two keys are not the
 modifier at all, and pressing them would do something else entirely. The refusal
 says so and names the route that still works.
 
 **Keys are the only way in, and that is on purpose.** This reader will also
-dispatch its own commands by name — `go to menu bar` rather than `vo+m` — and
+dispatch its own commands by name — `go to menu bar` rather than `sr+m` — and
 this bridge used to send them. It does not any more, and the reason is the
 reason you are here. A keystroke goes out through the window server, past the
 application under test, and reaches VoiceOver's event tap, which is exactly the
@@ -46,7 +52,7 @@ while a real user is stuck — and that is the defect class you are here to find
 
 **So an id with a space in it is refused**, and the refusal names the key. If you
 have driven this bridge before, or read anything written about it, you may reach
-for `describe item in voiceover cursor`; send `vo+f3` instead. The tables further
+for `describe item in voiceover cursor`; send `sr+f3` instead. The tables further
 down give the key for every act this document names.
 
 ## Reaching an act that has no key
@@ -55,12 +61,12 @@ Some acts have no keystroke at all. Measured on macOS 15.0 on 2026-09-02: `find
 next button`, `find next text field`, `toggle web navigation dom or group`, `mute
 speech toggle` and `pause or resume speaking` ship with **no** factory binding.
 
-**You reach them the way a person does: the Commands menu.** Press `vo+h` twice,
+**You reach them the way a person does: the Commands menu.** Press `sr+h` twice,
 type the act's name, press Enter.
 
-    press_gesture { gestures: ["vo+h", "vo+h"] }
+    press_gesture { gestures: ["sr+h", "sr+h"] }
     type_text     { text: "mute speech toggle" }
-    press_gesture { gestures: ["kb:enter"] }
+    press_gesture { gestures: ["return"] }
 
 Read the speech after each step: the menu announces itself, and it announces what
 it has narrowed to as you type, so you can see whether it found the act before you
@@ -70,7 +76,7 @@ commit to it.
 machine's own language, while the names above are English. On a machine whose
 system language is not English, typing an English name may match nothing — read
 the speech, and if it has found nothing, ask the person at the machine what the
-act is called for them (`ask_user`). The rotor (`vo+u`) is the other route a
+act is called for them (`ask_user`). The rotor (`sr+u`) is the other route a
 person uses, and it is worth trying for anything about navigating by element.
 
 **If an act has neither a key nor a menu entry you can reach, say so.** That is a
@@ -78,52 +84,52 @@ finding about this reader, not a failure of yours, and it is worth writing down.
 
 ## Keystrokes: how to write one, and what it costs
 
-    vo+m       vo+shift+w      vo+command+h      command+l      kb:h
-    control+option+space       shift+command+4   kb:leftArrow+rightArrow
+    sr+m       sr+shift+w      sr+command+h      command+l      h
+    control+option+space       shift+command+4   leftArrow+rightArrow
 
-**Modifiers first, the keys last, joined by `+`.** The modifiers are `vo`,
-`command`, `control`, `option` (`alt` also works), `shift` and `fn`; case does not
-matter and neither does the order of the modifiers among themselves. A key is a
-single character, or one of these names:
+**Modifiers first, the keys last, joined by `+`.** The modifiers are `sr` (or
+`vo`), `command` (`cmd`), `control` (`ctrl`), `option` (`alt`), `shift` and
+`fn`; case does not matter and neither does the order of the modifiers among
+themselves. A key is a single character, `plus` for the `+` key, or one of these
+names, which are the ones Apple prints on the keys:
 
 | Key | Write | Also accepted |
 |---|---|---|
-| Return | `enter` | `return` |
-| The Delete key, which erases backwards | `backspace` | — |
+| Return | `return` | `enter` |
+| Delete, which erases backward | `delete` | — |
 | Forward delete | `forwardDelete` | — |
 | The arrows | `leftArrow`, `rightArrow`, `upArrow`, `downArrow` | `left`, `right`, `up`, `down` |
 | Paging | `pageUp`, `pageDown`, `home`, `end` | — |
-| The rest | `space`, `tab`, `escape` | `esc` |
+| The rest | `space`, `tab`, `escape`, `capsLock` | `esc` |
 | Function row | `f1` … `f20` | — |
+| Numeric keypad | `numpad0` … `numpad9`, `numpadPlus`, `numpadMinus`, `numpadMultiply`, `numpadDivide`, `numpadDecimal`, `numpadEnter` | — |
 
-**These are NVDA's spellings, on purpose.** Every key name this reader accepts
-names the same physical key on the other reader in this contract, so a keystroke
-that works here works there. Two names are **refused** rather than guessed at,
-because they would not:
+**`delete` is the key Apple calls Delete**, the one that erases backward —
+Command-Delete moves a file to the Trash. On Windows the same name means the key
+that erases forward, so a script that runs on both readers spells that act
+differently on each; that is the platforms disagreeing, and the notation follows
+each platform rather than papering over it. `backspace` is refused here, naming
+`delete`.
 
-- **`delete`** means a different key on each platform — this machine's Delete
-  erases backwards, Windows' erases forwards. Write `backspace` or
-  `forwardDelete`, or send the reader's own `delete key` command.
-- **`insert`** is a key this keyboard does not have. It is NVDA's own modifier,
-  and **the counterpart here is `vo`**: write `vo+m` where you would have written
-  `insert+m`. Each reader's bridge resolves its own modifier, so the two ids mean
-  the same act on two machines whose modifier keys are different.
+**A name from another platform is refused, never translated.** `windows+d`,
+`insert`, `printScreen` and the like are refused by name: Command sits where the
+Windows key does, but Command-D does not show the desktop, and pressing it as if
+it did would be a wrong key reported as success. An unknown name is refused with
+the nearest names this reader knows.
 
-**And one key has no shared spelling at all:** NVDA calls forward delete
-`delete`, which is exactly the name refused here. A script that runs on both
-readers has to spell that one key differently.
-
-- **A key with NO modifier needs the `kb:` prefix** — `kb:h`, `kb:enter`. Without
-  it the id is refused, and the refusal names the prefixed spelling. It is the
-  same spelling this bridge writes back to you in `pressed` and in the run's
-  record, and the same one the other reader in this contract uses, so one notation
-  means one thing everywhere.
-- **Two ordinary keys may be held together** — `kb:leftArrow+rightArrow`, which
+- **A lone key is written bare** — `h`, `return`, `tab`. There is no prefix; a
+  `kb:` in front of a key is refused, and the refusal names the id without it.
+  What comes back in `pressed` is written the same way, so a line of the record
+  can be sent back in and means the same keys.
+- **Two ordinary keys may be held together** — `leftArrow+rightArrow`, which
   is arrow-key Quick Nav. Every part after the modifiers is a key, so there is no
   second separator to learn and `command+leftArrow+rightArrow` says what it looks
   like. The keys go down in the order you wrote them and come up in reverse, so
   they really are held at the same moment — which is what the reader detects;
   sending the two arrows as two gestures moves nothing. There is no limit of two.
+- **The whole list is checked before the first press.** A refusal anywhere in
+  `gestures` presses nothing, and it comes back as an `invalidGesture` error that
+  names the gesture and the reason.
 - **A keystroke costs the Accessibility grant**, exactly as `type_text` does, and
   the request is raised on the first one of a session. **Every session that drives
   this reader will be asked for it**, once, and that is the price of pressing what
@@ -139,7 +145,7 @@ readers has to spell that one key differently.
 - **A shifted chord carries its shifted character**, and this is stated because it
   was measured rather than assumed (2026-09-02): this reader matches its bindings
   on the **character** an event carries, not on the key and the modifier flags. So
-  `vo+shift+q` reaches VO-Shift-Q and not VO-Q — which it did, silently, before
+  `sr+shift+q` reaches VO-Shift-Q and not VO-Q — which it did, silently, before
   that was found. If you ever meet a shifted chord that lands on its unshifted
   binding, that is the shape to suspect.
 - **What arrives is still not what was sent.** The application may swallow or
@@ -155,10 +161,10 @@ This one will produce a result you did not ask for and give you no sign that it
 did, so read it before you press a key twice.
 
 VoiceOver binds **several commands to one key** and tells them apart by how many
-times it has been pressed. `vo+f7` is the time and date; pressed again it is the
+times it has been pressed. `sr+f7` is the time and date; pressed again it is the
 battery status; again and it is the wifi status. Thirty of this reader's factory
-bindings are like that — `vo+w` spells the word alphabetically on the second
-press and phonetically on the third, `vo+m` twice goes to the status menus rather
+bindings are like that — `sr+w` spells the word alphabetically on the second
+press and phonetically on the third, `sr+m` twice goes to the status menus rather
 than the menu bar.
 
 **Apple's documentation writes it as "press twice", which reads as "twice in
@@ -167,12 +173,12 @@ quick succession". That is not what the machine does.** Measured on macOS 15.0,
 
 | what was sent | what the reader said |
 |---|---|
-| `vo+f7` | the wifi status |
-| `vo+f7` again, two seconds later | the time and date |
-| `vo+f7` again | the battery status |
-| `vo+f7` again | the wifi status |
-| `vo+f2`, then `vo+f7` | **the time and date** — back to the first |
-| `vo+f7` ten seconds later | the battery status — waiting changed nothing |
+| `sr+f7` | the wifi status |
+| `sr+f7` again, two seconds later | the time and date |
+| `sr+f7` again | the battery status |
+| `sr+f7` again | the wifi status |
+| `sr+f2`, then `sr+f7` | **the time and date** — back to the first |
+| `sr+f7` ten seconds later | the battery status — waiting changed nothing |
 
 So it is a **ring**: each press advances to the next command bound to that key,
 and **the ring is reset by pressing a DIFFERENT command, not by waiting.** Where
@@ -187,10 +193,10 @@ Three consequences, and the third is the useful one:
   only evidence, and on this reader it is a good one — the three answers above
   cannot be mistaken for each other.
 - **Do not press a key twice to hear something again.** That is a different
-  command. Use `vo+z` (`repeat last phrase`), or read the speech you already have
+  command. Use `sr+z` (`repeat last phrase`), or read the speech you already have
   by index.
 - **To get the FIRST meaning of such a key, press a different command first** —
-  any one, including a harmless one like `vo+f2`. That is what a person does, and
+  any one, including a harmless one like `sr+f2`. That is what a person does, and
   it is the only route: the reader's own command names select exactly one command
   and have no ring, but this bridge does not send them (see the top of this
   document). If a check depends on WHICH of the bound commands ran, reset the ring
@@ -230,7 +236,7 @@ So:
 - **`type_text "h"` does move single-key Quick Nav, and it is still the wrong
   call.** A letter reaching the focused page is a letter either way, so it works
   by coincidence — and the same call types an `h` into a text field, which is a
-  difference you cannot see before you make it. `press_gesture ["kb:h"]` says
+  difference you cannot see before you make it. `press_gesture ["h"]` says
   which one you meant, and the record of the run says it too.
 - The table has **no letter keys at all**, so literal text can never come out of
   it. `type_text` is how text is entered, always.
@@ -344,17 +350,17 @@ document exists.
 
 | What a user presses | What the act is called |
 |---|---|
-| `vo+rightArrow`, `vo+leftArrow`, `vo+upArrow`, `vo+downArrow` | `move right`, `move left`, `move up`, `move down` |
-| `vo+shift+downArrow` | `start interacting with item` |
-| `vo+shift+upArrow` | `stop interacting with item` |
-| `vo+m` | `go to menu bar` |
-| `vo+m` twice | `go to status menus` |
-| `vo+d` | `go to dock` |
-| `vo+shift+d` | `go to desktop` |
-| `vo+i` | `item chooser` — a searchable list of what is in the window |
-| `vo+u` | `rotor` |
-| `vo+command+upArrow`, `vo+command+downArrow` | `move up in rotor`, `move down in rotor` |
-| `vo+shift+escape` | `jump to top level` |
+| `sr+rightArrow`, `sr+leftArrow`, `sr+upArrow`, `sr+downArrow` | `move right`, `move left`, `move up`, `move down` |
+| `sr+shift+downArrow` | `start interacting with item` |
+| `sr+shift+upArrow` | `stop interacting with item` |
+| `sr+m` | `go to menu bar` |
+| `sr+m` twice | `go to status menus` |
+| `sr+d` | `go to dock` |
+| `sr+shift+d` | `go to desktop` |
+| `sr+i` | `item chooser` — a searchable list of what is in the window |
+| `sr+u` | `rotor` |
+| `sr+command+upArrow`, `sr+command+downArrow` | `move up in rotor`, `move down in rotor` |
+| `sr+shift+escape` | `jump to top level` |
 
 `start interacting with item` and `stop interacting with item` are the structure
 of macOS navigation — down into a group, table or text area, and back out — and
@@ -366,30 +372,30 @@ how a user reads a page, not a way around a broken one.
 
 | What a user presses | What the act is called |
 |---|---|
-| `vo+command+h` / `vo+command+shift+h` | `find next heading` / `find previous heading` |
-| `vo+command+l` / `vo+command+shift+l` | `find next link` / `find previous link` |
-| `vo+command+j` | `find next control` |
-| `vo+command+t` | `find next table` |
-| `vo+command+x` | `find next list` |
-| `vo+command+g` | `find next image` |
-| `vo+command+n` | `find next landmark` |
+| `sr+command+h` / `sr+command+shift+h` | `find next heading` / `find previous heading` |
+| `sr+command+l` / `sr+command+shift+l` | `find next link` / `find previous link` |
+| `sr+command+j` | `find next control` |
+| `sr+command+t` | `find next table` |
+| `sr+command+x` | `find next list` |
+| `sr+command+g` | `find next image` |
+| `sr+command+n` | `find next landmark` |
 | — no factory key — | `find next button`, `find next text field` |
 
-`vo+f` is `find`, and `vo+g` finds the next match of what you searched for.
+`sr+f` is `find`, and `sr+g` finds the next match of what you searched for.
 
 **Single-key Quick Nav is the same thing under the person's own fingers**, and
-when it is on the letters do it: `kb:h` for the next heading, `kb:l` for a link,
-`kb:b` for a button, `kb:1` through `kb:6` for a heading level. An ordinary user
+when it is on the letters do it: `h` for the next heading, `l` for a link,
+`b` for a button, `1` through `6` for a heading level. An ordinary user
 turns it on and navigates a page that way all day, so it is inside every stance's
 vocabulary too — press the letters the way a person would.
 
 Two things to know before you rely on it. It is a **mode**, and it is off unless
-somebody turned it on; `vo+q` (`toggle single-key quick nav on or off`) flips it
-and says which way it went, which is how you find out. Its sibling `vo+shift+q`
+somebody turned it on; `sr+q` (`toggle single-key quick nav on or off`) flips it
+and says which way it went, which is how you find out. Its sibling `sr+shift+q`
 is `toggle arrow-key quick nav on or off`. **Prefer either of those to the key
 chord you may know from Apple's own documentation** — a person toggles Quick Nav
 by pressing Left Arrow and Right Arrow *together*, and this bridge can press that
-(`kb:leftArrow+rightArrow`), which does not make it the way to do it: measured
+(`leftArrow+rightArrow`), which does not make it the way to do it: measured
 2026-09-01, that chord moves **two** settings rather than one, taking single-key
 Quick Nav down with arrow-key Quick Nav, and the announcement it makes ("Quick Nav
 on"/"off", measured 2026-09-02) does not say which of them moved. So it tells you
@@ -397,9 +403,9 @@ less than it appears to. And while single-key Quick Nav is on, those letters no
 longer reach the page as text — which is what makes it worth turning off again
 before you type into a field.
 
-**Acting on things**: `vo+space` (`perform action for item`) activates what the
-cursor is on; `kb:enter` and `kb:tab` are the ordinary keys, and `shift+tab` goes
-backwards. `vo+shift+m` opens the shortcut menu — what a right-click would show.
+**Acting on things**: `sr+space` (`perform action for item`) activates what the
+cursor is on; `return` and `tab` are the ordinary keys, and `shift+tab` goes
+backwards. `sr+shift+m` opens the shortcut menu — what a right-click would show.
 
 **The chords an ordinary Mac user presses in the first minute**, all of which are
 the system's rather than the reader's: `command+l` (the location bar),
@@ -416,24 +422,24 @@ reachability, so they are inside **every** persona's vocabulary:
 
 | What it does | Press | What the act is called |
 |---|---|---|
-| Describe what the VoiceOver cursor is on | `vo+f3` | `describe item in voiceover cursor` |
-| Describe what has keyboard focus | `vo+f4` | `describe item with keyboard focus` |
-| Read everything under the cursor | `vo+a` | `read contents of voiceover cursor` |
-| Read the whole window | `vo+shift+w` | `read contents of window` |
-| Describe the window itself | `vo+f2` | `describe window` |
-| Read the current line, word, character | `vo+l`, `vo+w`, `vo+c` | `read current line`, `read current word`, `read current character` |
-| Read the current paragraph, sentence | `vo+p`, `vo+s` | `read current paragraph`, `read current sentence` |
-| Repeat the last thing said | `vo+z` | `repeat last phrase` |
-| What applications are open | `vo+f1` | `describe open applications` |
+| Describe what the VoiceOver cursor is on | `sr+f3` | `describe item in voiceover cursor` |
+| Describe what has keyboard focus | `sr+f4` | `describe item with keyboard focus` |
+| Read everything under the cursor | `sr+a` | `read contents of voiceover cursor` |
+| Read the whole window | `sr+shift+w` | `read contents of window` |
+| Describe the window itself | `sr+f2` | `describe window` |
+| Read the current line, word, character | `sr+l`, `sr+w`, `sr+c` | `read current line`, `read current word`, `read current character` |
+| Read the current paragraph, sentence | `sr+p`, `sr+s` | `read current paragraph`, `read current sentence` |
+| Repeat the last thing said | `sr+z` | `repeat last phrase` |
+| What applications are open | `sr+f1` | `describe open applications` |
 | Stop or resume speaking | — no factory key — | `pause or resume speaking` |
 
-On a laptop keyboard the function-key rows are also bound as `fn+vo+3`,
-`fn+vo+4`, and so on — the same commands, reached the way a person reaches them
-when the top row is media keys. This bridge presses `vo+f3` as written; whether
+On a laptop keyboard the function-key rows are also bound as `fn+sr+3`,
+`fn+sr+4`, and so on — the same commands, reached the way a person reaches them
+when the top row is media keys. This bridge presses `sr+f3` as written; whether
 that needs `fn` on the machine in front of you is the machine's own setting, and
 one this bridge does not read.
 
-`vo+f3` is the *orient* step of the loop in `screenreader://guidance` on this
+`sr+f3` is the *orient* step of the loop in `screenreader://guidance` on this
 reader. It describes what the cursor is already on and **moves nothing**, which
 makes it the safe probe: reach for it whenever what you heard after acting was not
 enough.
@@ -451,13 +457,13 @@ requires.
 these announces its own resulting state out loud, and the speech comes back in
 the same call:
 
-    press_gesture { gestures: ["kb:leftArrow+rightArrow"] }   # arrow-key Quick Nav
+    press_gesture { gestures: ["leftArrow+rightArrow"] }   # arrow-key Quick Nav
     -> speech: [ "<the mode it has just arrived in>" ]
 
 So you read the state by causing it to be spoken. If it is not the one you
 wanted, do it again. That is full authority over all of them.
 
-**Most of these have no key**, so the route is the Commands menu — `vo+h` twice,
+**Most of these have no key**, so the route is the Commands menu — `sr+h` twice,
 type the name, Enter (see "Reaching an act that has no key" at the top). The
 names below are what you type there.
 
@@ -489,10 +495,10 @@ without a reason you could defend to the person sitting there.
 
 The third is about the last row. **The VoiceOver-modifier lock is invisible from
 here.** When it is on the reader behaves as though VO were held down, so ordinary
-letters become commands and your `vo+…` chords are not what a person's would be.
+letters become commands and your `sr+…` chords are not what a person's would be.
 Nothing in this bridge can read that state. If ordinary keys start behaving like
 reader commands, or your VO chords stop landing where they should, suspect it —
-and note that pressing `vo+;` to find out would itself change it.
+and note that pressing `sr+;` to find out would itself change it.
 
 ## Where you are: two cursors, and they separate
 
@@ -509,7 +515,7 @@ So, concretely:
 
 - **If you navigated with `press_gesture` and then asked where you are, you got
   the element you left**, not the one you are on. To ask about the VoiceOver
-  cursor, press `vo+f3` and read the speech.
+  cursor, press `sr+f3` and read the speech.
 - **`role` and `appModule` are stable across machines**; `role` is the raw
   `AXRole` (`AXTextArea`, `AXButton`) and `appModule` is a bundle identifier
   (`com.apple.TextEdit`).
@@ -544,8 +550,8 @@ do not assume a facility exists because another reader has one.
 - **No account of what a chord DID.** `press_gesture` reports what it PRESSED and
   never what the reader made of it, which is the contract's own rule everywhere.
   Where that matters most is a chord that moves more than one thing:
-  `kb:leftArrow+rightArrow` moves two Quick Nav settings and names neither, while
-  `vo+q` and `vo+shift+q` each move one and say which way it went. If you meet an
+  `leftArrow+rightArrow` moves two Quick Nav settings and names neither, while
+  `sr+q` and `sr+shift+q` each move one and say which way it went. If you meet an
   act you can reach neither by key nor through the Commands menu, say so: it is a
   gap worth recording rather than a thing to work around with `type_text`, which
   sends characters and not keys.
@@ -580,7 +586,7 @@ Three consequences worth holding on to:
   recorded like any other. Your own first utterance is index 2. Take a bookmark
   with `get_next_speech_index` before you act, as you would anyway, and none of
   this matters.
-- **The setup probe is `vo+f7`**, the time and date, which always speaks and moves
+- **The setup probe is `sr+f7`**, the time and date, which always speaks and moves
   nothing. It is pressed like anything else this bridge sends.
 
 ### What it changed on this person's machine, and what puts it back
@@ -590,7 +596,7 @@ voice for the duration, and the person's own is restored when your session ends 
 however it ends, including a watchdog firing or a failed handshake.
 
 **Nothing else of theirs is touched.** In particular this bridge does **not**
-change the VoiceOver modifier. It was going to: on a machine where `vo` is bound
+change the VoiceOver modifier. It was going to: on a machine where `sr` is bound
 to Caps Lock alone this bridge cannot press it, so the plan was to borrow
 Control-Option for the session. VoiceOver turns out to watch that key and put a
 modal question on screen when it changes — measured 2026-09-02 — so the borrow was

@@ -64,9 +64,9 @@ func TestDialEstablishesASessionFromHello(t *testing.T) {
 	}
 }
 
-func TestDialHandsOverOnlyTheAnnouncedCapabilities(t *testing.T) {
+func TestDialHandsOverOnlyTheListedFeatures(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilitySpeech, wire.CapabilityGestures, wire.CapabilityTyping},
+		Features: []wire.Feature{wire.FeatureQuerySpeech, wire.FeatureInputKeys, wire.FeatureInputText},
 	})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
 
@@ -87,23 +87,82 @@ func TestDialHandsOverOnlyTheAnnouncedCapabilities(t *testing.T) {
 	if connection.Braille != nil {
 		t.Error("braille was NOT announced but a BrailleReader was handed over")
 	}
-	if connection.Config != nil {
-		t.Error("config was NOT announced but a ConfigAccessor was handed over")
+	if connection.ConfigRead != nil || connection.ConfigWrite != nil {
+		t.Error("no config feature was listed but a config port was handed over")
 	}
-	if connection.Interact != nil {
-		t.Error("interact was NOT announced but an Interact port was handed over")
+	if connection.Announcer != nil || connection.Asker != nil {
+		t.Error("no interact feature was listed but an interact port was handed over")
 	}
 	if connection.Listener != nil {
 		t.Error("converse was NOT announced but a UserListener was handed over")
 	}
 	if connection.Lifecycle == nil {
-		t.Error("the lifecycle belongs to no capability group and must always be present")
+		t.Error("the lifecycle belongs to no feature and must always be present")
+	}
+}
+
+func TestDialHandsOverOnlyTheHalfOfASplitFeatureThatWasListed(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Features: []wire.Feature{wire.FeatureQueryConfig, wire.FeatureInteractAnnounce, wire.FeatureQueryLog},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+
+	if connection.ConfigRead == nil || connection.ConfigWrite != nil {
+		t.Error("query.config alone must hand over the inspector and not the setter")
+	}
+	if connection.Announcer == nil || connection.Asker != nil {
+		t.Error("interact.announce alone must hand over the announcer and not the asker")
+	}
+	if connection.ReaderLog == nil || connection.LogLevel != nil {
+		t.Error("query.log alone must hand over the log reader and not the level setter")
+	}
+}
+
+func TestDialCopiesTheMachineTheBridgeDescribed(t *testing.T) {
+	machine := wire.MachineInfo{
+		Platform: wire.PlatformWindows, PlatformVersion: "Windows 11 24H2 (10.0.26100.1)",
+		Language: "pt_BR", KeyboardLayout: "Portuguese (Brazil ABNT2)",
+	}
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{Machine: machine})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+
+	want := entities.Machine{
+		Platform: "windows", PlatformVersion: "Windows 11 24H2 (10.0.26100.1)",
+		Language: "pt_BR", KeyboardLayout: "Portuguese (Brazil ABNT2)",
+	}
+	if connection.Session.Machine != want {
+		t.Errorf("machine = %+v, want %+v", connection.Session.Machine, want)
+	}
+}
+
+func TestAPlatformThisServerDoesNotKnowIsKeptAsSent(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Machine: wire.MachineInfo{Platform: "android"},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "reader", "local:reader"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	if connection.Session.Machine.Platform != "android" {
+		t.Errorf("platform = %q, want the bridge's own word kept", connection.Session.Machine.Platform)
 	}
 }
 
 func TestDialHandsOverAListenerWhenConverseIsAnnounced(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilityConverse},
+		Features: []wire.Feature{wire.FeatureInteractListen},
 	})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
 
@@ -197,9 +256,9 @@ func TestDialRejectsAReaderWithNoEndpoints(t *testing.T) {
 	}
 }
 
-func TestDialRetainsUnknownCapabilities(t *testing.T) {
+func TestDialRetainsUnknownFeatures(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilitySpeech, "teleportation"},
+		Features: []wire.Feature{wire.FeatureQuerySpeech, "teleportation"},
 	})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})
 
@@ -208,9 +267,9 @@ func TestDialRetainsUnknownCapabilities(t *testing.T) {
 		t.Fatalf("Dial: %v", err)
 	}
 
-	want := []string{"speech", "teleportation"}
-	if diff := cmp.Diff(want, connection.Session.Capabilities.Strings()); diff != "" {
-		t.Errorf("capabilities (-want +got):\n%s", diff)
+	want := []string{"query.speech", "teleportation"}
+	if diff := cmp.Diff(want, connection.Session.Features.Strings()); diff != "" {
+		t.Errorf("features (-want +got):\n%s", diff)
 	}
 }
 

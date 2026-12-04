@@ -8,14 +8,14 @@ import Testing
 struct PressGestureTests {
 	@Test("the grace window defaults to the contract's 100 ms")
 	func graceDefaults() throws {
-		let params = try WireJSON.decode(PressGestureParams.self, #"{"gestures":["kb:downArrow"]}"#)
+		let params = try WireJSON.decode(PressGestureParams.self, #"{"gestures":["downArrow"]}"#)
 		#expect(params.graceMs == 100)
 		#expect(params.announce.isEmpty)
 	}
 
 	@Test("zero opts out of the wait, and is not read as unset")
 	func zeroGraceIsMeant() throws {
-		let params = try WireJSON.decode(PressGestureParams.self, #"{"gestures":["kb:tab"],"graceMs":0}"#)
+		let params = try WireJSON.decode(PressGestureParams.self, #"{"gestures":["tab"],"graceMs":0}"#)
 		#expect(params.graceMs == 0)
 	}
 
@@ -29,8 +29,8 @@ struct PressGestureTests {
 	@Test("each press owns its own half-open speech range")
 	func pressesCarryTheirOwnRanges() throws {
 		let json = """
-		{"pressed":[{"gesture":"kb:tab","speechFrom":4,"speechTo":6},\
-		{"gesture":"kb:tab","speechFrom":6,"speechTo":7}],\
+		{"pressed":[{"gesture":"tab","speechFrom":4,"speechTo":6},\
+		{"gesture":"tab","speechFrom":6,"speechTo":7}],\
 		"speech":[],"speechFrom":4,"speechTo":7}
 		"""
 		let result = try WireJSON.decode(GestureResult.self, json)

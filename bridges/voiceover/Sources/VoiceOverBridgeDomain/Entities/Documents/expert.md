@@ -19,8 +19,9 @@ hardest elsewhere do not exist here:
   diagnostic log of its own. On NVDA this stance's method is "act, then read what
   the reader thought it was doing"; here the second half is missing.
 - **The key bindings are readable, and this bridge only resolves ONE of them.**
-  `vo` is read from `SCRKeysToUseForVOModifier` in VoiceOver's own preferences,
-  so a `vo+…` chord presses what this machine is set to. The other 300-odd factory
+  `sr` (VoiceOver's `vo`) is read from `SCRKeysToUseForVOModifier` in
+  VoiceOver's own preferences, so an `sr+…` chord presses what this machine is
+  set to. The other 300-odd factory
   bindings are in the reader's shipped configuration
   (`ScreenReaderConfiguration.archived-scrconfig`, joined to
   `SCRStringsToCommandsMap.scrconfig` on the command identifier) and this bridge
@@ -28,7 +29,7 @@ hardest elsewhere do not exist here:
   in the repository prints the join. A person's own REBINDINGS are in their
   preferences and nothing reads those, which is why a key that does nothing is two
   explanations rather than one: the application swallowed it, or this machine has
-  it bound elsewhere. The Commands menu (`vo+h` twice) lists what this machine
+  it bound elsewhere. The Commands menu (`sr+h` twice) lists what this machine
   actually has, and the person at it can read you their own binding.
 - **There is no readable configuration.** `get_config` and `set_config` do not
   exist. VoiceOver's settings live in three preference files — `default.plist`
@@ -51,7 +52,7 @@ stays quiet, so a long investigation costs the person at the machine nothing.
 
 The instruments this reader *does* give you that the other stances leave alone:
 
-- **The Commands menu as an instrument, not just a fallback.** `vo+h` twice opens
+- **The Commands menu as an instrument, not just a fallback.** `sr+h` twice opens
   a searchable list of what this reader can do ON THIS MACHINE, with the bindings
   this person actually has — which is the one place the rebinding question can be
   answered from inside a session. Type a fragment and read what it narrows to.

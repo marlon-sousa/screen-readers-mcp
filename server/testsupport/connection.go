@@ -1,7 +1,7 @@
 // screenreader-mcp testsupport -- builders for a live ReaderConnection.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 // ROLE: test scaffolding, not a port double.
-// USED BY: the connection and tool controllers' tests, which need a session with given capabilities and no bridge.
+// USED BY: the connection and tool controllers' tests, which need a session with given features and no bridge.
 package testsupport
 
 import (
@@ -10,11 +10,11 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/fakes"
 )
 
-// Capability ports are set only for the capabilities named and left nil otherwise, as the real handshake does.
+// Feature ports are set only for the features named and left nil otherwise, as the real handshake does.
 type Connection struct {
 	Connection *ports.ReaderConnection
 
-	// Each fake is nil unless its capability was announced.
+	// Each fake is nil unless one of its features was listed; a fake behind two ports is shared by both.
 	Lifecycle  *fakes.FakeSessionLifecycle
 	Speech     *fakes.FakeSpeechReader
 	Braille    *fakes.FakeBrailleReader
@@ -22,26 +22,29 @@ type Connection struct {
 	Focus      *fakes.FakeFocusInspector
 	State      *fakes.FakeStateInspector
 	StateWrite *fakes.FakeStateWriter
-	Config     *fakes.FakeConfigAccessor
-	Interact   *fakes.FakeInteractPort
+	Config     *fakes.FakeConfig
+	Interact   *fakes.FakeInteraction
 	Text       *fakes.FakeTextTyper
 	LogReader  *fakes.FakeLogReader
 	Guidance   *fakes.FakeGuidanceReader
 	Listener   *fakes.FakeUserListener
 }
 
-func NewConnection(reader string, announced ...entities.Capability) *Connection {
-	names := make([]string, len(announced))
-	for i, capability := range announced {
-		names[i] = string(capability)
+func NewConnection(reader string, listed ...entities.Feature) *Connection {
+	names := make([]string, len(listed))
+	for i, feature := range listed {
+		names[i] = string(feature)
 	}
 	set := entities.NewSet(names)
 
 	built := &Connection{Lifecycle: fakes.NewFakeSessionLifecycle()}
 	built.Connection = &ports.ReaderConnection{
 		Session: entities.ReaderSession{
-			Reader:          entities.ReaderIdentity{Name: reader, Version: "1.0"},
-			Capabilities:    set,
+			Reader: entities.ReaderIdentity{Name: reader, Version: "1.0"},
+			Machine: entities.Machine{
+				Platform: "windows", PlatformVersion: "Windows 11 24H2", Language: "en_US", KeyboardLayout: "US",
+			},
+			Features:        set,
 			Mode:            entities.CaptureSilent,
 			Synth:           "fakesynth",
 			LogPath:         `C:\logs\session.log`,
@@ -51,61 +54,72 @@ func NewConnection(reader string, announced ...entities.Capability) *Connection 
 		Lifecycle: built.Lifecycle,
 	}
 
-	if set.Has(entities.CapabilitySpeech) {
+	if set.Has(entities.FeatureQuerySpeech) {
 		built.Speech = fakes.NewFakeSpeechReader()
 		built.Connection.Speech = built.Speech
 	}
-	if set.Has(entities.CapabilityBraille) {
+	if set.Has(entities.FeatureQueryBraille) {
 		built.Braille = fakes.NewFakeBrailleReader()
 		built.Connection.Braille = built.Braille
 	}
-	if set.Has(entities.CapabilityGestures) {
+	if set.Has(entities.FeatureInputKeys) {
 		built.Gestures = fakes.NewFakeGestureSender()
 		built.Connection.Gestures = built.Gestures
 	}
-	if set.Has(entities.CapabilityFocus) {
+	if set.Has(entities.FeatureQueryFocus) {
 		built.Focus = fakes.NewFakeFocusInspector()
 		built.Connection.Focus = built.Focus
 	}
-	if set.Has(entities.CapabilityState) {
+	if set.Has(entities.FeatureQueryState) {
 		built.State = fakes.NewFakeStateInspector()
 		built.Connection.State = built.State
+	}
+	if set.Has(entities.FeatureControlState) {
 		built.StateWrite = fakes.NewFakeStateWriter()
 		built.Connection.StateWrite = built.StateWrite
 	}
-	if set.Has(entities.CapabilityConfig) {
-		built.Config = fakes.NewFakeConfigAccessor()
-		built.Connection.Config = built.Config
+	if set.Has(entities.FeatureQueryConfig) || set.Has(entities.FeatureControlConfig) {
+		built.Config = fakes.NewFakeConfig()
 	}
-	if set.Has(entities.CapabilityInteract) {
-		built.Interact = fakes.NewFakeInteractPort()
-		built.Connection.Interact = built.Interact
+	if set.Has(entities.FeatureQueryConfig) {
+		built.Connection.ConfigRead = built.Config
 	}
-	if set.Has(entities.CapabilityTyping) {
+	if set.Has(entities.FeatureControlConfig) {
+		built.Connection.ConfigWrite = built.Config
+	}
+	if set.Has(entities.FeatureInteractAnnounce) || set.Has(entities.FeatureInteractAsk) {
+		built.Interact = fakes.NewFakeInteraction()
+	}
+	if set.Has(entities.FeatureInteractAnnounce) {
+		built.Connection.Announcer = built.Interact
+	}
+	if set.Has(entities.FeatureInteractAsk) {
+		built.Connection.Asker = built.Interact
+	}
+	if set.Has(entities.FeatureInputText) {
 		built.Text = fakes.NewFakeTextTyper()
 		built.Connection.Text = built.Text
 	}
-	if set.Has(entities.CapabilityLog) {
+	if set.Has(entities.FeatureQueryLog) || set.Has(entities.FeatureControlLogLevel) {
 		built.LogReader = fakes.NewFakeLogReader()
+	}
+	if set.Has(entities.FeatureQueryLog) {
 		built.Connection.ReaderLog = built.LogReader
 	}
-	if set.Has(entities.CapabilityGuidance) {
+	if set.Has(entities.FeatureControlLogLevel) {
+		built.Connection.LogLevel = built.LogReader
+	}
+	if set.Has(entities.FeatureQueryGuidance) {
 		built.Guidance = fakes.NewFakeGuidanceReader()
 		built.Connection.Guidance = built.Guidance
 	}
-	if set.Has(entities.CapabilityConverse) {
+	if set.Has(entities.FeatureInteractListen) {
 		built.Listener = fakes.NewFakeUserListener()
 		built.Connection.Listener = built.Listener
 	}
 	return built
 }
 
-func EveryCapability() []entities.Capability {
-	return []entities.Capability{
-		entities.CapabilitySpeech, entities.CapabilityBraille, entities.CapabilityGestures,
-		entities.CapabilityFocus, entities.CapabilityState, entities.CapabilityConfig,
-		entities.CapabilityInteract, entities.CapabilityTyping,
-		entities.CapabilityLog, entities.CapabilityGuidance,
-		entities.CapabilityDocument, entities.CapabilityConverse,
-	}
+func EveryFeature() []entities.Feature {
+	return entities.AllFeatures()
 }

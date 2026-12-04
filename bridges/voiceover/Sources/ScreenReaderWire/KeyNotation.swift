@@ -1,0 +1,183 @@
+// ROLE: entity, the key names each platform's documentation writes, as the contract publishes them in
+// `keyNotation`; each table maps a lower-cased spelling to its canonical name.
+// scripts/drift.py checks every entry here against specs/wire/v1/schema.json.
+
+public enum KeyNotation {
+	public struct Table: Sendable {
+		public let modifiers: [String: String]
+		public let keys: [String: String]
+		/// Another platform's name for a key this platform names differently, mapped to this platform's name.
+		public let corrections: [String: String]
+	}
+
+	public static let readerKey = "sr"
+
+	/// Each reader's spelling of `readerKey`, keyed by `ReaderInfo.name`; accepted on that reader only.
+	public static let readerKeyAliases: [String: String] = [
+		"nvda": "nvda",
+		"voiceover": "vo",
+	]
+
+	public static let platforms: [Platform: Table] = [
+		.windows: windows,
+		.macos: macos,
+	]
+
+	public static let windows = Table(
+		modifiers: [
+			"alt": "alt",
+			"control": "control",
+			"ctrl": "control",
+			"shift": "shift",
+			"win": "windows",
+			"windows": "windows",
+		],
+		keys: [
+			"applications": "applications",
+			"backspace": "backspace",
+			"capslock": "capsLock",
+			"delete": "delete",
+			"down": "downArrow",
+			"downarrow": "downArrow",
+			"end": "end",
+			"enter": "enter",
+			"esc": "escape",
+			"escape": "escape",
+			"f1": "f1",
+			"f10": "f10",
+			"f11": "f11",
+			"f12": "f12",
+			"f13": "f13",
+			"f14": "f14",
+			"f15": "f15",
+			"f16": "f16",
+			"f17": "f17",
+			"f18": "f18",
+			"f19": "f19",
+			"f2": "f2",
+			"f20": "f20",
+			"f21": "f21",
+			"f22": "f22",
+			"f23": "f23",
+			"f24": "f24",
+			"f3": "f3",
+			"f4": "f4",
+			"f5": "f5",
+			"f6": "f6",
+			"f7": "f7",
+			"f8": "f8",
+			"f9": "f9",
+			"home": "home",
+			"insert": "insert",
+			"left": "leftArrow",
+			"leftarrow": "leftArrow",
+			"numlock": "numLock",
+			"numpad0": "numpad0",
+			"numpad1": "numpad1",
+			"numpad2": "numpad2",
+			"numpad3": "numpad3",
+			"numpad4": "numpad4",
+			"numpad5": "numpad5",
+			"numpad6": "numpad6",
+			"numpad7": "numpad7",
+			"numpad8": "numpad8",
+			"numpad9": "numpad9",
+			"numpaddecimal": "numpadDecimal",
+			"numpaddivide": "numpadDivide",
+			"numpadenter": "numpadEnter",
+			"numpadminus": "numpadMinus",
+			"numpadmultiply": "numpadMultiply",
+			"numpadplus": "numpadPlus",
+			"pagedown": "pageDown",
+			"pageup": "pageUp",
+			"pause": "pause",
+			"printscreen": "printScreen",
+			"right": "rightArrow",
+			"rightarrow": "rightArrow",
+			"scrolllock": "scrollLock",
+			"space": "space",
+			"tab": "tab",
+			"up": "upArrow",
+			"uparrow": "upArrow",
+		],
+		corrections: [
+			"forwarddelete": "delete",
+			"return": "enter",
+		]
+	)
+
+	public static let macos = Table(
+		modifiers: [
+			"alt": "option",
+			"cmd": "command",
+			"command": "command",
+			"control": "control",
+			"ctrl": "control",
+			"fn": "fn",
+			"option": "option",
+			"shift": "shift",
+		],
+		keys: [
+			"capslock": "capsLock",
+			"delete": "delete",
+			"down": "downArrow",
+			"downarrow": "downArrow",
+			"end": "end",
+			"enter": "return",
+			"esc": "escape",
+			"escape": "escape",
+			"f1": "f1",
+			"f10": "f10",
+			"f11": "f11",
+			"f12": "f12",
+			"f13": "f13",
+			"f14": "f14",
+			"f15": "f15",
+			"f16": "f16",
+			"f17": "f17",
+			"f18": "f18",
+			"f19": "f19",
+			"f2": "f2",
+			"f20": "f20",
+			"f3": "f3",
+			"f4": "f4",
+			"f5": "f5",
+			"f6": "f6",
+			"f7": "f7",
+			"f8": "f8",
+			"f9": "f9",
+			"forwarddelete": "forwardDelete",
+			"home": "home",
+			"left": "leftArrow",
+			"leftarrow": "leftArrow",
+			"numpad0": "numpad0",
+			"numpad1": "numpad1",
+			"numpad2": "numpad2",
+			"numpad3": "numpad3",
+			"numpad4": "numpad4",
+			"numpad5": "numpad5",
+			"numpad6": "numpad6",
+			"numpad7": "numpad7",
+			"numpad8": "numpad8",
+			"numpad9": "numpad9",
+			"numpaddecimal": "numpadDecimal",
+			"numpaddivide": "numpadDivide",
+			"numpadenter": "numpadEnter",
+			"numpadminus": "numpadMinus",
+			"numpadmultiply": "numpadMultiply",
+			"numpadplus": "numpadPlus",
+			"pagedown": "pageDown",
+			"pageup": "pageUp",
+			"return": "return",
+			"right": "rightArrow",
+			"rightarrow": "rightArrow",
+			"space": "space",
+			"tab": "tab",
+			"up": "upArrow",
+			"uparrow": "upArrow",
+		],
+		corrections: [
+			"backspace": "delete",
+		]
+	)
+}

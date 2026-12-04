@@ -21,6 +21,7 @@ public final class VoiceOverAdapterFactory: AdapterFactory {
 	private let trust: any AccessibilityTrust
 	private let announcer: any Announcer
 	private let prompter: any UserPrompter
+	private let machine: any MachineDescriber
 
 	/// Everything is injected with no defaults: Wiring alone reads the environment, and no test may build the real poster, broker, announcer, prompter or lifecycle, which type, prompt, speak or change the user's voice.
 	public init(
@@ -39,7 +40,8 @@ public final class VoiceOverAdapterFactory: AdapterFactory {
 		frontmost: any FrontmostApplication,
 		trust: any AccessibilityTrust,
 		announcer: any Announcer,
-		prompter: any UserPrompter
+		prompter: any UserPrompter,
+		machine: any MachineDescriber
 	) {
 		self.capturePath = capturePath
 		self.markerPath = markerPath
@@ -57,6 +59,7 @@ public final class VoiceOverAdapterFactory: AdapterFactory {
 		self.trust = trust
 		self.announcer = announcer
 		self.prompter = prompter
+		self.machine = machine
 	}
 
 	public func build(mode: CaptureMode) throws -> AdapterSet {
@@ -81,7 +84,8 @@ public final class VoiceOverAdapterFactory: AdapterFactory {
 			),
 			// Shared: two announcers would talk over each other, and two prompters would each hold half the tickets.
 			announcer: announcer,
-			userPrompter: prompter
+			userPrompter: prompter,
+			machineDescriber: machine
 		)
 	}
 }

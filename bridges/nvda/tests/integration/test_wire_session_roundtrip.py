@@ -11,18 +11,19 @@ from fakes.announcer import FakeAnnouncer
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
 from fakes.loopback_transport import loopback_pair
+from fakes.machine_describer import FakeMachineDescriber
 from fakes.session_signals import FakeSessionSignals
 from fakes.user_prompter import FakeUserPrompter
 from nvdaMcpBridge import protocol as p
 from nvdaMcpBridge.adapters.json_lines_channel import JsonLinesChannel
-from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_CAPABILITIES
+from nvdaMcpBridge.domain.controllers.commands.registry import NVDA_FEATURES
 from nvdaMcpBridge.wiring import build_session
 from support.roundtrip import read_reply, request
 
 
 def test_a_whole_session_over_the_wire(tmp_path: Path) -> None:
 	bridge_end, agent_end = loopback_pair()
-	factory = FakeAdapterFactory(speech={"NVDA+f7": ["Elements list dialog"]})
+	factory = FakeAdapterFactory(speech={"sr+f7": ["Elements list dialog"]})
 	signals = FakeSessionSignals()
 	announcer = FakeAnnouncer()
 	log_capture = FakeLogCapture()
@@ -37,6 +38,7 @@ def test_a_whole_session_over_the_wire(tmp_path: Path) -> None:
 		log_capture,
 		user_prompter,
 		FakeGestureResolver(),
+		FakeMachineDescriber(),
 	)
 	agent = JsonLinesChannel(agent_end)
 
@@ -48,7 +50,7 @@ def test_a_whole_session_over_the_wire(tmp_path: Path) -> None:
 		assert hello["result"]["mode"] == "silent"
 		assert hello["result"]["synth"] == "espeak"
 		assert hello["result"]["reader"] == {"name": "nvda", "version": "2026.1.0"}
-		assert hello["result"]["capabilities"] == [c.value for c in NVDA_CAPABILITIES]
+		assert hello["result"]["features"] == [c.value for c in NVDA_FEATURES]
 
 		payload = {"u": "olá café \U0001f600", "nested": [1, 2, {"x": True}], "n": 3.5}
 		agent.write(request(2, "echo", payload=payload))
@@ -155,6 +157,7 @@ def _guidance_over_a_session(tmp_path: Path, *personas: str) -> tuple[str, ...]:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 		)
 		agent = JsonLinesChannel(agent_end)
 		thread = threading.Thread(target=session.run, daemon=True)
@@ -165,7 +168,7 @@ def _guidance_over_a_session(tmp_path: Path, *personas: str) -> tuple[str, ...]:
 			)
 			hello = read_reply(agent, awaiting="hello")
 			assert hello["result"]["mode"] == "silent"
-			assert p.Capability.GUIDANCE.value in hello["result"]["capabilities"]
+			assert p.Feature.QUERY_GUIDANCE.value in hello["result"]["features"]
 
 			agent.write(request(2, "getGuidance"))
 			guidance = read_reply(agent, awaiting="getGuidance (id 2)")["result"]

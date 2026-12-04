@@ -57,6 +57,15 @@ func (e *FloorError) Error() string {
 
 func (e *FloorError) Unwrap() error { return e.cause }
 
+func (e *FloorError) FailureCode() string {
+	if e.State == ports.ConversationTyping {
+		return "userIsTyping"
+	}
+	return "listenFirst"
+}
+
+func (e *FloorError) FailureDetails() map[string]string { return nil }
+
 // floorRefusal returns any other error unchanged.
 func floorRefusal(err error) error {
 	switch {

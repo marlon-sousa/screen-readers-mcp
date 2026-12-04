@@ -22,7 +22,7 @@ import (
 const (
 	readerName    = "nvda"
 	readerVersion = "2026.1.0-conformance"
-	scriptedKey   = "kb:NVDA+f7"
+	scriptedKey   = "sr+f7"
 	firstLine     = "Elements list dialog"
 	secondLine    = "Links radio button checked"
 	brailleCells  = "elements lst dlg"
@@ -51,7 +51,7 @@ var (
 		"listen_to_user",            // converse
 		"set_state",                 // state
 		"press_gesture",             // gestures
-		"run_sequence",              // gated by its steps, not by one capability
+		"run_sequence",              // gated by its steps, not by one feature
 		"set_config",                // config
 		"set_log_level",             // log
 		"type_text",                 // typing
@@ -125,7 +125,7 @@ type connectedSession struct {
 	Reader        string   `json:"reader"`
 	ReaderVersion string   `json:"readerVersion"`
 	Endpoint      string   `json:"endpoint"`
-	Capabilities  []string `json:"capabilities"`
+	Features      []string `json:"features"`
 	Mode          string   `json:"mode"`
 	Persona       string   `json:"persona"`
 	Stance        string   `json:"stance"`
@@ -196,13 +196,15 @@ func connect(t *testing.T, harness *testsupport.MCPHarness, bridge *pythonBridge
 	}
 
 	want := []string{
-		"braille", "config", "converse", "document", "focus", "gestures",
-		"guidance", "interact", "log", "speech", "state", "typing",
+		"controlScreenReader.config", "controlScreenReader.logLevel", "controlScreenReader.state",
+		"input.keys", "input.text", "interact.announce", "interact.ask", "interact.listen",
+		"query.braille", "query.config", "query.focus", "query.guidance", "query.log",
+		"query.page", "query.speech", "query.state",
 	}
-	got := slices.Clone(session.Capabilities)
+	got := slices.Clone(session.Features)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
-		t.Errorf("capabilities = %v, want %v exactly as the real bridge announces them", got, want)
+		t.Errorf("features = %v, want %v exactly as the real bridge lists them", got, want)
 	}
 	return session
 }
@@ -602,8 +604,8 @@ func exerciseAskUser(t *testing.T, harness *testsupport.MCPHarness) {
 // exerciseListen waits through the fast poll and hears nothing, because no person sits at a headless bridge.
 func exerciseListen(t *testing.T, harness *testsupport.MCPHarness, session connectedSession) {
 	t.Helper()
-	if !slices.Contains(session.Capabilities, "converse") {
-		t.Log("the real bridge did not announce converse, so listen_to_user was not exercised against it")
+	if !slices.Contains(session.Features, "interact.listen") {
+		t.Log("the real bridge did not list interact.listen, so listen_to_user was not exercised against it")
 		return
 	}
 
@@ -735,7 +737,7 @@ func assertAdvertises(t *testing.T, harness *testsupport.MCPHarness, want, absen
 	}
 	for _, name := range absent {
 		if slices.Contains(advertised, name) {
-			t.Errorf("tools/list advertises %q, which the reader's capabilities do not permit", name)
+			t.Errorf("tools/list advertises %q, which the reader's features do not permit", name)
 		}
 	}
 }

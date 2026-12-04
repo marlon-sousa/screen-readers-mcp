@@ -12,7 +12,7 @@ import (
 )
 
 func TestAskUserPresentsThePromptAndReturnsATicket(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.AskUser{}).WithConnection(built.Connection)
 
 	var reply struct {
@@ -38,7 +38,7 @@ func TestAskUserPresentsThePromptAndReturnsATicket(t *testing.T) {
 
 func TestAskUserRefusesEmptyAndWhitespacePrompts(t *testing.T) {
 	for _, params := range []string{`{"prompt":""}`, `{"prompt":"   "}`, `{"prompt":"\n\t"}`} {
-		built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+		built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 		call := testsupport.NewToolCall(&tools.AskUser{}).WithConnection(built.Connection)
 
 		if _, err := call.Run(params); err == nil {
@@ -51,17 +51,17 @@ func TestAskUserRefusesEmptyAndWhitespacePrompts(t *testing.T) {
 }
 
 func TestAskUserIsRefusedWhenTheReaderDidNotAnnounceInteract(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilitySpeech)
+	built := testsupport.NewConnection("nvda", entities.FeatureQuerySpeech)
 	call := testsupport.NewToolCall(&tools.AskUser{}).WithConnection(built.Connection)
 
 	_, err := call.Run(`{"prompt":"anything"}`)
 
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("ask_user = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("ask_user = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityInteract {
-		t.Errorf("Capability = %q, want interact", capability.Capability)
+	if feature.Feature != entities.FeatureInteractAsk {
+		t.Errorf("Feature = %q, want interact.ask", feature.Feature)
 	}
 }
 
@@ -70,17 +70,17 @@ func TestAskUserWithNothingConnectedSaysToConnectFirst(t *testing.T) {
 
 	_, err := call.Run(`{"prompt":"anything"}`)
 
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("ask_user = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("ask_user = %v, want a *FeatureError", err)
 	}
-	if capability.Reader != "" {
-		t.Errorf("Reader = %q, want empty when nothing is connected", capability.Reader)
+	if feature.Reader != "" {
+		t.Errorf("Reader = %q, want empty when nothing is connected", feature.Reader)
 	}
 }
 
 func TestAskUserSurfacesABridgeFailure(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.AskUser{}).WithConnection(built.Connection)
 	built.Interact.FailWith(errors.New("a prompt is already outstanding"))
 

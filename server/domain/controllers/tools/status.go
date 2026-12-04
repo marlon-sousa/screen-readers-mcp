@@ -18,7 +18,7 @@ var _ Tool = (*Status)(nil)
 
 func (t *Status) Name() string { return "status" }
 
-func (t *Status) Capability() entities.Capability { return "" }
+func (t *Status) Feature() entities.Feature { return "" }
 
 func (t *Status) Description() string {
 	return "Report the screen reader connection: its state, why it is in that " +
@@ -65,10 +65,10 @@ func (t *Status) OutputSchema() json.RawMessage {
 				"reader": {"type": "string", "description": "The connected reader's name."},
 				"readerVersion": {"type": "string", "description": "The reader's own version."},
 				"endpoint": {"type": "string", "description": "The endpoint it is connected over."},
-				"capabilities": {
+				"features": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "What this reader announced it can do. Intersect this with screenreader://tools to know which tools are callable right now."
+					"description": "What this reader listed that it can do. Intersect this with screenreader://tools to know which tools are callable right now."
 				},
 				"mode": {"type": "string", "enum": ["silent", "live"], "description": "The capture mode this session is fixed to."},
 				"persona": {"type": "string", "description": "What this session declared it stands for. Absent for a session that predates personas."},
@@ -77,7 +77,7 @@ func (t *Status) OutputSchema() json.RawMessage {
 				"bridgeVersion": {"type": "string", "description": "The bridge build serving this session. Absent when the bridge did not say."},
 				"protocolVersion": {"type": "integer", "description": "The wire protocol version both halves agreed on."}
 			},
-			"required": ["reader", "readerVersion", "endpoint", "capabilities", "mode", "synth", "logPath", "protocolVersion"]
+			"required": ["reader", "readerVersion", "endpoint", "features", "mode", "synth", "logPath", "protocolVersion"]
 		}
 	},
 	"required": ["state"]
@@ -88,7 +88,7 @@ type statusSession struct {
 	Reader        string   `json:"reader"`
 	ReaderVersion string   `json:"readerVersion"`
 	Endpoint      string   `json:"endpoint"`
-	Capabilities  []string `json:"capabilities"`
+	Features      []string `json:"features"`
 	Mode          string   `json:"mode"`
 	Persona       string   `json:"persona,omitempty"`
 	Synth         string   `json:"synth"`
@@ -147,7 +147,7 @@ func (t *Status) Execute(ctx ToolContext, _ json.RawMessage) (any, error) {
 			Reader:        session.Reader.Name,
 			ReaderVersion: session.Reader.Version,
 			Endpoint:      connection.Endpoint.String(),
-			Capabilities:  session.Capabilities.Strings(),
+			Features:      session.Features.Strings(),
 			Mode:          session.Mode.String(),
 			Persona:       session.Persona.String(),
 			Synth:         session.Synth,

@@ -11,10 +11,11 @@ they are not copied from the User Guide: they are what is bound here and now,
 including anything the person at this machine has remapped, and already narrowed
 to the keyboard layout in use. Use them, not what you remember about NVDA.
 
-Each gesture is written exactly as `press_gesture` takes it. They are lower-cased
-and their parts are sorted, because that is the literal form NVDA has bound;
-`press_gesture` accepts them verbatim, so a cell of a table can be pasted
-straight into a call.
+Each gesture is written exactly as `press_gesture` takes it, in the key notation
+for Windows: keys as Windows documentation names them, `sr` for the NVDA key,
+modifiers first, `+` between keys pressed together. A cell of a table can be
+pasted straight into a call. A binding the notation cannot spell, such as one
+naming the left Control key alone, is left out rather than shown wrongly.
 
 Two honest limits. The tables are a **snapshot**: NVDA can rebind per
 configuration profile, and profiles can switch when focus moves to another

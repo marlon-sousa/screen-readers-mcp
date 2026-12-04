@@ -30,6 +30,7 @@ from .adapters.nvda_cue_output import NvdaCueOutput, speak_past_capture
 from .adapters.nvda_gesture_resolver import NvdaGestureResolver
 from .adapters.nvda_log import NvdaLog
 from .adapters.nvda_log_capture import NvdaLogCapture
+from .adapters.nvda_machine_describer import NvdaMachineDescriber
 from .adapters.nvda_main_thread import run_on_main
 from .adapters.nvda_message_dialog import NvdaMessageDialog
 from .adapters.nvda_session_signals import NvdaSessionSignals
@@ -168,6 +169,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		log_capture = NvdaLogCapture()
 		user_prompter = NvdaUserPrompter(self._cued_speech)
 		gesture_resolver = NvdaGestureResolver()
+		machine = NvdaMachineDescriber()
 		self._event_bus = SimpleEventBus()
 
 		def make_session(transport):
@@ -189,6 +191,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				log_capture,
 				user_prompter,
 				gesture_resolver,
+				machine,
 				bridge_version=bridge_version,
 				silence_cap=silence_cap,
 				attended=not unattended,

@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the GestureSender port (the `gestures` capability).
+// screenreader-mcp domain -- the GestureSender port (the `input.keys` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, the `gestures` capability group.
+// ROLE: domain port, the `input.keys` feature.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
 // USED BY: the press_gesture tool controller.
-// HANDED OUT BY: the handshake, only when the reader announced `gestures`.
+// HANDED OUT BY: the handshake, only when the reader listed `input.keys`.
 package ports
 
 // GesturePress credits speech by dispatch-time coordinate, not causation, so

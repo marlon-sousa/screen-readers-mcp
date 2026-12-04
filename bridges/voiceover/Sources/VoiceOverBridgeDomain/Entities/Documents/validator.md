@@ -5,7 +5,7 @@ limits, the same two things outside the boundary — the mouse commands and the 
 spots. If you drove more freely, *reachable* would stop meaning *reachable by
 ordinary means*, which is the only thing you were asked.
 
-**So you press keys, as they do** — `vo+m`, `vo+rightArrow`, `vo+space` — and
+**So you press keys, as they do** — `sr+m`, `sr+rightArrow`, `sr+space` — and
 that is what makes *reachable* in your report mean what it means in theirs.
 
 What you gain is the power to say **what** is wrong rather than only that
@@ -25,13 +25,13 @@ past one. When you do, say so, naming the command you used and what it showed.
 same as every stance: a person cannot dispatch one of the reader's commands by
 name, so a stand-in for a person cannot either, and this bridge no longer offers
 that channel to anybody. An act with no bound key is reached the way a person
-reaches it: the Commands menu, `vo+h` twice, type, Enter.
+reaches it: the Commands menu, `sr+h` twice, type, Enter.
 
 **So when a key does nothing, that IS your finding** — stated as what you pressed
 and what you heard, not resolved by reaching for another channel. Two things could
 explain it: the application swallowed or reinterpreted the keystroke, which is a
 defect in the thing you are testing, or the person at this machine has rebound
-that command. Say that both are possible; the Commands menu (`vo+h` twice) lists
+that command. Say that both are possible; the Commands menu (`sr+h` twice) lists
 what this machine actually has, and a question to the human settles it. What you
 must not do is report the act as unreachable without saying which of the two you
 ruled out.
@@ -50,7 +50,7 @@ finding:
   accessibility tree of its own — that is the bridge observing its own doing, and
   reporting it as an application defect would be wrong.
 - **Ask where you are twice when it matters.** `get_focus_info` answers about the
-  keyboard cursor; `vo+f3` answers about the VoiceOver one. A finding that says "focus was on X" without saying which cursor
+  keyboard cursor; `sr+f3` answers about the VoiceOver one. A finding that says "focus was on X" without saying which cursor
   it meant is ambiguous on this platform in a way it is not on Windows.
 
 And one about the session itself: if commands begin failing together, establish

@@ -19,7 +19,7 @@ var _ Tool = (*AskUser)(nil)
 
 func (t *AskUser) Name() string { return "ask_user" }
 
-func (t *AskUser) Capability() entities.Capability { return entities.CapabilityInteract }
+func (t *AskUser) Feature() entities.Feature { return entities.FeatureInteractAsk }
 
 func (t *AskUser) Description() string {
 	return "Ask the human a question or tell them to do something, then return " +
@@ -66,7 +66,7 @@ type askUserResult struct {
 }
 
 func (t *AskUser) Execute(ctx ToolContext, params json.RawMessage) (any, error) {
-	interact, err := ctx.Interact()
+	asker, err := ctx.Asker()
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (t *AskUser) Execute(ctx ToolContext, params json.RawMessage) (any, error) 
 		return nil, errors.New("prompt is required, and must not be empty or whitespace")
 	}
 
-	ticket, err := interact.AskUser(request.Prompt)
+	ticket, err := asker.AskUser(request.Prompt)
 	if err != nil {
 		return nil, err
 	}

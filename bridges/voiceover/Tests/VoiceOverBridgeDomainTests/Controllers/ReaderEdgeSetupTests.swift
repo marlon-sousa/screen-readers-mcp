@@ -395,7 +395,7 @@ struct ReaderEdgeSetupTests {
 
 	@Test("THE PROBE IS THE SAFE ONE, and it is pressed after the bookmark is taken")
 	func theProbeMovesNothing() throws {
-		// `vo+f7` speaks the time and date and MOVES NOTHING. A probe that navigated
+		// `sr+f7` speaks the time and date and MOVES NOTHING. A probe that navigated
 		// would make every connect a small invisible edit to where the person was
 		// standing -- which is why `go to dock`, also guaranteed to speak, was
 		// declined for it.

@@ -1,7 +1,7 @@
 # 0061 — One key notation for every reader
 
-Status: **proposed in conversation, 2026-12-04; not yet agreed.** Board entry
-**11.41**. It goes together with [spec 0060](0060-a-bridge-lists-its-features.md)
+Status: **agreed in conversation, 2026-12-04**, and implemented in the PR it
+rides in. Board entry **11.41**. It goes together with [spec 0060](0060-a-bridge-lists-its-features.md)
 (board entry **11.40**), in one PR, for the reason 0060 gives: both change the
 contract before the freeze, and every half changes at once.
 
@@ -284,6 +284,39 @@ disagree with them:
 | `tools/wiregen/main.go`, `adapters/wire/wire.gen.go` | Generator, generated. | `keyNotation` and `Platform`. |
 
 ---
+
+## Part 5a — amendments made while implementing (2026-12-04), each with its why
+
+- **`parse_gesture(gesture_id, platform, reader)` takes the reader**, and
+  `parse_gestures(ids, platform, reader)` checks a whole list. Why: accepting a
+  reader's own alias and refusing another's (2.2, 2.3) needs to know which reader
+  is parsing; the platform alone does not say.
+- **`KeyChord` is `(modifiers, keys)`, with `sr` among the modifiers**, not a
+  separate flag. Why: a bridge maps every modifier to its own name the same way,
+  and `sr` is one more entry in that map.
+- **The refusal reasons are a `GestureRefusal` enum**: `malformed`,
+  `sourcePrefix`, `modifierAfterKey`, `repeated`, `notOnPlatform`,
+  `otherReader` and `unknownName` from the parser, and `unreachableCharacter`
+  and `readerKeyUnresolved` from a bridge. `invalidGesture`'s `data.reason` is
+  one of them. The Swift bridge carries the same values in a domain entity,
+  compared by hand rather than by a gate, since they are not in the schema.
+- **The character check moves before the first press.** NVDA's `GestureSender`
+  gains `unreachable(chord)` and VoiceOver's `KeyPresser` gains
+  `unreachableCharacter(in:)`, so a character the layout cannot type refuses the
+  whole list rather than stopping it part way, which 2.3 requires.
+- **NVDA's guidance translation lives in the adapters, not in
+  `domain/entities/reader_guidance.py`**: `keyboard_gesture_name.notation_id`,
+  called by `NvdaGestureResolver`. Why: NVDA's identifiers are NVDA's
+  vocabulary, which the domain never sees; a binding with no spelling in the
+  notation (the left Control key alone) is left out rather than guessed.
+- **NVDA presses the keypad by its Num Lock off names**, `numpad0` as
+  `numpadInsert` and `numpadDecimal` as `numpadDelete`, the names NVDA's own
+  desktop bindings use.
+- **`press_gesture`'s description states the notation's rules and spells no
+  combination.** The surface-text test (spec 0022 A.6) forbids a key
+  combination or a reader's name in text read before a reader is chosen, and
+  the rule stands: the examples live in `screenreader://key-notation`, which
+  renders the connected platform's table.
 
 ## Part 6 — what is deliberately not built
 

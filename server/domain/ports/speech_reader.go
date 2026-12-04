@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the SpeechReader port (the `speech` capability).
+// screenreader-mcp domain -- the SpeechReader port (the `query.speech` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, the `speech` capability group.
+// ROLE: domain port, the `query.speech` feature.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
 // USED BY: the speech tool controllers.
-// HANDED OUT BY: the handshake, only when the reader announced `speech`.
+// HANDED OUT BY: the handshake, only when the reader listed `query.speech`.
 package ports
 
 import "time"

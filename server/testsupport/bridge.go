@@ -21,8 +21,11 @@ type BridgeOptions struct {
 	// Zero value announces a generic reader.
 	Reader wire.ReaderInfo
 
-	// Nil announces every group; an empty non-nil slice announces none.
-	Capabilities []wire.Capability
+	// Nil lists every feature; an empty non-nil slice lists none.
+	Features []wire.Feature
+
+	// Zero value describes a generic Windows machine.
+	Machine wire.MachineInfo
 
 	// Zero means this server's own version.
 	ProtocolVersion int
@@ -48,7 +51,7 @@ type FakeBridge struct {
 
 	mu       sync.Mutex
 	handlers map[wire.Command]func(params json.RawMessage) (any, error)
-	// conversation nil answers a ping without the field, as a bridge without `converse` does.
+	// conversation nil answers a ping without the field, as a bridge without `interact.listen` does.
 	conversation *wire.ConversationState
 	received     []wire.Command
 	byeSeen      bool
@@ -56,12 +59,15 @@ type FakeBridge struct {
 	conn         net.Conn
 }
 
-func EveryWireCapability() []wire.Capability {
-	return []wire.Capability{
-		wire.CapabilitySpeech, wire.CapabilityBraille, wire.CapabilityGestures,
-		wire.CapabilityFocus, wire.CapabilityState, wire.CapabilityConfig,
-		wire.CapabilityInteract, wire.CapabilityTyping, wire.CapabilityLog,
-		wire.CapabilityGuidance, wire.CapabilityConverse,
+func EveryWireFeature() []wire.Feature {
+	return []wire.Feature{
+		wire.FeatureInputKeys, wire.FeatureInputText,
+		wire.FeatureInteractAnnounce, wire.FeatureInteractAsk, wire.FeatureInteractListen,
+		wire.FeatureQuerySpeech, wire.FeatureQueryBraille, wire.FeatureQueryFocus,
+		wire.FeatureQueryState, wire.FeatureQueryConfig, wire.FeatureQueryLog,
+		wire.FeatureQueryPage, wire.FeatureQueryGuidance,
+		wire.FeatureControlScreenReaderState, wire.FeatureControlScreenReaderConfig,
+		wire.FeatureControlScreenReaderLogLevel,
 	}
 }
 
@@ -69,6 +75,8 @@ func EveryWireCapability() []wire.Capability {
 type Refusal struct {
 	Code    wire.ErrorCode
 	Message string
+	// Data is sent as the error's details; nil sends none.
+	Data map[string]string
 }
 
 func (r *Refusal) Error() string { return r.Message }
@@ -80,8 +88,16 @@ func NewFakeBridge(opts BridgeOptions) *FakeBridge {
 	if opts.Reader.Name == "" {
 		opts.Reader = wire.ReaderInfo{Name: "fakereader", Version: "1.0"}
 	}
-	if opts.Capabilities == nil {
-		opts.Capabilities = EveryWireCapability()
+	if opts.Features == nil {
+		opts.Features = EveryWireFeature()
+	}
+	if opts.Machine.Platform == "" {
+		opts.Machine = wire.MachineInfo{
+			Platform:        wire.PlatformWindows,
+			PlatformVersion: "Windows 11 24H2",
+			Language:        "en_US",
+			KeyboardLayout:  "US",
+		}
 	}
 	if opts.ProtocolVersion == 0 {
 		opts.ProtocolVersion = wire.ProtocolVersion
@@ -219,14 +235,15 @@ func (b *FakeBridge) helloResult() wire.HelloResult {
 	result := wire.HelloResult{
 		ProtocolVersion: b.opts.ProtocolVersion,
 		Reader:          b.opts.Reader,
-		Capabilities:    b.opts.Capabilities,
+		Machine:         b.opts.Machine,
+		Features:        b.opts.Features,
 		Mode:            wire.CaptureModeSilent,
 		Synth:           b.opts.Synth,
 		LogPath:         b.opts.LogPath,
 		SilenceCap:      b.opts.SilenceCap,
 		Attended:        b.opts.Attended,
 	}
-	if !b.opts.OmitHandshakeGuidance && b.announces(wire.CapabilityGuidance) {
+	if !b.opts.OmitHandshakeGuidance && b.announces(wire.FeatureQueryGuidance) {
 		result.Guidance = b.guidanceDocument()
 	}
 	return result
@@ -257,9 +274,9 @@ func (b *FakeBridge) handlerFor(command wire.Command) func(json.RawMessage) (any
 	return b.handlers[command]
 }
 
-func (b *FakeBridge) announces(capability wire.Capability) bool {
-	for _, announced := range b.opts.Capabilities {
-		if announced == capability {
+func (b *FakeBridge) announces(feature wire.Feature) bool {
+	for _, listed := range b.opts.Features {
+		if listed == feature {
 			return true
 		}
 	}
@@ -273,6 +290,7 @@ func (b *FakeBridge) respond(conn net.Conn, id int, result any, failure error) e
 		var refusal *Refusal
 		if errors.As(failure, &refusal) {
 			response.Error.Code = &refusal.Code
+			response.Error.Data = refusal.Data
 		}
 	} else if result != nil {
 		encoded, err := json.Marshal(result)

@@ -1,7 +1,7 @@
 // screenreader-mcp domain -- ReaderSession: what `hello` established.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: entity, the immutable description of the live session: which reader answered, what it can do, and where its logs are.
+// ROLE: entity, the immutable description of the live session: which reader answered, on what machine, what it can do, and where its logs are.
 // BUILT BY: adapters/bridge/handshake.go, from the wire's HelloResult.
 // READ BY: the `status` tool, the `screenreader://info` resource and the tool controllers that need the reader's identity.
 package entities
@@ -18,7 +18,9 @@ type ReaderSession struct {
 	// endpoint that was dialed.
 	Reader ReaderIdentity
 
-	Capabilities Set
+	Machine Machine
+
+	Features Set
 
 	Mode CaptureMode
 
@@ -43,6 +45,16 @@ type ReaderSession struct {
 
 	// Normalized empty means the session is driving the user's own configuration.
 	Normalized []NormalizedSetting
+}
+
+// Machine is where the reader runs; an empty field is one the bridge could not read.
+type Machine struct {
+	// Platform is the bridge's own word, kept even when this server does not know it.
+	Platform        string
+	PlatformVersion string
+	// Language is a locale code, such as pt_BR.
+	Language       string
+	KeyboardLayout string
 }
 
 type NormalizedSetting struct {

@@ -83,7 +83,7 @@ struct SessionRoundTripTests {
 		poster.forgetRecording()
 	}
 
-	@Test("a live handshake answers with this bridge's identity and its capability set")
+	@Test("a live handshake answers with this bridge's identity, its features and the machine")
 	func theHandshake() throws {
 		let peer = Peer()
 		try peer.send(id: 1, cmd: "hello", params: ["mode": .string("live"), "protocolVersion": .int(1)])
@@ -96,7 +96,12 @@ struct SessionRoundTripTests {
 		#expect(hello.reader.name == "voiceover")
 		#expect(hello.protocolVersion == 1)
 		#expect(hello.mode == .live)
-		#expect(hello.capabilities == [.speech, .gestures, .typing, .focus, .interact, .guidance])
+		#expect(
+			hello.features == [
+				.inputKeys, .inputText, .interactAnnounce, .interactAsk, .querySpeech, .queryFocus,
+				.queryGuidance,
+			])
+		#expect(hello.machine == FakeMachineDescriber.invented)
 		#expect(hello.attended == true)
 		#expect(hello.bridgeVersion == "1.2.3")
 		let guidance = try #require(hello.guidance)
@@ -287,8 +292,10 @@ struct SessionRoundTripTests {
 		let reply = try peer.reply()
 		let error = try #require(reply.error)
 		#expect(error.message.contains("go to desktop"))
-		#expect(error.message.contains("vo+m"))
+		#expect(error.message.contains("sr+m"))
 		#expect(error.message.contains("Commands menu"))
+		#expect(error.code == .invalidGesture)
+		#expect(error.data == ["gesture": "go to desktop", "reason": "malformed"])
 		#expect(poster.keyed.isEmpty)
 		#expect(poster.posted.isEmpty)
 		#expect(peer.transcript.gestures.isEmpty)
@@ -380,8 +387,8 @@ struct SessionRoundTripTests {
 		peer.hangUp()
 	}
 
-	@Test("`kb:h` OFF THE WIRE IS THE LETTER KEY, AND `h` IS STILL A COMMAND NAME")
-	func aSourcePrefixedKeyOffTheWireReachesTheEventPath() throws {
+	@Test("A BARE `h` OFF THE WIRE IS THE LETTER KEY, AND `kb:h` IS REFUSED WITH ITS CODE")
+	func aLoneKeyOffTheWireReachesTheEventPath() throws {
 		let poster = FakeEventPoster()
 		let peer = Peer(poster: poster)
 		try peer.send(id: 1, cmd: "hello", params: ["mode": .string("live"), "protocolVersion": .int(1)])
@@ -390,7 +397,7 @@ struct SessionRoundTripTests {
 
 		try peer.send(
 			id: 2, cmd: "pressGesture",
-			params: ["gestures": .array([.string("kb:h")]), "graceMs": .int(0)])
+			params: ["gestures": .array([.string("h")]), "graceMs": .int(0)])
 		let reply = try peer.reply()
 		#expect(reply.error == nil)
 		guard case .success(let value) = try reply.outcome() else {
@@ -403,14 +410,16 @@ struct SessionRoundTripTests {
 		#expect(poster.flagTransitions.isEmpty)
 		#expect(poster.posted.isEmpty)
 		let result = try value.decoded(as: GestureResult.self)
-		#expect(result.pressed.map(\.gesture) == ["kb:h"])
-		#expect(peer.transcript.gestures == ["kb:h"])
+		#expect(result.pressed.map(\.gesture) == ["h"])
+		#expect(peer.transcript.gestures == ["h"])
 
 		try peer.send(
 			id: 3, cmd: "pressGesture",
-			params: ["gestures": .array([.string("h")]), "graceMs": .int(0)])
-		let refused = try peer.reply()
-		#expect(try #require(refused.error).message.contains("kb:h"))
+			params: ["gestures": .array([.string("kb:h")]), "graceMs": .int(0)])
+		let refused = try #require(try peer.reply().error)
+		#expect(refused.message.contains("write 'h'"))
+		#expect(refused.code == .invalidGesture)
+		#expect(refused.data == ["gesture": "kb:h", "reason": "sourcePrefix"])
 		#expect(poster.keyed.count == 2)
 		peer.hangUp()
 	}
@@ -426,7 +435,7 @@ struct SessionRoundTripTests {
 		try peer.send(
 			id: 2, cmd: "pressGesture",
 			params: [
-				"gestures": .array([.string("kb:leftArrow+rightArrow")]), "graceMs": .int(0),
+				"gestures": .array([.string("leftArrow+rightArrow")]), "graceMs": .int(0),
 			])
 		let reply = try peer.reply()
 		#expect(reply.error == nil)
@@ -439,13 +448,13 @@ struct SessionRoundTripTests {
 		#expect(poster.flagTransitions.isEmpty)
 		#expect(poster.posted.isEmpty)
 		let result = try value.decoded(as: GestureResult.self)
-		#expect(result.pressed.map(\.gesture) == ["kb:leftArrow+rightArrow"])
-		#expect(peer.transcript.gestures == ["kb:leftArrow+rightArrow"])
+		#expect(result.pressed.map(\.gesture) == ["leftArrow+rightArrow"])
+		#expect(peer.transcript.gestures == ["leftArrow+rightArrow"])
 
 		try peer.send(
 			id: 3, cmd: "pressGesture",
 			params: [
-				"gestures": .array([.string("kb:leftArrow"), .string("kb:rightArrow")]),
+				"gestures": .array([.string("leftArrow"), .string("rightArrow")]),
 				"graceMs": .int(0),
 			])
 		_ = try peer.reply()
@@ -552,7 +561,7 @@ struct SessionRoundTripTests {
 		try peer.send(
 			id: 4, cmd: "pressGesture",
 			params: [
-				"gestures": .array([.string("vo+f")]), "graceMs": .int(0),
+				"gestures": .array([.string("sr+f")]), "graceMs": .int(0),
 				"announce": .string("moving to the desktop"),
 			])
 		guard case .success = try peer.reply().outcome() else {
@@ -626,7 +635,7 @@ struct SessionRoundTripTests {
 		peer.hangUp()
 	}
 
-	@Test("`vo+m` OFF THE WIRE IS RESOLVED FROM THE MACHINE AND POSTED AS KEYS")
+	@Test("`vo+m`, THE ALIAS OF `sr+m`, IS RESOLVED FROM THE MACHINE AND POSTED AS KEYS")
 	func aReaderModifierChordOffTheWireReachesTheEventPath() throws {
 		let poster = FakeEventPoster()
 		let layout = FakeKeyboardLayout(keys: ["m": LayoutKey(keyCode: 206, shifted: false)])

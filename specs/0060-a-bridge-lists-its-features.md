@@ -1,7 +1,7 @@
 # 0060 — A bridge lists its features, and version 1 is frozen at the release
 
-Status: **proposed in conversation, 2026-12-04; not yet agreed.** Board entry
-**11.40**. Answered in conversation on 2026-12-04: the freeze starts when this
+Status: **agreed in conversation, 2026-12-04**, and implemented in the PR it
+rides in. Board entry **11.40**. Answered in conversation on 2026-12-04: the freeze starts when this
 PR merges (3.2); a failed tool call carries its sentence and a JSON block (4.4);
 the macOS half is accepted on the macOS CI job, with no macOS live checks
 (Part 8); and the `0.1.0-alpha.1` tags follow this PR. It goes together with [spec 0061](0061-one-key-notation-for-every-reader.md)
@@ -380,6 +380,24 @@ Nothing of version 2 is built here.
 Every changed Go file's `_test.go` changes with it.
 
 ---
+
+## Part 5a — amendments made while implementing (2026-12-04), each with its why
+
+- **A failure's code crosses from adapter to MCP by a structural interface.**
+  `tools.CodedFailure` (`FailureCode()`, `FailureDetails()`) is satisfied by
+  `tools.FeatureError`, the dispatcher's `FloorError`, and the bridge adapter's
+  `BridgeError` and `FeatureNotListedError`; the MCP binding finds it with
+  `errors.As`. Why: `adapters/bridge` must not import `domain/controllers/tools`,
+  and a shared error type would have had to live in one of them.
+- **A refusal does not say whether a newer add-on would offer the feature.** 4.4's
+  table promised it; the server has no knowledge of any reader's later releases,
+  so the sentence names the feature, the reader and what the feature means, and
+  stops there.
+- **`wiregen` emits functions, not maps**: `CommandFeature(cmd)` is a switch, and
+  the key tables of spec 0061 are `KeyNotations()` and `ReaderKeyAliases()`, each
+  built afresh per call. Why: the server has no package-level mutable state.
+- **`tests/integration/mcp_capability_gate_test.go` is renamed
+  `mcp_feature_gate_test.go`**, and every test that said capability says feature.
 
 ## Part 6 — what is deliberately not built
 

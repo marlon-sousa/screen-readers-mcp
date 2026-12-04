@@ -30,7 +30,7 @@ type heardResult struct {
 // listenCall wires the ping the tool polls to the same fake queue it reads, as one bridge would.
 func listenCall(t *testing.T) (*testsupport.ToolCall, *testsupport.Connection) {
 	t.Helper()
-	built := testsupport.NewConnection("nvda", entities.CapabilityConverse)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractListen)
 	call := testsupport.NewToolCall(&tools.ListenToUser{}).WithConnection(built.Connection)
 	call.Control.ReportConversation(built.Listener.State)
 	built.Listener.TimedBy(call.Clock)
@@ -252,17 +252,17 @@ func TestListenToUserFromABridgeThatReportsNoConversationStillHearsAtTheKeepAliv
 }
 
 func TestListenToUserIsRefusedWhenTheReaderDidNotAnnounceConverse(t *testing.T) {
-	built := testsupport.NewConnection("nvda", entities.CapabilityInteract)
+	built := testsupport.NewConnection("nvda", entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	call := testsupport.NewToolCall(&tools.ListenToUser{}).WithConnection(built.Connection)
 
 	_, err := call.Run(``)
 
-	var capability *tools.CapabilityError
-	if !asCapabilityError(err, &capability) {
-		t.Fatalf("listen_to_user = %v, want a *CapabilityError", err)
+	var feature *tools.FeatureError
+	if !asFeatureError(err, &feature) {
+		t.Fatalf("listen_to_user = %v, want a *FeatureError", err)
 	}
-	if capability.Capability != entities.CapabilityConverse {
-		t.Errorf("Capability = %q, want converse", capability.Capability)
+	if feature.Feature != entities.FeatureInteractListen {
+		t.Errorf("Feature = %q, want converse", feature.Feature)
 	}
 }
 

@@ -10,13 +10,13 @@ import Testing
 struct HelloTests {
 	private func makeHandler(
 		factory: FakeAdapterFactory = FakeAdapterFactory(),
-		capabilities: [Capability] = [],
+		features: [Feature] = [],
 		bridgeVersion: String = "1.2.3"
 	) -> HelloHandler {
 		HelloHandler(
 			factory: factory,
 			reader: ReaderInfo(name: "voiceover", version: "macOS 15.0.0"),
-			capabilities: capabilities,
+			features: features,
 			bridgeVersion: bridgeVersion
 		)
 	}
@@ -52,13 +52,26 @@ struct HelloTests {
 		#expect(hello.mode == .live)
 	}
 
-	@Test("it announces exactly the capabilities it was built with, and nothing more")
-	func capabilitiesAreWhatThisBuildServes() throws {
+	@Test("it lists exactly the features it was built with, and nothing more")
+	func featuresAreWhatThisBuildServes() throws {
 		let context = makeContext()
-		let result = try makeHandler(capabilities: [.speech]).execute(
+		let result = try makeHandler(features: [.querySpeech]).execute(
 			context, request(["mode": .string("live"), "protocolVersion": .int(1)])
 		) as? HelloResult
-		#expect(try #require(result).capabilities == [.speech])
+		#expect(try #require(result).features == [.querySpeech])
+	}
+
+	@Test("it describes the machine as the port reads it, once per handshake")
+	func itDescribesTheMachine() throws {
+		let factory = FakeAdapterFactory()
+		factory.machineDescriber.machine = MachineInfo(
+			platform: .macos, platformVersion: "Version 15.1 (Build 24B83)", language: "pt_BR",
+			keyboardLayout: "Brazilian - Pro")
+		let result = try makeHandler(factory: factory).execute(
+			makeContext(), request(["mode": .string("live"), "protocolVersion": .int(1)])
+		) as? HelloResult
+		#expect(try #require(result).machine == factory.machineDescriber.machine)
+		#expect(factory.machineDescriber.reads == 1)
 	}
 
 	@Test("it creates the session's speech buffer and STARTS capture into that same buffer")

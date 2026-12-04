@@ -1,6 +1,6 @@
 // screenreader-mcp domain -- the run_sequence tool.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
-// ROLE: controller, gated by its steps, since a plan spans several capabilities.
+// ROLE: controller, gated by its steps, since a plan spans several features.
 // USES: entities.SequencePlan and the ports behind ToolContext.
 // LISTED BY: registry.go.
 package tools
@@ -33,7 +33,7 @@ var _ Tool = (*RunSequence)(nil)
 
 func (t *RunSequence) Name() string { return "run_sequence" }
 
-func (t *RunSequence) Capability() entities.Capability { return entities.GatedByItsSteps }
+func (t *RunSequence) Feature() entities.Feature { return entities.GatedByItsSteps }
 
 func (t *RunSequence) Description() string {
 	return "Run several intentions in ONE call: a short straight-line plan of steps, " +
@@ -252,7 +252,7 @@ func (t *RunSequence) OutputSchema() json.RawMessage {
 		"announced": {"type": "string", "description": "The announcement that was spoken to the human before step 1, echoed back. ABSENT when you asked for none. It confirms the announcement was MADE, never that it was HEARD: speech is emitted around five seconds ahead of audio."},
 		"state": {
 			"type": "object",
-			"description": "The modes you cannot hear, sampled once the plan had finished. ABSENT when the reader serves no state capability: absent and \"all four fields zero\" are different answers. Deliberately not focus information.",
+			"description": "The modes you cannot hear, sampled once the plan had finished. ABSENT when the reader does not list query.state: absent and \"all four fields zero\" are different answers. Deliberately not focus information.",
 			"properties": {
 				"browseMode": {"type": "string", "enum": ["browse", "focus", "none"], "description": "\"none\" when there is no browsable document -- the absence IS one of the three answers."},
 				"speechMode": {"type": "string", "description": "The reader's speech mode, in its own vocabulary."},
@@ -334,15 +334,15 @@ func (t *RunSequence) Execute(ctx ToolContext, params json.RawMessage) (any, err
 		return nil, err
 	}
 	// The whole plan is validated before the first keystroke and before the announcement, so a refusal presses and speaks nothing.
-	if err := plan.Validate(session.Capabilities); err != nil {
+	if err := plan.Validate(session.Features); err != nil {
 		return nil, refusal(ctx, err)
 	}
 	if announced != "" {
-		interact, err := ctx.Interact()
+		announcer, err := ctx.Announcer()
 		if err != nil {
 			return nil, err
 		}
-		if err := interact.Announce(announced); err != nil {
+		if err := announcer.Announce(announced); err != nil {
 			return nil, err
 		}
 	}
@@ -367,11 +367,11 @@ func (t *RunSequence) Execute(ctx ToolContext, params json.RawMessage) (any, err
 }
 
 func refusal(ctx ToolContext, err error) error {
-	var missing *entities.MissingCapability
+	var missing *entities.MissingFeature
 	if !errors.As(err, &missing) {
 		return err
 	}
-	failure := ctx.missing(missing.Capability)
+	failure := ctx.missing(missing.Feature)
 	failure.Step = missing.Step
 	return failure
 }

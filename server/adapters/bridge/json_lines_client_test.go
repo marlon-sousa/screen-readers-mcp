@@ -139,18 +139,18 @@ func TestCorrelationIDsAdvancePerRequest(t *testing.T) {
 func TestABridgeErrorFailsTheCommandButNotTheConnection(t *testing.T) {
 	client, transport := newClient(t, func(request wire.Request) (any, error) {
 		if wire.Command(request.Cmd) == wire.CommandPressGesture {
-			return nil, errors.New("unknown gesture kb:NVDA+nonsense")
+			return nil, errors.New("unknown gesture sr+nonsense")
 		}
 		return wire.NextIndexResult{Index: 1}, nil
 	})
 
-	_, err := client.PressGestures([]string{"kb:NVDA+nonsense"}, 0, "")
+	_, err := client.PressGestures([]string{"sr+nonsense"}, 0, "")
 
 	var bridgeErr *bridge.BridgeError
 	if !errors.As(err, &bridgeErr) {
 		t.Fatalf("PressGestures error = %v, want a *bridge.BridgeError", err)
 	}
-	if bridgeErr.Message != "unknown gesture kb:NVDA+nonsense" {
+	if bridgeErr.Message != "unknown gesture sr+nonsense" {
 		t.Errorf("message = %q, want the bridge's own words", bridgeErr.Message)
 	}
 	if transport.Closed() {
@@ -186,7 +186,7 @@ func TestAFloorRefusalIsRecognisedByItsCode(t *testing.T) {
 				return wire.NextIndexResult{Index: 1}, nil
 			})
 
-			_, err := client.PressGestures([]string{"kb:tab"}, 0, "")
+			_, err := client.PressGestures([]string{"tab"}, 0, "")
 
 			if !errors.Is(err, c.want) {
 				t.Errorf("error = %v, want it to match %v", err, c.want)
@@ -210,7 +210,7 @@ func TestAnUnknownErrorCodeIsAnOrdinaryFailure(t *testing.T) {
 		return nil, refusal{code: "somethingNewer", message: "a later bridge's refusal"}
 	})
 
-	_, err := client.PressGestures([]string{"kb:tab"}, 0, "")
+	_, err := client.PressGestures([]string{"tab"}, 0, "")
 
 	var bridgeErr *bridge.BridgeError
 	if !errors.As(err, &bridgeErr) {

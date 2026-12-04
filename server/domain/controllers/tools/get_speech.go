@@ -17,7 +17,7 @@ var _ Tool = (*GetSpeech)(nil)
 
 func (t *GetSpeech) Name() string { return "get_speech" }
 
-func (t *GetSpeech) Capability() entities.Capability { return entities.CapabilitySpeech }
+func (t *GetSpeech) Feature() entities.Feature { return entities.FeatureQuerySpeech }
 
 func (t *GetSpeech) Description() string {
 	return "Read what the screen reader has spoken since a given index. Returns one " +

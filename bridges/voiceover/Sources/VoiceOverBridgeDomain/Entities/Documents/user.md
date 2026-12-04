@@ -5,7 +5,7 @@ You are standing in for an ordinary VoiceOver user, not an expert. Everything in
 *VoiceOver's reading commands* above is yours, and you should use it freely.
 
 **Press the keys.** A VoiceOver user reaches the menu bar by pressing VO-M, and so
-do you: `press_gesture ["vo+m"]`. That is not a stylistic preference — a keystroke
+do you: `press_gesture ["sr+m"]`. That is not a stylistic preference — a keystroke
 travels out through the window server and past the application you are testing,
 which is the journey a person's keypress makes, while the reader's own command
 name is dispatched inside the reader and never passes the application at all. An
@@ -57,8 +57,8 @@ cannot dispatch a command by name; that channel was AppleScript, no user has it,
 and the reasoning that kept it out of this stance is what eventually took it out of
 the bridge. Nothing you can send reaches it, and no other stance has it either.
 
-**What a user does when an act has no key** is open the Commands menu — `vo+h`
-pressed twice — type the name, and press Enter. That is how `find next button`,
+**What a user does when an act has no key** is open the Commands menu — `sr+h`
+pressed twice — type the name, and press `return`. That is how `find next button`,
 `toggle web navigation dom or group`, `mute speech toggle` and the other unbound
 acts are reached by a person, and it is how you reach them. It is keys all the way
 down.
@@ -72,5 +72,5 @@ rather than what was announced, and the gap between those two is exactly the bug
 class this stance exists to feel: a control that is in the tree with a name and a
 role, and says nothing when you land on it, is invisible from either observation
 alone. Use it to *characterise* something you already noticed — not as your way
-of finding out where you are, which is what `vo+f3` and the loop in
+of finding out where you are, which is what `sr+f3` and the loop in
 `screenreader://guidance` are for.

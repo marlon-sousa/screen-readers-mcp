@@ -31,11 +31,11 @@ func (s *Server) addToolsResource() {
 			MIMEType: "text/markdown",
 			Description: "The complete reference for this server's tools -- readable BEFORE " +
 				"connecting and unchanged by any session. Every tool is here, gated or not: " +
-				"what it is for, the capability a reader must announce for it to be " +
+				"what it is for, the feature a reader must list for it to be " +
 				"callable, the parameters it takes and the shape of a successful result, " +
-				"both as JSON Schema. Reader-agnostic: it names capabilities, never one " +
-				"reader's keys. Read screenreader://info for the capabilities THIS reader " +
-				"announced, and the two together tell you what you can call right now. " +
+				"both as JSON Schema. Reader-agnostic: it names features, never one " +
+				"reader's keys. Read screenreader://info for the features THIS reader " +
+				"listed, and the two together tell you what you can call right now. " +
 				"Read this instead of guessing a tool's parameters or its result fields.",
 		},
 		func(_ context.Context, _ *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
@@ -54,14 +54,14 @@ func toolsDocument(registry *tools.Registry) string {
 
 	var document strings.Builder
 	document.WriteString(toolsFrame)
-	for _, group := range groupByCapability(registry) {
-		fmt.Fprintf(&document, "\n%s\n", heading(group.capability))
+	for _, group := range groupByFeature(registry) {
+		fmt.Fprintf(&document, "\n%s\n", heading(group.feature))
 		for _, tool := range group.tools {
-			capability, _ := catalog.CapabilityOf(tool.Name())
+			feature, _ := catalog.FeatureOf(tool.Name())
 			fmt.Fprintf(&document,
 				"\n### `%s`\n\n%s\n\n%s\n\nParameters:\n\n```json\n%s\n```\n\nReturns:\n\n```json\n%s\n```\n",
 				tool.Name(),
-				gate(capability),
+				gate(feature),
 				tool.Description(),
 				readable(tool.InputSchema()),
 				readable(tool.OutputSchema()),
@@ -72,51 +72,52 @@ func toolsDocument(registry *tools.Registry) string {
 }
 
 type group struct {
-	capability entities.Capability
-	tools      []tools.Tool
+	feature entities.Feature
+	tools   []tools.Tool
 }
 
-func groupByCapability(registry *tools.Registry) []group {
+func groupByFeature(registry *tools.Registry) []group {
 	var groups []group
-	index := map[entities.Capability]int{}
+	index := map[entities.Feature]int{}
 	for _, tool := range registry.All() {
-		at, seen := index[tool.Capability()]
+		at, seen := index[tool.Feature()]
 		if !seen {
 			at = len(groups)
-			index[tool.Capability()] = at
-			groups = append(groups, group{capability: tool.Capability()})
+			index[tool.Feature()] = at
+			groups = append(groups, group{feature: tool.Feature()})
 		}
 		groups[at].tools = append(groups[at].tools, tool)
 	}
 	return groups
 }
 
-func heading(capability entities.Capability) string {
-	switch capability {
+func heading(feature entities.Feature) string {
+	switch feature {
 	case "":
-		return "## Always available\n\nThese need no capability and no session. They are how you " +
+		return "## Always available\n\nThese need no feature and no session. They are how you " +
 			"find a reader, open a session, end it, and ask whether it is still alive -- so they " +
 			"stay callable across a disconnect, which is what lets you reconnect after one."
 	case entities.GatedByItsSteps:
 		return "## Gated by its steps\n\nThese need a connected reader, but not one fixed " +
-			"capability: what they require is decided by the CALL. Each is checked against what " +
-			"this session announced before anything is delivered, and a request naming something " +
+			"feature: what they require is decided by the CALL. Each is checked against what " +
+			"this session listed before anything is delivered, and a request naming something " +
 			"the reader cannot do is refused whole, saying which part of it asked."
 	}
-	return fmt.Sprintf("## The `%s` capability\n\n%s", capability, capability.Meaning())
+	return fmt.Sprintf("## The `%s` feature\n\n%s", feature, feature.Meaning())
 }
 
-func gate(capability entities.Capability) string {
-	switch capability {
+func gate(feature entities.Feature) string {
+	switch feature {
 	case "":
 		return "**Ungated.** Callable whenever this server is running."
 	case entities.GatedByItsSteps:
-		return "**Gated by its steps.** Callable while a reader is connected that announced " +
+		return "**Gated by its steps.** Callable while a reader is connected that listed " +
 			"whatever the particular call asks for -- so what it needs depends on what you send, " +
 			"and the whole request is checked before any of it is delivered."
 	}
-	return fmt.Sprintf("**Gated on `%s`.** Callable only while a reader that announced "+
-		"that capability is connected.", capability)
+	return fmt.Sprintf("**Gated on `%s`.** Callable only while a reader that listed "+
+		"that feature is connected; otherwise it fails with "+
+		"`{\"error\": \"featureNotOffered\", \"feature\": \"%s\"}`.", feature, feature)
 }
 
 // readable re-indents a schema; one that will not parse is served verbatim, though NewServer refuses to start with one.

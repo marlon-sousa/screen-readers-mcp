@@ -52,6 +52,17 @@ struct VoiceOverAdapterFactoryTests {
 		}
 	}
 
+	@Test("both modes get the SAME machine describer, and building a set does not read it")
+	func bothModesGetTheMachineDescriber() throws {
+		let machine = FakeMachineDescriber()
+		let factory = testAdapterFactory(machine: machine)
+		for mode in [CaptureMode.live, .silent] {
+			let set = try factory.build(mode: mode)
+			#expect(set.machineDescriber === machine)
+		}
+		#expect(machine.reads == 0)
+	}
+
 	@Test("both modes get the SAME announcer and prompter, and a silent one is not special")
 	func bothModesGetTheHumanChannel() throws {
 		let announcer = FakeAnnouncer()

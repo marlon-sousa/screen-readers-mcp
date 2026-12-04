@@ -74,26 +74,35 @@ the manifest. Both, usually.
   concrete `final` `AudioRing` for exactly that reason. Everywhere else a port is
   free to be a protocol.
 
-## The capability set grows ONE ENTRY AT A TIME, and at 13.11 it is COMPLETE
+## The feature list grows ONE ENTRY AT A TIME
 
-`hello` announces what this build actually implements, and nothing else.
-`Registry.capabilities` was empty at 13.4, `[speech]` at 13.5, `[speech,
-gestures]` at 13.7, `[speech, gestures, typing]` at 13.8, `[speech, gestures,
-typing, focus]` at 13.9, `[speech, gestures, typing, focus, interact]` at 13.10
-and all six at 13.11, and each entry added its own alongside the handlers that
-serve it.
+`hello` lists what this build actually implements, and nothing else. It listed
+capability GROUPS until spec 0060 — empty at 13.4, `speech` at 13.5, and six at
+13.11, each entry adding its own alongside the handlers that serve it — and it
+lists FEATURES now, each one a thing served whole. `Registry.features` is seven:
+`input.keys`, `input.text`, `interact.announce`, `interact.ask`,
+`query.speech`, `query.focus` and `query.guidance`. `RegistryTests` checks that
+every handler belongs to a listed feature and every listed feature has its
+handlers.
 
-**Six of the contract's eleven, and the five that are missing are missing from
-the READER.** Braille, state, config, log and document are not unimplemented
-here: VoiceOver exposes no readable braille buffer, keeps no diagnostic log,
-answers no query for any of its 45 toggles, and offers no way to ask for a
-document as flat lines. So the gate is doing exactly what it exists for, and this
-is the first bridge in the repo where that is visible — the NVDA one announces
-every group, which is why its conformance run has no unannounced capability to
-exercise and this one's does.
+**Seven of the contract's sixteen, and what is missing is missing from the
+READER.** Braille, state, config, log, the page and the log level are not
+unimplemented here: VoiceOver exposes no readable braille buffer, keeps no
+diagnostic log, answers no query for any of its 45 toggles, and offers no way to
+ask for a document as flat lines. `interact.listen` (`listenToUser`) is the one
+absence that is this bridge's own rather than the reader's: no entry has built
+it. So the gate is doing exactly what it exists for, and this is the first
+bridge in the repo where that is visible.
 
-Announcing a capability before the entry that implements it produces the one
-failure the capability gate exists to prevent: a tool the agent can see, call,
+**`hello` also describes the machine** — `machine` carries the platform, the
+macOS version string, the first preferred language written `pt_BR`, and the
+localized name of the active keyboard input source. `SystemMachineDescriber` is
+the leaf that reads them, through the `MachineDescriber` port carried in the
+`AdapterSet`, so it is read per handshake; an input source that will not answer
+is `""`, never a guess.
+
+Listing a feature before the entry that implements it produces the one
+failure the gate exists to prevent: a tool the agent can see, call,
 and get nothing from. The converse costs too, and it is why `speech` landed with
 13.5 rather than being held back: a capture feed the server gates away is a tool
 nobody can call.
@@ -369,6 +378,22 @@ It was a command name OR a keystroke from 13.17 to 13.31, and the id decided.
 history is kept because every document written about this bridge before 13.31 says
 the opposite.**
 
+**What the notation is since spec 0061, in one paragraph, because some of the
+history below describes rules that no longer hold.** The tables are the
+contract's (`KeyNotation.macos`, gated against the schema by `scripts/drift.py
+--swift`), and `Keystroke.parse` reads them. The reader's key is `sr`, with
+`vo` accepted as VoiceOver's own alias, and `nvda` refused as another reader's.
+A lone key is written bare — `h`, `return` — and `kb:` is REFUSED, naming the
+id without it. `delete` is the key Apple calls Delete, which erases backward;
+`forwardDelete` erases forward; `backspace` is refused naming `delete`; a
+Windows-only name (`insert`, `windows`) is refused, never translated; an unknown
+name is refused with the nearest names. Every refusal is a `GestureRefusal`
+named as Python's `parse_gesture` names it, and it reaches the
+agent as an `invalidGesture` error whose `data` is `{gesture, reason}`. The
+whole list is checked before the first press — the parse, and then the layout
+through `KeyPresser.unreachableCharacter` — so a mistake in the third id
+presses nothing.
+
 **No VoiceOver user can dispatch a command by name.** A person presses VO-M; to
 reach an act with no key they open the Commands menu (`vo+h` twice), type the name
 and press Enter — keystrokes and typed text, both of which this bridge has had
@@ -408,7 +433,7 @@ out of the reader's shipped configuration by
 
 **AND THE KEY IS NOW KEYS — 13.22.** A keystroke is zero or more modifiers and
 **one or more** keys: the first token that is not a modifier begins the key list,
-and every token from there on has to be a key. `kb:leftArrow+rightArrow` is
+and every token from there on has to be a key. `leftArrow+rightArrow` is
 arrow-key Quick Nav, which is how an ordinary user turns on the mode they then
 navigate with all day, and until that entry it failed with *"'leftarrow' is not a
 modifier this bridge knows"* — true, unhelpful, and pointing at the wrong thing.
@@ -431,43 +456,23 @@ entry's live run, it announces a generic "Quick Nav on"/"off" -- but that
 announcement does not say which of the two settings moved, so it tells you less
 than it appears to. Spec 0051.
 
-**`kb:` OUTRANKS ALL OF THAT, and it is what makes a lone key expressible.** A
-source prefix — everything up to and including the first `:`, lane 1's own rule in
-`bare_key_name` — says the id is a keystroke whatever shape it has, so `kb:h` is
-the letter key. It exists because 13.17's `+` rule left an ordinary user's
-commonest act unreachable: with single-key Quick Nav on you press `h` to move by
-heading, and there was no notation for it (spec 0049).
+**`kb:` was how a lone key was written from 13.19 to spec 0061, and it is
+refused now.** 13.17's `+` rule had left an ordinary user's commonest act
+unreachable — with single-key Quick Nav on you press `h` to move by heading — and
+a source prefix made `kb:h` the letter key (spec 0049). Once nothing else can be
+a gesture id, the prefix distinguishes nothing, so a bare `h` is the key and the
+refusal of `kb:h` teaches the bare form in one round trip. `identifier(for:)`
+emits no prefix, so a transcript line is still replayable as written.
 
-**A BARE `h` IS STILL NOT ONE, AND 13.31 KEPT THAT DELIBERATELY.** It was refused
-then because a lone token was a command name; it is refused now because
-`CommandVocabulary.identifier(for:)` SPELLS a modifier-less keystroke `kb:h`, and a
-notation that accepts a form it never emits is one an agent has to learn twice.
-Lane 1 spells it the same way. The refusal names the prefixed form, so it costs one
-round trip and teaches.
-
-Three consequences worth knowing before you touch this: `kb(laptop):` and any other
-source are **refused by name**, because a wrong source must not fall through to
-being read as a phrase; the prefix is **not second-guessed**, so `kb:go to desktop`
-is a malformed keystroke and not something to route around; and the prefix is
-**emitted only where dropping it would change the meaning** — `kb:h` keeps it,
-`command+l` does not — so a transcript line is always replayable and still spells a
-chord the way lane 1 documents it.
-
-**EVERY KEY NAME THIS BRIDGE ACCEPTS NAMES THE SAME PHYSICAL KEY ON NVDA**, and
-that is a rule to keep rather than a coincidence to erode. The names in
-`Keystroke.NamedKey` were read out of `../nvda/source/vkCodes.py` (`byCode`,
-lower-cased into `byName` for lookup) rather than recalled, and the Mac's own
-spellings are synonyms where they name the same key (`return` for `enter`, `left`
-for `leftArrow`, `alt` for `option`). Where a name would mean a *different* key
-it is **refused by name** instead: `delete` is this machine's erases-backwards
-key and Windows' erases-forwards one, so it names `backspace`, `forwardDelete`
-and the reader's own `delete key` and presses nothing. The line is that **a name
-that differs with no hazard is tolerated and a name that differs with a hazard is
-refused** — and the one key with no shared spelling anywhere is forward delete,
-which NVDA calls `delete`. What is deliberately *not* copied from lane 1 is
-`press_order`'s modifier hoisting: it exists to undo NVDA's own alphabetical
-normalizer, there is no such normalizer here, and `l+command` stays a named
-failure rather than being quietly reordered.
+**THE KEY NAMES ARE THE PLATFORM'S, and a name from another platform is refused
+rather than translated.** Until spec 0061 they were NVDA's, and `delete` was
+refused because it named a different key on each reader. The contract now owns
+one table per platform, so `delete` means what Apple prints on the key, and the
+hazard moves to scripts that run on both readers, which is where it belongs.
+What is deliberately *not* copied from lane 1 is `press_order`'s modifier
+hoisting: it exists to undo NVDA's own alphabetical normalizer, there is no such
+normalizer here, and `l+command` stays a named failure rather than being quietly
+reordered.
 
 **`vo` IS A MODIFIER, AND THAT IS 13.25 — THE ENTRY THAT CHANGED WHAT A SESSION
 IS.** A VoiceOver user reaches the menu bar by pressing VO-M; until this entry the
@@ -518,11 +523,6 @@ asked for the grant, once. A lever bought by driving the reader in a way no user
 does is bought with the fidelity this tool sells; the assertion survives in the
 tests because it is still true of what it now describes, and no copy of the old
 sentence is left standing where it is false.
-
-**An UNPREFIXED lone key is still refused**, and the REASON changed at 13.31: it
-was a command name (the vocabulary's 30 `… key` commands cost no grant), and it is
-now simply not the spelling this bridge emits. `kb:enter` is how a session says it
-meant the key itself, then and now.
 
 **THE READER MATCHES ON THE CHARACTER, NOT ON THE KEYCODE AND THE FLAGS — 13.25's
 other finding, and it was a LIVE DEFECT rather than a missing feature.** Measured

@@ -17,7 +17,7 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/testsupport"
 )
 
-func sequenceCall(t *testing.T, announced ...entities.Capability) (*testsupport.ToolCall, *testsupport.Connection) {
+func sequenceCall(t *testing.T, announced ...entities.Feature) (*testsupport.ToolCall, *testsupport.Connection) {
 	t.Helper()
 	built := testsupport.NewConnection("nvda", announced...)
 	return testsupport.NewToolCall(&tools.RunSequence{}).WithConnection(built.Connection), built
@@ -72,7 +72,7 @@ func speakInGaps(call *testsupport.ToolCall, speech *testsupport.Connection, sai
 }
 
 func TestThePerStepSpansPartitionTheMergedWindow(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilitySpeech)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureQuerySpeech)
 	speakInGaps(call, built, "Documents list", "Report, one of four")
 
 	result, err := call.Run(`{"steps":[{"press_gesture":"a"},{"press_gesture":"b"}]}`)
@@ -115,7 +115,7 @@ func TestThePerStepSpansPartitionTheMergedWindow(t *testing.T) {
 
 func TestASilentStepIsPresentWithAnEmptySpan(t *testing.T) {
 	call, built := sequenceCall(t,
-		entities.CapabilityGestures, entities.CapabilityTyping, entities.CapabilitySpeech)
+		entities.FeatureInputKeys, entities.FeatureInputText, entities.FeatureQuerySpeech)
 	speakInGaps(call, built, "Search edit", "")
 
 	result, err := call.Run(`{"steps":[{"press_gesture":"a"},{"type_text":"report"}]}`)
@@ -146,7 +146,7 @@ func TestASilentStepIsPresentWithAnEmptySpan(t *testing.T) {
 }
 
 func TestATriggerThatNeverFiredIsItsOwnOutcome(t *testing.T) {
-	call, _ := sequenceCall(t, entities.CapabilityGestures, entities.CapabilitySpeech)
+	call, _ := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureQuerySpeech)
 
 	result, err := call.Run(`{"steps":[
 		{"press_gesture":"a"},
@@ -179,7 +179,7 @@ func TestATriggerThatNeverFiredIsItsOwnOutcome(t *testing.T) {
 }
 
 func TestAFiredTriggerCarriesStraightOn(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilitySpeech)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureQuerySpeech)
 	speakInGaps(call, built, "processing")
 
 	result, err := call.Run(`{"steps":[
@@ -208,7 +208,7 @@ func TestAFiredTriggerCarriesStraightOn(t *testing.T) {
 }
 
 func TestATriggerMatchesSpeechFromEarlierInTheSamePlan(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilitySpeech)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureQuerySpeech)
 	// Said in the pause after step 1, before the waiting step is dispatched.
 	speakInGaps(call, built, "processing")
 
@@ -233,7 +233,7 @@ func TestATriggerMatchesSpeechFromEarlierInTheSamePlan(t *testing.T) {
 
 func TestAFailingStepStopsThePlanAndSaysHowFarItGot(t *testing.T) {
 	call, built := sequenceCall(t,
-		entities.CapabilityGestures, entities.CapabilityTyping, entities.CapabilitySpeech)
+		entities.FeatureInputKeys, entities.FeatureInputText, entities.FeatureQuerySpeech)
 	built.Text.FailWith(errors.New("the focused control refused the text"))
 
 	result, err := call.Run(`{"steps":[
@@ -265,7 +265,7 @@ func TestAFailingStepStopsThePlanAndSaysHowFarItGot(t *testing.T) {
 }
 
 func TestAStepRefusedAtTheFloorSaysToListenFirst(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilitySpeech)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureQuerySpeech)
 	built.Gestures.FailWith(fmt.Errorf("bridge refused pressGesture: %w", ports.ErrListenFirst))
 
 	result, err := call.Run(`{"steps":[{"press_gesture":"a"},{"press_gesture":"b"}]}`)
@@ -283,20 +283,20 @@ func TestAStepRefusedAtTheFloorSaysToListenFirst(t *testing.T) {
 	}
 }
 
-func TestAPlanNamingAnUnannouncedCapabilityDeliversNothing(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilityInteract)
+func TestAPlanNamingAnUnannouncedFeatureDeliversNothing(t *testing.T) {
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 
 	_, err := call.Run(`{"steps":[
 		{"press_gesture":"a"},
 		{"type_text":"report"}
 	],"announce":"filling the form in"}`)
 
-	var refused *tools.CapabilityError
+	var refused *tools.FeatureError
 	if !errors.As(err, &refused) {
-		t.Fatalf("run_sequence = %v, want a CapabilityError", err)
+		t.Fatalf("run_sequence = %v, want a FeatureError", err)
 	}
-	if refused.Step != 2 || refused.Capability != entities.CapabilityTyping {
-		t.Errorf("refused %q at step %d, want typing at step 2", refused.Capability, refused.Step)
+	if refused.Step != 2 || refused.Feature != entities.FeatureInputText {
+		t.Errorf("refused %q at step %d, want typing at step 2", refused.Feature, refused.Step)
 	}
 	if !strings.Contains(refused.Error(), "step 2") {
 		t.Errorf("the message %q does not name the step", refused.Error())
@@ -312,7 +312,7 @@ func TestAPlanNamingAnUnannouncedCapabilityDeliversNothing(t *testing.T) {
 
 // Proved by making the announcement fail: if nothing is pressed, it came first.
 func TestTheAnnouncementPrecedesStepOneAndIsEchoedBack(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilityInteract)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 
 	result, err := call.Run(`{"steps":[{"press_gesture":"a"}],"announce":"opening the report"}`)
 	if err != nil {
@@ -329,7 +329,7 @@ func TestTheAnnouncementPrecedesStepOneAndIsEchoedBack(t *testing.T) {
 	}
 
 	// Now the ordering, which an echo alone cannot show.
-	failing, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilityInteract)
+	failing, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 	built.Interact.FailWith(errors.New("the reader could not speak"))
 	if _, err := failing.Run(`{"steps":[{"press_gesture":"a"}],"announce":"opening"}`); err == nil {
 		t.Fatal("run_sequence succeeded although the announcement failed")
@@ -340,7 +340,7 @@ func TestTheAnnouncementPrecedesStepOneAndIsEchoedBack(t *testing.T) {
 }
 
 func TestAWhitespaceAnnouncementIsRefusedBeforeAnythingRuns(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilityInteract)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureInteractAnnounce, entities.FeatureInteractAsk)
 
 	if _, err := call.Run(`{"steps":[{"press_gesture":"a"}],"announce":"   "}`); err == nil {
 		t.Fatal("a whitespace-only announcement was accepted")
@@ -352,7 +352,7 @@ func TestAWhitespaceAnnouncementIsRefusedBeforeAnythingRuns(t *testing.T) {
 
 func TestEveryStepIsDispatchedWithNoGraceOfItsOwn(t *testing.T) {
 	call, built := sequenceCall(t,
-		entities.CapabilityGestures, entities.CapabilityTyping, entities.CapabilityInteract)
+		entities.FeatureInputKeys, entities.FeatureInputText, entities.FeatureInteractAnnounce)
 
 	if _, err := call.Run(`{"steps":[
 		{"press_gesture":"a"},
@@ -379,7 +379,7 @@ func TestEveryStepIsDispatchedWithNoGraceOfItsOwn(t *testing.T) {
 }
 
 func TestTheGapRunsAfterEveryStepIncludingTheLast(t *testing.T) {
-	call, _ := sequenceCall(t, entities.CapabilityGestures)
+	call, _ := sequenceCall(t, entities.FeatureInputKeys)
 
 	if _, err := call.Run(`{"steps":[{"press_gesture":"a"},{"press_gesture":"b"}]}`); err != nil {
 		t.Fatalf("run_sequence: %v", err)
@@ -391,7 +391,7 @@ func TestTheGapRunsAfterEveryStepIncludingTheLast(t *testing.T) {
 	}
 
 	// And an explicit gap replaces it, including zero, which opts out.
-	quick, _ := sequenceCall(t, entities.CapabilityGestures)
+	quick, _ := sequenceCall(t, entities.FeatureInputKeys)
 	if _, err := quick.Run(`{"steps":[{"press_gesture":"a"}],"gap_ms":0}`); err != nil {
 		t.Fatalf("run_sequence: %v", err)
 	}
@@ -401,7 +401,7 @@ func TestTheGapRunsAfterEveryStepIncludingTheLast(t *testing.T) {
 }
 
 func TestADelayStepWaitsForTheTimeItWasGiven(t *testing.T) {
-	call, _ := sequenceCall(t, entities.CapabilityGestures)
+	call, _ := sequenceCall(t, entities.FeatureInputKeys)
 
 	if _, err := call.Run(`{"steps":[
 		{"press_gesture":"a"},
@@ -421,7 +421,7 @@ func TestADelayStepWaitsForTheTimeItWasGiven(t *testing.T) {
 }
 
 func TestASettleStepReportsWhetherTheReaderStopped(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilitySpeech)
+	call, built := sequenceCall(t, entities.FeatureQuerySpeech)
 	built.Speech.SetFinished(false)
 
 	result, err := call.Run(`{"steps":[{"settle":2}]}`)
@@ -442,7 +442,7 @@ func TestASettleStepReportsWhetherTheReaderStopped(t *testing.T) {
 
 func TestAReadStepOrientsWithFocusAndBraille(t *testing.T) {
 	call, built := sequenceCall(t,
-		entities.CapabilityGestures, entities.CapabilityFocus, entities.CapabilityBraille)
+		entities.FeatureInputKeys, entities.FeatureQueryFocus, entities.FeatureQueryBraille)
 	built.Focus.SetFocus(ports.FocusInfo{Name: "Report", Role: "listItem"})
 	call.Clock.OnSleep(func(time.Duration) { built.Braille.Braille("Report lv 1") })
 
@@ -469,7 +469,7 @@ func TestAReadStepOrientsWithFocusAndBraille(t *testing.T) {
 }
 
 func TestAnEmptyReadListMeansFocus(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityFocus)
+	call, built := sequenceCall(t, entities.FeatureQueryFocus)
 	built.Focus.SetFocus(ports.FocusInfo{Name: "Search", Role: "editableText"})
 
 	result, err := call.Run(`{"steps":[{"read":[]}]}`)
@@ -484,7 +484,7 @@ func TestAnEmptyReadListMeansFocus(t *testing.T) {
 }
 
 func TestASecondBrailleReadResumesWhereTheFirstEnded(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityBraille)
+	call, built := sequenceCall(t, entities.FeatureQueryBraille)
 	// On the display before the plan: not caused by it, and not reported.
 	built.Braille.Braille("Desktop")
 
@@ -514,7 +514,7 @@ func TestASecondBrailleReadResumesWhereTheFirstEnded(t *testing.T) {
 }
 
 func TestTheModesRideOnTheResult(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilityState)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureQueryState, entities.FeatureControlState)
 	built.State.SetState(ports.ReaderState{BrowseMode: "focus", SpeechMode: "talk"})
 
 	result, err := call.Run(`{"steps":[{"press_gesture":"a"}]}`)
@@ -528,7 +528,7 @@ func TestTheModesRideOnTheResult(t *testing.T) {
 	}
 
 	// Decoded into a fresh value, because a pointer left over from the decode above would read as present.
-	without, _ := sequenceCall(t, entities.CapabilityGestures)
+	without, _ := sequenceCall(t, entities.FeatureInputKeys)
 	result, err = without.Run(`{"steps":[{"press_gesture":"a"}]}`)
 	if err != nil {
 		t.Fatalf("run_sequence: %v", err)
@@ -549,7 +549,7 @@ func TestAStepMustNameExactlyOneKind(t *testing.T) {
 		{"two kinds at once", `[{"press_gesture":"a","delay":100}]`},
 	} {
 		t.Run(one.what, func(t *testing.T) {
-			call, built := sequenceCall(t, entities.CapabilityGestures)
+			call, built := sequenceCall(t, entities.FeatureInputKeys)
 			if _, err := call.Run(`{"steps":` + one.steps + `}`); err == nil {
 				t.Fatal("the step was accepted")
 			}
@@ -561,7 +561,7 @@ func TestAStepMustNameExactlyOneKind(t *testing.T) {
 }
 
 func TestThePlanIsRefusedWhenItIsUnbounded(t *testing.T) {
-	call, _ := sequenceCall(t, entities.CapabilityGestures)
+	call, _ := sequenceCall(t, entities.FeatureInputKeys)
 	if _, err := call.Run(`{"steps":[]}`); err == nil {
 		t.Error("an empty plan was accepted")
 	}
@@ -574,7 +574,7 @@ func TestThePlanIsRefusedWhenItIsUnbounded(t *testing.T) {
 }
 
 func TestThePlanStopsWhenItsBudgetRunsOut(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures, entities.CapabilitySpeech)
+	call, built := sequenceCall(t, entities.FeatureInputKeys, entities.FeatureQuerySpeech)
 	// The fake clock advances on Sleep, so the delay steps are what spend the budget.
 	result, err := call.Run(`{"steps":[
 		{"delay":20000},
@@ -602,7 +602,7 @@ func TestThePlanStopsWhenItsBudgetRunsOut(t *testing.T) {
 }
 
 func TestALostConnectionSurfacesAsAnErrorRatherThanAFailedStep(t *testing.T) {
-	call, built := sequenceCall(t, entities.CapabilityGestures)
+	call, built := sequenceCall(t, entities.FeatureInputKeys)
 	built.Gestures.FailWith(ports.ErrConnectionLost)
 
 	_, err := call.Run(`{"steps":[{"press_gesture":"a"}]}`)
@@ -615,9 +615,9 @@ func TestWithNoReaderConnectedItSaysConnectFirst(t *testing.T) {
 	call := testsupport.NewToolCall(&tools.RunSequence{})
 
 	_, err := call.Run(`{"steps":[{"press_gesture":"a"}]}`)
-	var refused *tools.CapabilityError
+	var refused *tools.FeatureError
 	if !errors.As(err, &refused) {
-		t.Fatalf("run_sequence = %v, want a CapabilityError", err)
+		t.Fatalf("run_sequence = %v, want a FeatureError", err)
 	}
 	if refused.Reader != "" || refused.Step != 0 {
 		t.Errorf("refused = %+v, want the no-session form with no step", refused)

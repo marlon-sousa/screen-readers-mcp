@@ -10,7 +10,7 @@ paragraph saying which side of the boundary you stand on.
 
 Read the stance you were given by `connect_reader`, and the profiles in
 `screenreader://guidance`, and apply it here yourself. Whatever it says, drive by
-pressing the keys a VoiceOver user presses — `vo+m`, `vo+rightArrow`, `vo+space` —
+pressing the keys a VoiceOver user presses — `sr+m`, `sr+rightArrow`, `sr+space` —
 which is the only route this bridge has, for the reason the first section of this
 document gives: a keystroke passes the application under test and the reader's own
 command names do not. If the stance you hold is

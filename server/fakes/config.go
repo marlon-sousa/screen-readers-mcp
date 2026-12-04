@@ -1,7 +1,7 @@
-// screenreader-mcp fakes -- FakeConfigAccessor: the ConfigAccessor port double.
+// screenreader-mcp fakes -- FakeConfig: one reader configuration behind the ConfigInspector and ConfigSetter ports.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: test double for domain/ports/config_accessor.go.
+// ROLE: test double for domain/ports/config_inspector.go and config_setter.go, sharing one store so a set is read back.
 // USED BY: the get_config and set_config tool controller tests.
 package fakes
 
@@ -14,31 +14,34 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/ports"
 )
 
-type FakeConfigAccessor struct {
+type FakeConfig struct {
 	mu     sync.Mutex
 	values map[string]json.RawMessage
 	err    error
 }
 
-var _ ports.ConfigAccessor = (*FakeConfigAccessor)(nil)
+var (
+	_ ports.ConfigInspector = (*FakeConfig)(nil)
+	_ ports.ConfigSetter    = (*FakeConfig)(nil)
+)
 
-func NewFakeConfigAccessor() *FakeConfigAccessor {
-	return &FakeConfigAccessor{values: map[string]json.RawMessage{}}
+func NewFakeConfig() *FakeConfig {
+	return &FakeConfig{values: map[string]json.RawMessage{}}
 }
 
-func (f *FakeConfigAccessor) Put(keyPath []string, value string) {
+func (f *FakeConfig) Put(keyPath []string, value string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.values[key(keyPath)] = json.RawMessage(value)
 }
 
-func (f *FakeConfigAccessor) FailWith(err error) {
+func (f *FakeConfig) FailWith(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.err = err
 }
 
-func (f *FakeConfigAccessor) GetConfig(keyPath []string) (json.RawMessage, error) {
+func (f *FakeConfig) GetConfig(keyPath []string) (json.RawMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -51,7 +54,7 @@ func (f *FakeConfigAccessor) GetConfig(keyPath []string) (json.RawMessage, error
 	return value, nil
 }
 
-func (f *FakeConfigAccessor) SetConfig(keyPath []string, value json.RawMessage) (json.RawMessage, error) {
+func (f *FakeConfig) SetConfig(keyPath []string, value json.RawMessage) (json.RawMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

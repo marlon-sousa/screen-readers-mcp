@@ -20,7 +20,17 @@ MAX_POLL_TIMEOUT: float = 110.0
 
 
 class CommandError(Exception):
-	"""A handler-level failure that becomes an error Response."""
+	"""A handler-level failure that becomes an error Response carrying ``code`` and ``data``."""
+
+	def __init__(
+		self,
+		message: str,
+		code: protocol.ErrorCode | None = None,
+		data: dict[str, str] | None = None,
+	) -> None:
+		super().__init__(message)
+		self.code = code
+		self.data: dict[str, str] = dict(data or {})
 
 
 class CommandHandler(ABC):

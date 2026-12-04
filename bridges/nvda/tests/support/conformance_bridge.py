@@ -46,6 +46,7 @@ from fakes.bridge_config import FakeBridgeConfig  # noqa: E402
 from fakes.gesture_resolver import FakeGestureResolver  # noqa: E402
 from fakes.log import FakeLog  # noqa: E402
 from fakes.log_capture import FakeLogCapture  # noqa: E402
+from fakes.machine_describer import FakeMachineDescriber  # noqa: E402
 from fakes.session_signals import FakeSessionSignals  # noqa: E402
 from fakes.user_prompter import FakeUserPrompter  # noqa: E402
 from nvdaMcpBridge.adapters.authenticating_listener import AuthenticatingListener, InUseQuery  # noqa: E402
@@ -66,7 +67,7 @@ CONFORMANCE_CAP = SilenceCapPolicy(enabled=False)
 READER_VERSION = "2026.1.0-conformance"
 
 SCRIPTED_SPEECH: dict[str, list[str]] = {
-	"kb:NVDA+f7": ["Elements list dialog", "Links radio button checked"],
+	"sr+f7": ["Elements list dialog", "Links radio button checked"],
 }
 
 INITIAL_BRAILLE = ["elements lst dlg"]
@@ -134,6 +135,7 @@ def _session_factory(logs_dir: Path) -> SessionFactory:
 			FakeLogCapture(),
 			FakeUserPrompter(),
 			FakeGestureResolver(),
+			FakeMachineDescriber(),
 			silence_cap=CONFORMANCE_CAP,
 			attended=True,
 		)

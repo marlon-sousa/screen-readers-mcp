@@ -10,4 +10,6 @@ public struct ErrorCode: RawRepresentable, Codable, Hashable, Sendable {
 
 	public static let userIsTyping = ErrorCode(rawValue: "userIsTyping")
 	public static let listenFirst = ErrorCode(rawValue: "listenFirst")
+	/// `ErrorInfo.data` carries `gesture` and `reason`; nothing was pressed.
+	public static let invalidGesture = ErrorCode(rawValue: "invalidGesture")
 }

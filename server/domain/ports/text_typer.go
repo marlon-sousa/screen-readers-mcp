@@ -1,10 +1,10 @@
-// screenreader-mcp domain -- the TextTyper port (the `typing` capability).
+// screenreader-mcp domain -- the TextTyper port (the `input.text` feature).
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 //
-// ROLE: domain port, the `typing` capability group.
+// ROLE: domain port, the `input.text` feature.
 // IMPLEMENTED BY: adapters/bridge/json_lines_client.go.
 // USED BY: the type_text tool controller.
-// HANDED OUT BY: the handshake, only when the reader announced `typing`.
+// HANDED OUT BY: the handshake, only when the reader listed `input.text`.
 package ports
 
 type TextTyper interface {

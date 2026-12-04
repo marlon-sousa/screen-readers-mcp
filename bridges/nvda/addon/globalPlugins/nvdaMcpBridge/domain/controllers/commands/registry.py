@@ -41,30 +41,38 @@ from .wait_for_user_reply import WaitForUserReplyHandler
 
 if TYPE_CHECKING:
 	from ...ports.adapter_factory import AdapterFactory
+	from ...ports.machine_describer import MachineDescriber
 
-NVDA_CAPABILITIES: tuple[protocol.Capability, ...] = (
-	protocol.Capability.SPEECH,
-	protocol.Capability.BRAILLE,
-	protocol.Capability.GESTURES,
-	protocol.Capability.FOCUS,
-	protocol.Capability.STATE,
-	protocol.Capability.CONFIG,
-	protocol.Capability.INTERACT,
-	protocol.Capability.TYPING,
-	protocol.Capability.LOG,
-	protocol.Capability.GUIDANCE,
-	protocol.Capability.DOCUMENT,
-	protocol.Capability.CONVERSE,
+NVDA_FEATURES: tuple[protocol.Feature, ...] = (
+	protocol.Feature.INPUT_KEYS,
+	protocol.Feature.INPUT_TEXT,
+	protocol.Feature.INTERACT_ANNOUNCE,
+	protocol.Feature.INTERACT_ASK,
+	protocol.Feature.INTERACT_LISTEN,
+	protocol.Feature.QUERY_SPEECH,
+	protocol.Feature.QUERY_BRAILLE,
+	protocol.Feature.QUERY_FOCUS,
+	protocol.Feature.QUERY_STATE,
+	protocol.Feature.QUERY_CONFIG,
+	protocol.Feature.QUERY_LOG,
+	protocol.Feature.QUERY_PAGE,
+	protocol.Feature.QUERY_GUIDANCE,
+	protocol.Feature.CONTROL_SCREEN_READER_STATE,
+	protocol.Feature.CONTROL_SCREEN_READER_CONFIG,
+	protocol.Feature.CONTROL_SCREEN_READER_LOG_LEVEL,
 )
 
 
 def build_command_registry(
-	factory: AdapterFactory, nvda_version: str, bridge_version: str = "unknown"
+	factory: AdapterFactory,
+	machine: MachineDescriber,
+	nvda_version: str,
+	bridge_version: str = "unknown",
 ) -> dict[str, CommandHandler]:
 	reader = protocol.ReaderInfo(name="nvda", version=nvda_version)
-	capabilities = list(NVDA_CAPABILITIES)
+	features = list(NVDA_FEATURES)
 	registry: dict[str, CommandHandler] = {
-		protocol.Command.HELLO: HelloHandler(factory, reader, capabilities, bridge_version),
+		protocol.Command.HELLO: HelloHandler(factory, reader, features, machine, bridge_version),
 		protocol.Command.BYE: ByeHandler(),
 		protocol.Command.PING: PingHandler(),
 		protocol.Command.ECHO: EchoHandler(),

@@ -18,8 +18,9 @@ from ...ports.config_accessor import ConfigAccessor, ConfigError
 from .command_handler import CommandError, CommandHandler
 
 if TYPE_CHECKING:
-	from ....protocol import Capability, ReaderInfo
+	from ....protocol import Feature, ReaderInfo
 	from ...ports.adapter_factory import AdapterFactory
+	from ...ports.machine_describer import MachineDescriber
 	from .session_context import SessionContext
 
 
@@ -32,12 +33,14 @@ class HelloHandler(CommandHandler):
 		self,
 		factory: AdapterFactory,
 		reader: ReaderInfo,
-		capabilities: list[Capability],
+		features: list[Feature],
+		machine: MachineDescriber,
 		bridge_version: str,
 	) -> None:
 		self._factory = factory
 		self._reader = reader
-		self._capabilities = capabilities
+		self._features = features
+		self._machine = machine
 		self._bridge_version = bridge_version
 
 	@staticmethod
@@ -109,7 +112,8 @@ class HelloHandler(CommandHandler):
 		return protocol.HelloResult(
 			protocolVersion=protocol.PROTOCOL_VERSION,
 			reader=self._reader,
-			capabilities=self._capabilities,
+			machine=self._machine.describe(),
+			features=self._features,
 			mode=params.mode,
 			synth=synth,
 			logPath=ctx.transcript.path,

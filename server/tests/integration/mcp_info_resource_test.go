@@ -54,9 +54,17 @@ func TestTheInfoResourceReportsTheConnectedReader(t *testing.T) {
 		t.Errorf("synth = %v, want the reader's synthesizer", document["synth"])
 	}
 
-	capabilities, ok := document["capabilities"].([]any)
-	if !ok || len(capabilities) == 0 {
-		t.Fatalf("capabilities = %v, want what the reader announced", document["capabilities"])
+	features, ok := document["features"].([]any)
+	if !ok || len(features) != 16 {
+		t.Fatalf("features = %v, want the sixteen the reader listed", document["features"])
+	}
+	first, _ := features[0].(map[string]any)
+	if first["name"] == "" || first["meaning"] == "" {
+		t.Errorf("feature = %v, want its name and its meaning", first)
+	}
+	machine, _ := document["machine"].(map[string]any)
+	if machine["platform"] != "windows" || machine["language"] != "en_US" {
+		t.Errorf("machine = %v, want the machine hello described", document["machine"])
 	}
 
 	if document["logPath"] == nil {
@@ -71,9 +79,9 @@ func TestTheInfoResourceReportsTheConnectedReader(t *testing.T) {
 	}
 }
 
-func TestTheInfoResourceReportsOnlyWhatTheReaderAnnounced(t *testing.T) {
+func TestTheInfoResourceReportsOnlyWhatTheReaderListed(t *testing.T) {
 	h := testsupport.StartMCP(t, testsupport.BridgeOptions{
-		Capabilities: []wire.Capability{wire.CapabilitySpeech},
+		Features: []wire.Feature{wire.FeatureQuerySpeech},
 	})
 	if got := h.Connect(t); got.IsError {
 		t.Fatalf("connect_reader: %s", got.Text)
@@ -81,9 +89,16 @@ func TestTheInfoResourceReportsOnlyWhatTheReaderAnnounced(t *testing.T) {
 
 	document := h.ReadInfo(t)
 
-	capabilities, _ := document["capabilities"].([]any)
-	if len(capabilities) != 1 || capabilities[0] != "speech" {
-		t.Errorf("capabilities = %v, want exactly what hello announced", capabilities)
+	features, _ := document["features"].([]any)
+	only, _ := func() (map[string]any, bool) {
+		if len(features) != 1 {
+			return nil, false
+		}
+		feature, ok := features[0].(map[string]any)
+		return feature, ok
+	}()
+	if only["name"] != "query.speech" {
+		t.Errorf("features = %v, want exactly what hello listed", features)
 	}
 }
 

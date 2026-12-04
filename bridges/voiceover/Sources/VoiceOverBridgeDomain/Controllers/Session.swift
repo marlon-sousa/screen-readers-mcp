@@ -327,6 +327,10 @@ public final class Session {
 		let result: any Encodable
 		do {
 			result = try handler.execute(context, request)
+		} catch let failure as CommandError {
+			replyCommandError(
+				id: request.id, failure.description, code: failure.code, data: failure.data)
+			return
 		} catch {
 			replyCommandError(id: request.id, describe(error))
 			return
@@ -468,18 +472,22 @@ public final class Session {
 		}
 	}
 
-	private func reply(id: Int?, error message: String) {
+	private func reply(
+		id: Int?, error message: String, code: ErrorCode? = nil, data: [String: String] = [:]
+	) {
 		guard let id else {
 			// No id to attribute the error to; the transcript still records it.
 			transcript.note("unattributable error: \(message)")
 			return
 		}
-		write(Response.failed(id: id, message: message))
+		write(Response(id: id, error: ErrorInfo(message: message, code: code, data: data)))
 	}
 
 	/// Reply with an error, and end the handshake if we are still in it.
-	private func replyCommandError(id: Int?, _ message: String) {
-		reply(id: id, error: message)
+	private func replyCommandError(
+		id: Int?, _ message: String, code: ErrorCode? = nil, data: [String: String] = [:]
+	) {
+		reply(id: id, error: message, code: code, data: data)
 		if phase == .preHello {
 			reason = .handshakeFailed
 		}

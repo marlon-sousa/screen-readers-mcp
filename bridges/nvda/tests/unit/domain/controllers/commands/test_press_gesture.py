@@ -9,6 +9,7 @@ from fakes.announcer import FakeAnnouncer
 from fakes.clock import FakeClock
 from fakes.transcript import FakeTranscript
 from nvdaMcpBridge import protocol as p
+from nvdaMcpBridge.domain.controllers.commands.command_handler import CommandError
 from nvdaMcpBridge.domain.controllers.commands.press_gesture import PressGestureHandler
 from nvdaMcpBridge.domain.entities.speech_buffer import SpeechBuffer
 from nvdaMcpBridge.domain.ports.gesture_sender import GestureError
@@ -88,7 +89,7 @@ def test_zero_grace_opts_out_and_still_reports_the_window(clock: FakeClock) -> N
 
 def test_the_announcement_is_spoken_before_anything_is_dispatched(clock: FakeClock) -> None:
 	# The only gesture is rejected, so an announcement made after dispatch would never be spoken.
-	factory = FakeAdapterFactory(reject=["bad"])
+	factory = FakeAdapterFactory(reject=["f24"])
 	speech = speech_with(clock)
 	announcer = FakeAnnouncer()
 	ctx = make_context(clock, adapters=adapters_from(factory), speech=speech, announcer=announcer)
@@ -96,10 +97,10 @@ def test_the_announcement_is_spoken_before_anything_is_dispatched(clock: FakeClo
 
 	with pytest.raises(GestureError):
 		PressGestureHandler().execute(
-			ctx, request("pressGesture", gestures=["bad"], announce="about to press bad")
+			ctx, request("pressGesture", gestures=["f24"], announce="about to press f24")
 		)
 
-	assert announcer.announced == ["about to press bad"]
+	assert announcer.announced == ["about to press f24"]
 
 
 def test_a_blank_announcement_says_nothing(clock: FakeClock) -> None:
@@ -136,15 +137,89 @@ def test_mutates_reader_is_true() -> None:
 
 
 def test_gesture_error_aborts_the_remainder(clock: FakeClock) -> None:
-	factory = FakeAdapterFactory(reject=["bad"])
+	factory = FakeAdapterFactory(reject=["f24"])
 	transcript = FakeTranscript()
 	speech = speech_with(clock)
 	ctx = make_context(clock, transcript=transcript, adapters=adapters_from(factory), speech=speech)
 	_wire(factory, speech)
 
 	with pytest.raises(GestureError):
-		PressGestureHandler().execute(ctx, request("pressGesture", gestures=["a", "bad", "c"]))
+		PressGestureHandler().execute(ctx, request("pressGesture", gestures=["a", "f24", "c"]))
 
 	# The transcript entry precedes the press.
 	assert factory.gesture_sender.pressed == ["a"]
-	assert _gestures(transcript) == [("gesture", "a"), ("gesture", "bad")]
+	assert _gestures(transcript) == [("gesture", "a"), ("gesture", "f24")]
+
+
+def test_each_id_reaches_the_sender_in_its_canonical_form(clock: FakeClock) -> None:
+	factory = FakeAdapterFactory()
+	transcript = FakeTranscript()
+	speech = speech_with(clock)
+	ctx = make_context(clock, transcript=transcript, adapters=adapters_from(factory), speech=speech)
+	_wire(factory, speech)
+
+	result = PressGestureHandler().execute(
+		ctx, request("pressGesture", gestures=["NVDA+F7", "ctrl+L", "win+d", "control+plus"])
+	)
+
+	assert factory.gesture_sender.pressed == ["sr+f7", "control+l", "windows+d", "control++"]
+	assert isinstance(result, p.GestureResult)
+	assert [press.gesture for press in result.pressed] == ["NVDA+F7", "ctrl+L", "win+d", "control+plus"]
+	assert _gestures(transcript) == [
+		("gesture", "NVDA+F7"),
+		("gesture", "ctrl+L"),
+		("gesture", "win+d"),
+		("gesture", "control+plus"),
+	]
+
+
+@pytest.mark.parametrize(
+	("gestures", "refused", "reason"),
+	[
+		(["control+l", "nonsense"], "nonsense", p.GestureRefusal.UNKNOWN_NAME),
+		(["kb:NVDA+f7"], "kb:NVDA+f7", p.GestureRefusal.SOURCE_PREFIX),
+		(["tab", "vo+f7"], "vo+f7", p.GestureRefusal.OTHER_READER),
+		(["command+q"], "command+q", p.GestureRefusal.NOT_ON_PLATFORM),
+	],
+)
+def test_a_refused_id_presses_nothing_in_the_list(
+	clock: FakeClock, gestures: list[str], refused: str, reason: p.GestureRefusal
+) -> None:
+	factory = FakeAdapterFactory()
+	transcript = FakeTranscript()
+	speech = speech_with(clock)
+	announcer = FakeAnnouncer()
+	ctx = make_context(
+		clock, transcript=transcript, adapters=adapters_from(factory), speech=speech, announcer=announcer
+	)
+	_wire(factory, speech)
+
+	with pytest.raises(CommandError) as raised:
+		PressGestureHandler().execute(
+			ctx, request("pressGesture", gestures=gestures, announce="about to press")
+		)
+
+	assert raised.value.code is p.ErrorCode.INVALID_GESTURE
+	assert raised.value.data == {"gesture": refused, "reason": reason.value}
+	assert refused in str(raised.value)
+	assert factory.gesture_sender.pressed == []
+	assert _gestures(transcript) == []
+	assert announcer.announced == []
+
+
+def test_a_character_the_layout_cannot_type_presses_nothing(clock: FakeClock) -> None:
+	factory = FakeAdapterFactory()
+	factory.gesture_sender.missing_characters.add("ç")
+	speech = speech_with(clock)
+	ctx = make_context(clock, adapters=adapters_from(factory), speech=speech)
+	_wire(factory, speech)
+
+	with pytest.raises(CommandError) as raised:
+		PressGestureHandler().execute(ctx, request("pressGesture", gestures=["tab", "alt+Ç"]))
+
+	assert raised.value.code is p.ErrorCode.INVALID_GESTURE
+	assert raised.value.data == {
+		"gesture": "alt+Ç",
+		"reason": p.GestureRefusal.UNREACHABLE_CHARACTER.value,
+	}
+	assert factory.gesture_sender.pressed == []
