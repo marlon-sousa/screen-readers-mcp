@@ -329,10 +329,15 @@ disagree with them:
 
 ## Part 7 — honest limits
 
-- **Several keys at once on NVDA is not measured.** `fromName` holds every
-  token but the last and presses the last (`keyboardHandler.py`, NVDA 2026.1),
-  which should make `leftArrow+rightArrow` a chord; the live checklist measures
-  it before the table promises it on Windows.
+- **Several keys at once reach NVDA as one key.** `fromName` holds every token
+  but the last and presses the last (`keyboardHandler.py`, NVDA 2026.1), so
+  `leftArrow+rightArrow` is a real chord at the keyboard: leftArrow is down
+  while rightArrow is pressed. Measured on NVDA 2026.3.2 at log level `io`, NVDA
+  records it as `Input: kb(desktop):+rightArrow`: NVDA has no name for a held key
+  that is not a modifier, so it sees rightArrow alone, and the focused address
+  bar received rightArrow ("desselecionado"). The notation can say the chord and
+  the bridge presses it; NVDA cannot bind it, so a chord of plain keys is for
+  an application that reads the held keys itself, never for an NVDA command.
 - **The macOS keypad is not measured** through the VoiceOver bridge, which has
   never pressed it.
 - **Nothing on macOS is checked live in this PR.** The macOS CI job builds and

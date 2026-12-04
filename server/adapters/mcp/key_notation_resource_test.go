@@ -109,6 +109,19 @@ func TestFunctionKeysAreListedInNumericOrder(t *testing.T) {
 	}
 }
 
+func TestNoParagraphIsFollowedByTwoBlankLines(t *testing.T) {
+	for _, platform := range []string{"", "windows", "android"} {
+		h := newHarness(t)
+		if platform != "" {
+			connectedOn(h, platform)
+		}
+
+		if document := h.keyNotation(t); strings.Contains(document, "\n\n\n") {
+			t.Errorf("platform %q: two blank lines in a row:\n%s", platform, document)
+		}
+	}
+}
+
 func TestARefusedNameIsWrittenAsTheOtherPlatformWritesIt(t *testing.T) {
 	h := newHarness(t)
 	connectedOn(h, "windows")

@@ -67,7 +67,6 @@ func keyNotationDocument(platform string) string {
 		wire.ReaderKey, wire.ReaderKey)
 	document.WriteString("A reader also accepts its own name for that key, and refuses another reader's: ")
 	document.WriteString(aliasSentence(wire.ReaderKeyAliases()))
-	document.WriteString("\n")
 
 	chosen, known := tables[wire.Platform(platform)]
 	switch {
