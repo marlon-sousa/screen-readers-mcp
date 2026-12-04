@@ -1,0 +1,91 @@
+---
+import '../styles/global.css';
+import { base, markdownHref, pageHref, repository, sourceHref } from '../../site.config.mjs';
+
+interface Props {
+	title?: string;
+	description: string;
+	path?: string;
+}
+
+const { title, description, path } = Astro.props;
+const fullTitle = title ? `${title} · screen-readers-mcp` : 'screen-readers-mcp';
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const markdown = path === undefined ? undefined : markdownHref(path);
+const sections = [
+	{ path: '', name: 'Home' },
+	{ path: 'get-started', name: 'Get started' },
+	{ path: 'guide', name: 'Guide' },
+	{ path: 'tools', name: 'Tools' },
+	{ path: 'resources', name: 'Resources' },
+	{ path: 'server', name: 'Server' },
+	{ path: 'nvda', name: 'NVDA add-on' },
+	{ path: 'downloads', name: 'Downloads' },
+	{ path: 'security', name: 'Security' },
+];
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" content="#fbf9f4" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#171a19" media="(prefers-color-scheme: dark)" />
+		<title>{fullTitle}</title>
+		<meta name="description" content={description} />
+		<link rel="canonical" href={canonical} />
+		<link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+		{markdown && <link rel="alternate" type="text/markdown" title="This page in Markdown" href={markdown} />}
+	</head>
+	<body>
+		<a class="skip-link" href="#main">Skip to the text</a>
+		<header class="masthead">
+			<div class="masthead__inner">
+				<p class="masthead__book">
+					<a class="masthead__title" href={pageHref('')}>screen-readers-mcp</a>
+				</p>
+				<nav aria-label="Site" class="masthead__nav">
+					<ul>
+						{
+							sections.map((section) => (
+								<li>
+									{section.path === path ? (
+										<span aria-current="page">{section.name}</span>
+									) : (
+										<a href={pageHref(section.path)}>{section.name}</a>
+									)}
+								</li>
+							))
+						}
+						<li>
+							<a href={repository}>GitHub</a>
+						</li>
+					</ul>
+				</nav>
+			</div>
+		</header>
+		<main id="main" tabindex="-1" class="page">
+			<slot />
+		</main>
+		<footer class="site-footer">
+			<div class="site-footer__inner">
+				<p>
+					<a href={pageHref('')}>screen-readers-mcp</a> gives an AI agent a real screen reader: it presses keys,
+					hears what the reader says, and asks the person at the computer when it is stuck.
+				</p>
+				<p>
+					For agents: <a href={`${base}/llms.txt`}>llms.txt</a>{markdown && <>, and <a href={markdown}>this page in Markdown</a></>}.
+				</p>
+				<p>
+					<a href={sourceHref('CONTRIBUTING.md')}>Contributing, on GitHub</a>. Licensed under the{' '}
+					<a href={sourceHref('LICENSE')}>GNU General Public License, version 2 or later</a>, with no warranty.
+				</p>
+			</div>
+		</footer>
+		<script>
+			import '../scripts/diagrams.ts';
+		</script>
+	</body>
+</html>

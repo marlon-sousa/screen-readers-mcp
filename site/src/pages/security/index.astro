@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import { readReadme } from '../../lib/readme.ts';
+import { renderMarkdown, titleOf } from '../../lib/render.ts';
+
+const source = readReadme('SECURITY.md');
+const html = await renderMarkdown(source, 'SECURITY.md');
+---
+
+<Base title={titleOf(source, 'SECURITY.md')} description="How to report a security problem privately, and what is and is not a vulnerability in screen-readers-mcp." path="security">
+	<article class="prose" set:html={html} />
+</Base>

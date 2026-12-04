@@ -82,9 +82,7 @@ The features, and which tools each one gates:
 | `controlScreenReader.config` | `set_config` |
 | `controlScreenReader.logLevel` | `set_log_level` |
 
-The NVDA bridge lists all sixteen; the VoiceOver bridge lists seven
-(`input.keys`, `input.text`, `interact.announce`, `interact.ask`,
-`query.speech`, `query.focus` and `query.guidance`).
+The NVDA bridge lists all sixteen.
 
 ### What a failed call carries
 
@@ -187,8 +185,7 @@ session, because the reader is what fills them in.
 ## The shipped endpoints
 
 No arguments are needed because the binary ships knowing where our bridges
-listen. This is `config/defaults.json`, embedded at build time and reproduced
-here:
+listen, in `config/defaults.json`, embedded at build time. Its entry for NVDA is:
 
 ```json
 {
@@ -197,12 +194,6 @@ here:
       "name": "nvda",
       "endpoints": [
         "local:nvdaMcpBridge"
-      ]
-    },
-    {
-      "name": "voiceover",
-      "endpoints": [
-        "local:voiceoverMcpBridge"
       ]
     }
   ]

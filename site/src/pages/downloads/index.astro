@@ -1,0 +1,15 @@
+---
+import Base from '../../layouts/Base.astro';
+import { downloadsMarkdown } from '../../lib/releases.ts';
+import { renderMarkdown } from '../../lib/render.ts';
+
+const html = await renderMarkdown(downloadsMarkdown(), 'site/src/data/releases.json');
+---
+
+<Base
+	title="Downloads"
+	description="Download screenreader-mcp, the MCP server, and the NVDA MCP Bridge add-on, version 0.1.0-alpha.1."
+	path="downloads"
+>
+	<article class="prose" set:html={html} />
+</Base>
