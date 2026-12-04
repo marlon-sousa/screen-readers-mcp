@@ -181,6 +181,7 @@
           "default": 0
         },
         "truncatedBy": {
+          "title": "TruncatedBy",
           "type": "string",
           "enum": [
             "none",
@@ -225,17 +226,27 @@
         "code": {
           "anyOf": [
             {
+              "title": "ErrorCode",
               "type": "string",
               "enum": [
                 "userIsTyping",
-                "listenFirst"
-              ]
+                "listenFirst",
+                "invalidGesture"
+              ],
+              "x-open": true
             },
             {
               "type": "null"
             }
           ],
           "default": null
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
         }
       },
       "required": [
@@ -439,6 +450,7 @@
         "minLevel": {
           "anyOf": [
             {
+              "title": "LogLevel",
               "type": "string",
               "enum": [
                 "debug",
@@ -520,6 +532,7 @@
       "type": "object",
       "properties": {
         "mode": {
+          "title": "CaptureMode",
           "type": "string",
           "enum": [
             "silent",
@@ -532,6 +545,7 @@
         "logLevel": {
           "anyOf": [
             {
+              "title": "LogLevel",
               "type": "string",
               "enum": [
                 "debug",
@@ -579,27 +593,37 @@
         "reader": {
           "$ref": "#/$defs/ReaderInfo"
         },
-        "capabilities": {
+        "machine": {
+          "$ref": "#/$defs/MachineInfo"
+        },
+        "features": {
           "type": "array",
           "items": {
+            "title": "Feature",
             "type": "string",
             "enum": [
-              "speech",
-              "braille",
-              "gestures",
-              "focus",
-              "state",
-              "config",
-              "interact",
-              "typing",
-              "log",
-              "guidance",
-              "document",
-              "converse"
-            ]
+              "input.keys",
+              "input.text",
+              "interact.announce",
+              "interact.ask",
+              "interact.listen",
+              "query.speech",
+              "query.braille",
+              "query.focus",
+              "query.state",
+              "query.config",
+              "query.log",
+              "query.page",
+              "query.guidance",
+              "controlScreenReader.state",
+              "controlScreenReader.config",
+              "controlScreenReader.logLevel"
+            ],
+            "x-open": true
           }
         },
         "mode": {
+          "title": "CaptureMode",
           "type": "string",
           "enum": [
             "silent",
@@ -660,7 +684,8 @@
       "required": [
         "protocolVersion",
         "reader",
-        "capabilities",
+        "machine",
+        "features",
         "mode",
         "synth",
         "logPath"
@@ -695,6 +720,7 @@
       "type": "object",
       "properties": {
         "state": {
+          "title": "ConversationState",
           "type": "string",
           "enum": [
             "idle",
@@ -719,6 +745,7 @@
       "type": "object",
       "properties": {
         "level": {
+          "title": "LogLevel",
           "type": "string",
           "enum": [
             "debug",
@@ -730,6 +757,7 @@
           ]
         },
         "previous": {
+          "title": "LogLevel",
           "type": "string",
           "enum": [
             "debug",
@@ -782,6 +810,7 @@
           "type": "integer"
         },
         "capturedAtLevel": {
+          "title": "LogLevel",
           "type": "string",
           "enum": [
             "debug",
@@ -822,6 +851,36 @@
         "truncated",
         "nextPosition",
         "capturedAtLevel"
+      ],
+      "additionalProperties": true
+    },
+    "MachineInfo": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "title": "Platform",
+          "type": "string",
+          "enum": [
+            "windows",
+            "macos"
+          ],
+          "x-open": true
+        },
+        "platformVersion": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "keyboardLayout": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "platformVersion",
+        "language",
+        "keyboardLayout"
       ],
       "additionalProperties": true
     },
@@ -881,6 +940,7 @@
         "conversation": {
           "anyOf": [
             {
+              "title": "ConversationState",
               "type": "string",
               "enum": [
                 "idle",
@@ -1024,6 +1084,7 @@
       "type": "object",
       "properties": {
         "level": {
+          "title": "LogLevel",
           "type": "string",
           "enum": [
             "debug",
@@ -1046,6 +1107,7 @@
         "browseMode": {
           "anyOf": [
             {
+              "title": "BrowseMode",
               "type": "string",
               "enum": [
                 "browse",
@@ -1168,6 +1230,7 @@
       "type": "object",
       "properties": {
         "browseMode": {
+          "title": "BrowseMode",
           "type": "string",
           "enum": [
             "browse",
@@ -1303,6 +1366,7 @@
         "minLevel": {
           "anyOf": [
             {
+              "title": "LogLevel",
               "type": "string",
               "enum": [
                 "debug",
@@ -1487,6 +1551,7 @@
   },
   "commands": {
     "hello": {
+      "feature": null,
       "params": {
         "$ref": "#/$defs/HelloParams"
       },
@@ -1495,12 +1560,14 @@
       }
     },
     "ping": {
+      "feature": null,
       "params": null,
       "result": {
         "$ref": "#/$defs/PingResult"
       }
     },
     "echo": {
+      "feature": null,
       "params": {
         "$ref": "#/$defs/EchoParams"
       },
@@ -1509,6 +1576,7 @@
       }
     },
     "pressGesture": {
+      "feature": "input.keys",
       "params": {
         "$ref": "#/$defs/PressGestureParams"
       },
@@ -1517,6 +1585,7 @@
       }
     },
     "typeText": {
+      "feature": "input.text",
       "params": {
         "$ref": "#/$defs/TypeParams"
       },
@@ -1525,6 +1594,7 @@
       }
     },
     "getSpeech": {
+      "feature": "query.speech",
       "params": {
         "$ref": "#/$defs/GetSpeechParams"
       },
@@ -1533,18 +1603,21 @@
       }
     },
     "getLastSpeech": {
+      "feature": "query.speech",
       "params": null,
       "result": {
         "$ref": "#/$defs/LastSpeechResult"
       }
     },
     "getNextSpeechIndex": {
+      "feature": "query.speech",
       "params": null,
       "result": {
         "$ref": "#/$defs/NextIndexResult"
       }
     },
     "waitForSpeech": {
+      "feature": "query.speech",
       "params": {
         "$ref": "#/$defs/WaitForSpeechParams"
       },
@@ -1553,6 +1626,7 @@
       }
     },
     "waitForSpeechToFinish": {
+      "feature": "query.speech",
       "params": {
         "$ref": "#/$defs/WaitToFinishParams"
       },
@@ -1561,6 +1635,7 @@
       }
     },
     "getBraille": {
+      "feature": "query.braille",
       "params": {
         "$ref": "#/$defs/GetBrailleParams"
       },
@@ -1569,18 +1644,21 @@
       }
     },
     "getFocusInfo": {
+      "feature": "query.focus",
       "params": null,
       "result": {
         "$ref": "#/$defs/FocusInfoResult"
       }
     },
     "getState": {
+      "feature": "query.state",
       "params": null,
       "result": {
         "$ref": "#/$defs/StateResult"
       }
     },
     "setState": {
+      "feature": "controlScreenReader.state",
       "params": {
         "$ref": "#/$defs/SetStateParams"
       },
@@ -1589,6 +1667,7 @@
       }
     },
     "getConfig": {
+      "feature": "query.config",
       "params": {
         "$ref": "#/$defs/GetConfigParams"
       },
@@ -1597,6 +1676,7 @@
       }
     },
     "setConfig": {
+      "feature": "controlScreenReader.config",
       "params": {
         "$ref": "#/$defs/SetConfigParams"
       },
@@ -1605,6 +1685,7 @@
       }
     },
     "announce": {
+      "feature": "interact.announce",
       "params": {
         "$ref": "#/$defs/AnnounceParams"
       },
@@ -1613,6 +1694,7 @@
       }
     },
     "askUser": {
+      "feature": "interact.ask",
       "params": {
         "$ref": "#/$defs/AskUserParams"
       },
@@ -1621,6 +1703,7 @@
       }
     },
     "waitForUserReply": {
+      "feature": "interact.ask",
       "params": {
         "$ref": "#/$defs/WaitForUserReplyParams"
       },
@@ -1629,6 +1712,7 @@
       }
     },
     "getLog": {
+      "feature": "query.log",
       "params": {
         "$ref": "#/$defs/GetLogParams"
       },
@@ -1637,12 +1721,14 @@
       }
     },
     "getLogPosition": {
+      "feature": "query.log",
       "params": null,
       "result": {
         "$ref": "#/$defs/LogPositionResult"
       }
     },
     "waitForLog": {
+      "feature": "query.log",
       "params": {
         "$ref": "#/$defs/WaitForLogParams"
       },
@@ -1651,6 +1737,7 @@
       }
     },
     "setLogLevel": {
+      "feature": "controlScreenReader.logLevel",
       "params": {
         "$ref": "#/$defs/SetLogLevelParams"
       },
@@ -1659,12 +1746,14 @@
       }
     },
     "getGuidance": {
+      "feature": "query.guidance",
       "params": null,
       "result": {
         "$ref": "#/$defs/GetGuidanceResult"
       }
     },
     "getDocumentSnapshot": {
+      "feature": "query.page",
       "params": {
         "$ref": "#/$defs/DocumentSnapshotParams"
       },
@@ -1673,15 +1762,182 @@
       }
     },
     "listenToUser": {
+      "feature": "interact.listen",
       "params": null,
       "result": {
         "$ref": "#/$defs/ListenToUserResult"
       }
     },
     "bye": {
+      "feature": null,
       "params": null,
       "result": {
         "$ref": "#/$defs/AckResult"
+      }
+    }
+  },
+  "keyNotation": {
+    "readerKey": "sr",
+    "readerKeyAliases": {
+      "nvda": "nvda",
+      "voiceover": "vo"
+    },
+    "platforms": {
+      "windows": {
+        "modifiers": {
+          "alt": "alt",
+          "control": "control",
+          "ctrl": "control",
+          "shift": "shift",
+          "win": "windows",
+          "windows": "windows"
+        },
+        "keys": {
+          "applications": "applications",
+          "backspace": "backspace",
+          "capslock": "capsLock",
+          "delete": "delete",
+          "down": "downArrow",
+          "downarrow": "downArrow",
+          "end": "end",
+          "enter": "enter",
+          "esc": "escape",
+          "escape": "escape",
+          "f1": "f1",
+          "f10": "f10",
+          "f11": "f11",
+          "f12": "f12",
+          "f13": "f13",
+          "f14": "f14",
+          "f15": "f15",
+          "f16": "f16",
+          "f17": "f17",
+          "f18": "f18",
+          "f19": "f19",
+          "f2": "f2",
+          "f20": "f20",
+          "f21": "f21",
+          "f22": "f22",
+          "f23": "f23",
+          "f24": "f24",
+          "f3": "f3",
+          "f4": "f4",
+          "f5": "f5",
+          "f6": "f6",
+          "f7": "f7",
+          "f8": "f8",
+          "f9": "f9",
+          "home": "home",
+          "insert": "insert",
+          "left": "leftArrow",
+          "leftarrow": "leftArrow",
+          "numlock": "numLock",
+          "numpad0": "numpad0",
+          "numpad1": "numpad1",
+          "numpad2": "numpad2",
+          "numpad3": "numpad3",
+          "numpad4": "numpad4",
+          "numpad5": "numpad5",
+          "numpad6": "numpad6",
+          "numpad7": "numpad7",
+          "numpad8": "numpad8",
+          "numpad9": "numpad9",
+          "numpaddecimal": "numpadDecimal",
+          "numpaddivide": "numpadDivide",
+          "numpadenter": "numpadEnter",
+          "numpadminus": "numpadMinus",
+          "numpadmultiply": "numpadMultiply",
+          "numpadplus": "numpadPlus",
+          "pagedown": "pageDown",
+          "pageup": "pageUp",
+          "pause": "pause",
+          "printscreen": "printScreen",
+          "right": "rightArrow",
+          "rightarrow": "rightArrow",
+          "scrolllock": "scrollLock",
+          "space": "space",
+          "tab": "tab",
+          "up": "upArrow",
+          "uparrow": "upArrow"
+        },
+        "corrections": {
+          "forwarddelete": "delete",
+          "return": "enter"
+        }
+      },
+      "macos": {
+        "modifiers": {
+          "alt": "option",
+          "cmd": "command",
+          "command": "command",
+          "control": "control",
+          "ctrl": "control",
+          "fn": "fn",
+          "option": "option",
+          "shift": "shift"
+        },
+        "keys": {
+          "capslock": "capsLock",
+          "delete": "delete",
+          "down": "downArrow",
+          "downarrow": "downArrow",
+          "end": "end",
+          "enter": "return",
+          "esc": "escape",
+          "escape": "escape",
+          "f1": "f1",
+          "f10": "f10",
+          "f11": "f11",
+          "f12": "f12",
+          "f13": "f13",
+          "f14": "f14",
+          "f15": "f15",
+          "f16": "f16",
+          "f17": "f17",
+          "f18": "f18",
+          "f19": "f19",
+          "f2": "f2",
+          "f20": "f20",
+          "f3": "f3",
+          "f4": "f4",
+          "f5": "f5",
+          "f6": "f6",
+          "f7": "f7",
+          "f8": "f8",
+          "f9": "f9",
+          "forwarddelete": "forwardDelete",
+          "home": "home",
+          "left": "leftArrow",
+          "leftarrow": "leftArrow",
+          "numpad0": "numpad0",
+          "numpad1": "numpad1",
+          "numpad2": "numpad2",
+          "numpad3": "numpad3",
+          "numpad4": "numpad4",
+          "numpad5": "numpad5",
+          "numpad6": "numpad6",
+          "numpad7": "numpad7",
+          "numpad8": "numpad8",
+          "numpad9": "numpad9",
+          "numpaddecimal": "numpadDecimal",
+          "numpaddivide": "numpadDivide",
+          "numpadenter": "numpadEnter",
+          "numpadminus": "numpadMinus",
+          "numpadmultiply": "numpadMultiply",
+          "numpadplus": "numpadPlus",
+          "pagedown": "pageDown",
+          "pageup": "pageUp",
+          "return": "return",
+          "right": "rightArrow",
+          "rightarrow": "rightArrow",
+          "space": "space",
+          "tab": "tab",
+          "up": "upArrow",
+          "uparrow": "upArrow"
+        },
+        "corrections": {
+          "backspace": "delete"
+        }
       }
     }
   }

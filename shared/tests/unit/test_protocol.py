@@ -139,7 +139,7 @@ def test_to_dict_round_trips_params() -> None:
 
 def test_to_dict_recurses_nested() -> None:
 	r = p.Response(id=1, error=p.ErrorInfo(message="bad"))
-	assert p.to_dict(r) == {"id": 1, "result": None, "error": {"message": "bad", "code": None}}
+	assert p.to_dict(r) == {"id": 1, "result": None, "error": {"message": "bad", "code": None, "data": {}}}
 
 
 def test_to_dict_rejects_dataclass_type() -> None:
@@ -269,11 +269,23 @@ def test_command_set_matches_plan_v1() -> None:
 	assert {c.value for c in p.Command} == expected
 
 
+_MACHINE = p.MachineInfo(
+	platform=p.Platform.WINDOWS, platformVersion="Windows 11 24H2", language="pt_BR", keyboardLayout="ABNT2"
+)
+_MACHINE_WIRE: dict[str, Any] = {
+	"platform": "windows",
+	"platformVersion": "Windows 11 24H2",
+	"language": "pt_BR",
+	"keyboardLayout": "ABNT2",
+}
+
+
 def test_hello_result_serializes_all_fields() -> None:
 	hr = p.HelloResult(
 		protocolVersion=1,
 		reader=p.ReaderInfo(name="nvda", version="2026.1.0"),
-		capabilities=[p.Capability.SPEECH, p.Capability.GESTURES],
+		machine=_MACHINE,
+		features=[p.Feature.QUERY_SPEECH, p.Feature.INPUT_KEYS],
 		mode=p.CaptureMode.SILENT,
 		synth="oneCore",
 		logPath=r"C:\x\session.log",
@@ -282,7 +294,8 @@ def test_hello_result_serializes_all_fields() -> None:
 	assert set(d) == {
 		"protocolVersion",
 		"reader",
-		"capabilities",
+		"machine",
+		"features",
 		"mode",
 		"synth",
 		"logPath",
@@ -293,15 +306,17 @@ def test_hello_result_serializes_all_fields() -> None:
 		"normalized",
 	}
 	assert d["reader"] == {"name": "nvda", "version": "2026.1.0"}
-	assert d["capabilities"] == ["speech", "gestures"]
+	assert d["machine"] == _MACHINE_WIRE
+	assert d["features"] == ["query.speech", "input.keys"]
 	assert d["bridgeVersion"] == "unknown"
 
 
-def test_hello_result_round_trips_reader_and_capabilities() -> None:
+def test_hello_result_round_trips_reader_machine_and_features() -> None:
 	original = p.HelloResult(
 		protocolVersion=1,
 		reader=p.ReaderInfo(name="nvda", version="2026.1.0"),
-		capabilities=list(p.Capability),
+		machine=_MACHINE,
+		features=list(p.Feature),
 		mode=p.CaptureMode.LIVE,
 		synth="oneCore",
 		logPath="/x/session.log",
@@ -309,24 +324,38 @@ def test_hello_result_round_trips_reader_and_capabilities() -> None:
 	restored = p.from_dict(p.HelloResult, p.decode_message(p.encode_message(original)))
 	assert restored == original
 	assert isinstance(restored.reader, p.ReaderInfo)
-	assert all(isinstance(c, p.Capability) for c in restored.capabilities)
+	assert isinstance(restored.machine, p.MachineInfo)
+	assert all(isinstance(f, p.Feature) for f in restored.features)
 
 
-def test_capabilities_cover_one_per_command_group() -> None:
-	assert {c.value for c in p.Capability} == {
-		"speech",
-		"braille",
-		"gestures",
-		"focus",
-		"state",
-		"config",
-		"interact",
-		"typing",
-		"log",
-		"guidance",
-		"document",
-		"converse",
+def test_features_are_the_catalogue() -> None:
+	assert {f.value for f in p.Feature} == {
+		"input.keys",
+		"input.text",
+		"interact.announce",
+		"interact.ask",
+		"interact.listen",
+		"query.speech",
+		"query.braille",
+		"query.focus",
+		"query.state",
+		"query.config",
+		"query.log",
+		"query.page",
+		"query.guidance",
+		"controlScreenReader.state",
+		"controlScreenReader.config",
+		"controlScreenReader.logLevel",
 	}
+
+
+def test_every_feature_names_at_least_one_command() -> None:
+	named = {shape.feature for shape in p.COMMAND_SHAPES.values()}
+	assert set(p.Feature) <= named
+
+
+def test_only_the_lifecycle_commands_belong_to_no_feature() -> None:
+	assert {c for c, shape in p.COMMAND_SHAPES.items() if shape.feature is None} == p.LIFECYCLE_COMMANDS
 
 
 def test_document_snapshot_params_default_to_the_whole_document() -> None:
@@ -362,19 +391,38 @@ def test_truncated_by_has_no_null() -> None:
 	assert {m.value for m in p.TruncatedBy} == {"none", "maxLines", "maxChars"}
 
 
-def test_from_dict_rejects_unknown_capability() -> None:
-	with pytest.raises(p.ValidationError, match="not a valid Capability"):
-		p.from_dict(
-			p.HelloResult,
-			{
-				"protocolVersion": 1,
-				"reader": {"name": "nvda", "version": "x"},
-				"capabilities": ["speech", "telepathy"],
-				"mode": "live",
-				"synth": "oneCore",
-				"logPath": "/x",
-			},
-		)
+def test_a_feature_this_build_does_not_know_is_kept_as_its_name() -> None:
+	hello = p.from_dict(
+		p.HelloResult,
+		{
+			"protocolVersion": 1,
+			"reader": {"name": "nvda", "version": "x"},
+			"machine": _MACHINE_WIRE,
+			"features": ["query.speech", "query.telepathy"],
+			"mode": "live",
+			"synth": "oneCore",
+			"logPath": "/x",
+		},
+	)
+	assert hello.features == [p.Feature.QUERY_SPEECH, "query.telepathy"]
+
+
+def test_a_platform_this_build_does_not_know_is_kept_as_its_name() -> None:
+	machine = p.from_dict(p.MachineInfo, {**_MACHINE_WIRE, "platform": "android"})
+	assert machine.platform == "android"
+
+
+def test_an_error_code_this_build_does_not_know_is_kept_as_its_name() -> None:
+	assert p.from_dict(p.ErrorInfo, {"message": "x", "code": "somethingNew"}).code == "somethingNew"
+
+
+def test_a_closed_enum_still_refuses_a_value_it_does_not_know() -> None:
+	with pytest.raises(p.ValidationError, match="not a valid CaptureMode"):
+		p.from_dict(p.HelloParams, {"mode": "loud", "protocolVersion": 1})
+
+
+def test_the_open_enums_are_the_three_a_bridge_grows() -> None:
+	assert {p.Feature, p.Platform, p.ErrorCode} == p.OPEN_ENUMS
 
 
 def test_log_levels_match_nvdas_own_valid_values() -> None:
@@ -434,7 +482,8 @@ def test_hello_result_carries_the_guidance_document() -> None:
 	hr = p.HelloResult(
 		protocolVersion=1,
 		reader=p.ReaderInfo(name="nvda", version="2026.1.0"),
-		capabilities=[p.Capability.GUIDANCE],
+		machine=_MACHINE,
+		features=[p.Feature.QUERY_GUIDANCE],
 		mode=p.CaptureMode.SILENT,
 		synth="oneCore",
 		logPath=r"C:\x\session.log",
@@ -455,7 +504,8 @@ def test_a_hello_result_without_guidance_still_decodes() -> None:
 		{
 			"protocolVersion": 1,
 			"reader": {"name": "nvda", "version": "2026.1.0"},
-			"capabilities": ["speech"],
+			"machine": _MACHINE_WIRE,
+			"features": ["query.speech"],
 			"mode": "silent",
 			"synth": "oneCore",
 			"logPath": r"C:\x\session.log",
@@ -469,7 +519,8 @@ def test_silence_cap_rides_in_the_handshake() -> None:
 	hr = p.HelloResult(
 		protocolVersion=1,
 		reader=p.ReaderInfo(name="nvda", version="2026.1.0"),
-		capabilities=[],
+		machine=_MACHINE,
+		features=[],
 		mode=p.CaptureMode.SILENT,
 		synth="oneCore",
 		logPath="/tmp/session.log",
@@ -488,7 +539,8 @@ def test_a_bridge_that_does_not_say_is_not_a_protocol_error() -> None:
 	d: dict[str, Any] = {
 		"protocolVersion": 1,
 		"reader": {"name": "nvda", "version": "2026.1.0"},
-		"capabilities": [],
+		"machine": _MACHINE_WIRE,
+		"features": [],
 		"mode": "silent",
 		"synth": "oneCore",
 		"logPath": "/tmp/session.log",
@@ -524,8 +576,13 @@ def test_an_error_without_a_code_is_an_ordinary_failure() -> None:
 	assert p.from_dict(p.ErrorInfo, {"message": "boom"}).code is None
 
 
-def test_error_codes_are_the_two_refusals_of_the_floor() -> None:
-	assert {c.value for c in p.ErrorCode} == {"userIsTyping", "listenFirst"}
+def test_error_codes_are_the_refusals_a_server_acts_on() -> None:
+	assert {c.value for c in p.ErrorCode} == {"userIsTyping", "listenFirst", "invalidGesture"}
+
+
+def test_an_error_carries_the_facts_of_its_code() -> None:
+	wire = {"message": "no", "code": "invalidGesture", "data": {"gesture": "kb:h", "reason": "sourcePrefix"}}
+	assert p.to_dict(p.from_dict(p.ErrorInfo, wire)) == wire
 
 
 def test_listen_to_user_takes_no_params_and_returns_the_queue() -> None:
@@ -627,3 +684,82 @@ def test_a_hello_request_is_not_an_authenticate_line() -> None:
 def test_every_preamble_field_is_required(cls: type[Any], payload: dict[str, Any], missing: str) -> None:
 	with pytest.raises(p.ValidationError, match=missing):
 		p.from_dict(cls, payload)
+
+
+_W = p.Platform.WINDOWS
+_M = p.Platform.MACOS
+
+
+@pytest.mark.parametrize(
+	("gesture", "platform", "reader", "modifiers", "keys"),
+	[
+		("sr+f7", _W, "nvda", ("sr",), ("f7",)),
+		("NVDA+f7", _W, "nvda", ("sr",), ("f7",)),
+		("vo+f7", _M, "voiceover", ("sr",), ("f7",)),
+		("windows+d", _W, "nvda", ("windows",), ("d",)),
+		("Ctrl+L", _W, "nvda", ("control",), ("l",)),
+		("cmd+q", _M, "voiceover", ("command",), ("q",)),
+		("option+shift+leftArrow", _M, "voiceover", ("option", "shift"), ("leftArrow",)),
+		("alt+left", _M, "voiceover", ("option",), ("leftArrow",)),
+		("leftArrow+rightArrow", _M, "voiceover", (), ("leftArrow", "rightArrow")),
+		("control+plus", _W, "nvda", ("control",), ("+",)),
+		("windows", _W, "nvda", ("windows",), ()),
+		("enter", _M, "voiceover", (), ("return",)),
+		("delete", _M, "voiceover", (), ("delete",)),
+		("forwardDelete", _M, "voiceover", (), ("forwardDelete",)),
+		("numpadEnter", _W, "nvda", (), ("numpadEnter",)),
+		("ç", _W, "nvda", (), ("ç",)),
+	],
+)
+def test_parse_gesture_accepts_the_platforms_own_names(
+	gesture: str, platform: p.Platform, reader: str, modifiers: tuple[str, ...], keys: tuple[str, ...]
+) -> None:
+	assert p.parse_gesture(gesture, platform, reader) == p.KeyChord(modifiers, keys)
+
+
+@pytest.mark.parametrize(
+	("gesture", "platform", "reader", "reason", "says"),
+	[
+		("windows+d", _M, "voiceover", p.GestureRefusal.NOT_ON_PLATFORM, "modifiers are command"),
+		("insert", _M, "voiceover", p.GestureRefusal.NOT_ON_PLATFORM, "does not exist on macOS"),
+		("backspace", _M, "voiceover", p.GestureRefusal.NOT_ON_PLATFORM, "calls that key 'delete'"),
+		("return", _W, "nvda", p.GestureRefusal.NOT_ON_PLATFORM, "calls that key 'enter'"),
+		("f21", _M, "voiceover", p.GestureRefusal.NOT_ON_PLATFORM, "does not exist on macOS"),
+		("vo+f7", _W, "nvda", p.GestureRefusal.OTHER_READER, "write 'sr' or 'nvda'"),
+		("nvda+f7", _M, "voiceover", p.GestureRefusal.OTHER_READER, "write 'sr' or 'vo'"),
+		("kb:h", _W, "nvda", p.GestureRefusal.SOURCE_PREFIX, "write 'h'"),
+		("control+l l", _W, "nvda", p.GestureRefusal.MALFORMED, "no spaces"),
+		("control++", _W, "nvda", p.GestureRefusal.MALFORMED, "'plus'"),
+		("", _W, "nvda", p.GestureRefusal.MALFORMED, "no spaces"),
+		("a+control", _W, "nvda", p.GestureRefusal.MODIFIER_AFTER_KEY, "before keys"),
+		("shift+shift+a", _W, "nvda", p.GestureRefusal.REPEATED, "twice"),
+		("pagup", _W, "nvda", p.GestureRefusal.UNKNOWN_NAME, "pageUp"),
+	],
+)
+def test_parse_gesture_refuses_naming_what_would_be_accepted(
+	gesture: str, platform: p.Platform, reader: str, reason: p.GestureRefusal, says: str
+) -> None:
+	with pytest.raises(p.GestureNotationError) as refused:
+		p.parse_gesture(gesture, platform, reader)
+	assert refused.value.reason is reason
+	assert refused.value.gesture == gesture
+	assert says in str(refused.value)
+
+
+def test_parse_gestures_refuses_the_whole_list_for_one_bad_id() -> None:
+	with pytest.raises(p.GestureNotationError) as refused:
+		p.parse_gestures(["sr+t", "control+home", "kb:h"], _W, "nvda")
+	assert refused.value.gesture == "kb:h"
+
+
+def test_a_reader_with_no_alias_accepts_only_sr() -> None:
+	assert p.parse_gesture("sr+a", _W, "jaws") == p.KeyChord(("sr",), ("a",))
+	with pytest.raises(p.GestureNotationError, match="write 'sr'"):
+		p.parse_gesture("nvda+a", _W, "jaws")
+
+
+def test_every_platform_names_the_same_shared_keys() -> None:
+	windows = set(p.KEY_NOTATION[_W].keys.values())
+	macos = set(p.KEY_NOTATION[_M].keys.values())
+	assert {"space", "tab", "escape", "pageUp", "f20", "numpad9", "numpadEnter"} <= windows & macos
+	assert "delete" in windows & macos

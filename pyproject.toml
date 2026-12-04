@@ -347,14 +347,24 @@ help = "The hand-written Swift wire binding still matches the schema"
 deps = ["check"]
 cmd = "python scripts/drift.py --swift"
 
+[tool.poe.tasks.gate-freeze]
+help = "The schema only adds to the released baseline, and declares what it adds"
+deps = ["check"]
+cmd = "python scripts/drift.py --freeze"
+
+[tool.poe.tasks.freeze-wire]
+help = "Copy schema.json over baseline.json -- run only by a release's version-bump PR"
+deps = ["check"]
+cmd = "python scripts/freeze_wire.py"
+
 [tool.poe.tasks.gate-comments]
 help = "Comments say what the code cannot: no citations, dates or bold, and each area under its ceiling"
 deps = ["check"]
 cmd = "python scripts/comments.py --check"
 
 [tool.poe.tasks.gates]
-help = "Schema and wire-binding drift gates, all three bindings, and the comment gate"
-sequence = ["gate-schema", "gate-binding", "gate-swift", "gate-comments"]
+help = "Schema and wire-binding drift gates, all three bindings, the released baseline, and the comment gate"
+sequence = ["gate-schema", "gate-binding", "gate-swift", "gate-freeze", "gate-comments"]
 
 [tool.poe.tasks.conformance]
 help = "Cross-language tier: the real Go binary against the real Python bridge (slow)"
@@ -375,7 +385,7 @@ cmd = "go -C server test -tags conformance -count=1 ./tests/conformance/"
 
 [tool.poe.tasks.ci-shared]
 help = "The `shared` CI job: wire-contract tests, types, lint, schema, Swift and comment gates"
-sequence = ["shared", "shared-types", "shared-lint", "gate-schema", "gate-swift", "gate-comments"]
+sequence = ["shared", "shared-types", "shared-lint", "gate-schema", "gate-swift", "gate-freeze", "gate-comments"]
 
 [tool.poe.tasks.ci-server]
 help = "The `server` CI job: build, vet, tests, gofmt, staticcheck, binding gate, Linux build"

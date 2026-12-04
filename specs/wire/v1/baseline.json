@@ -1,0 +1,1944 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "nvda-mcp wire protocol",
+  "protocolVersion": 1,
+  "$defs": {
+    "AckResult": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "AnnounceParams": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "AskUserParams": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt"
+      ],
+      "additionalProperties": true
+    },
+    "AskUserResult": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticket"
+      ],
+      "additionalProperties": true
+    },
+    "AuthenticateRequest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "password"
+      ],
+      "additionalProperties": true
+    },
+    "Authenticated": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": true
+    },
+    "BrailleEntry": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "logPosition": {
+          "type": "integer"
+        },
+        "emittedAt": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "text",
+        "index",
+        "logPosition"
+      ],
+      "additionalProperties": true
+    },
+    "BrailleResult": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BrailleEntry"
+          }
+        },
+        "fromIndex": {
+          "type": "integer"
+        },
+        "toIndex": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entries",
+        "fromIndex",
+        "toIndex"
+      ],
+      "additionalProperties": true
+    },
+    "ConfigResult": {
+      "type": "object",
+      "properties": {
+        "value": {}
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": true
+    },
+    "DocumentSnapshotParams": {
+      "type": "object",
+      "properties": {
+        "fromLine": {
+          "type": "integer",
+          "default": 0
+        },
+        "maxLines": {
+          "type": "integer",
+          "default": 0
+        },
+        "maxChars": {
+          "type": "integer",
+          "default": 0
+        }
+      },
+      "additionalProperties": true
+    },
+    "DocumentSnapshotResult": {
+      "type": "object",
+      "properties": {
+        "hasDocument": {
+          "type": "boolean"
+        },
+        "capturedAt": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "default": ""
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SnapshotLine"
+          },
+          "default": []
+        },
+        "fromLine": {
+          "type": "integer",
+          "default": 0
+        },
+        "toLine": {
+          "type": "integer",
+          "default": 0
+        },
+        "truncatedBy": {
+          "title": "TruncatedBy",
+          "type": "string",
+          "enum": [
+            "none",
+            "maxLines",
+            "maxChars"
+          ],
+          "default": "none"
+        }
+      },
+      "required": [
+        "hasDocument",
+        "capturedAt"
+      ],
+      "additionalProperties": true
+    },
+    "EchoParams": {
+      "type": "object",
+      "properties": {
+        "payload": {}
+      },
+      "required": [
+        "payload"
+      ],
+      "additionalProperties": true
+    },
+    "EchoResult": {
+      "type": "object",
+      "properties": {
+        "payload": {}
+      },
+      "required": [
+        "payload"
+      ],
+      "additionalProperties": true
+    },
+    "ErrorInfo": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "title": "ErrorCode",
+              "type": "string",
+              "enum": [
+                "userIsTyping",
+                "listenFirst",
+                "invalidGesture"
+              ],
+              "x-open": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": true
+    },
+    "FocusInfoResult": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "appModule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "states",
+        "value",
+        "appModule"
+      ],
+      "additionalProperties": true
+    },
+    "GesturePress": {
+      "type": "object",
+      "properties": {
+        "gesture": {
+          "type": "string"
+        },
+        "speechFrom": {
+          "type": "integer"
+        },
+        "speechTo": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "gesture",
+        "speechFrom",
+        "speechTo"
+      ],
+      "additionalProperties": true
+    },
+    "GestureResult": {
+      "type": "object",
+      "properties": {
+        "pressed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GesturePress"
+          }
+        },
+        "speech": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpeechEntry"
+          }
+        },
+        "speechFrom": {
+          "type": "integer"
+        },
+        "speechTo": {
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "pressed",
+        "speech",
+        "speechFrom",
+        "speechTo"
+      ],
+      "additionalProperties": true
+    },
+    "GetBrailleParams": {
+      "type": "object",
+      "properties": {
+        "sinceIndex": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sinceIndex"
+      ],
+      "additionalProperties": true
+    },
+    "GetConfigParams": {
+      "type": "object",
+      "properties": {
+        "keyPath": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "keyPath"
+      ],
+      "additionalProperties": true
+    },
+    "GetGuidanceResult": {
+      "type": "object",
+      "properties": {
+        "persona": {
+          "type": "string"
+        },
+        "recognised": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "persona",
+        "recognised",
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "GetLogParams": {
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "windows": {
+          "type": "integer",
+          "default": 1
+        },
+        "sincePosition": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lastSeconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "minLevel": {
+          "anyOf": [
+            {
+              "title": "LogLevel",
+              "type": "string",
+              "enum": [
+                "debug",
+                "io",
+                "debugwarning",
+                "info",
+                "warning",
+                "error"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "contains": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "exclude": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "maxEntries": {
+          "type": "integer",
+          "default": 200
+        }
+      },
+      "additionalProperties": true
+    },
+    "GetSpeechParams": {
+      "type": "object",
+      "properties": {
+        "sinceIndex": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sinceIndex"
+      ],
+      "additionalProperties": true
+    },
+    "HelloParams": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "title": "CaptureMode",
+          "type": "string",
+          "enum": [
+            "silent",
+            "live"
+          ]
+        },
+        "protocolVersion": {
+          "type": "integer"
+        },
+        "logLevel": {
+          "anyOf": [
+            {
+              "title": "LogLevel",
+              "type": "string",
+              "enum": [
+                "debug",
+                "io",
+                "debugwarning",
+                "info",
+                "warning",
+                "error"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "normalize": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "persona": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "mode",
+        "protocolVersion"
+      ],
+      "additionalProperties": true
+    },
+    "HelloResult": {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "type": "integer"
+        },
+        "reader": {
+          "$ref": "#/$defs/ReaderInfo"
+        },
+        "machine": {
+          "$ref": "#/$defs/MachineInfo"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "title": "Feature",
+            "type": "string",
+            "enum": [
+              "input.keys",
+              "input.text",
+              "interact.announce",
+              "interact.ask",
+              "interact.listen",
+              "query.speech",
+              "query.braille",
+              "query.focus",
+              "query.state",
+              "query.config",
+              "query.log",
+              "query.page",
+              "query.guidance",
+              "controlScreenReader.state",
+              "controlScreenReader.config",
+              "controlScreenReader.logLevel"
+            ],
+            "x-open": true
+          }
+        },
+        "mode": {
+          "title": "CaptureMode",
+          "type": "string",
+          "enum": [
+            "silent",
+            "live"
+          ]
+        },
+        "synth": {
+          "type": "string"
+        },
+        "logPath": {
+          "type": "string"
+        },
+        "bridgeVersion": {
+          "type": "string",
+          "default": "unknown"
+        },
+        "guidance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GetGuidanceResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "silenceCap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SilenceCapInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attended": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "normalized": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedSetting"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "reader",
+        "machine",
+        "features",
+        "mode",
+        "synth",
+        "logPath"
+      ],
+      "additionalProperties": true
+    },
+    "LastSpeechResult": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "logPosition": {
+          "type": "integer",
+          "default": 0
+        },
+        "emittedAt": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "text",
+        "index"
+      ],
+      "additionalProperties": true
+    },
+    "ListenToUserResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "title": "ConversationState",
+          "type": "string",
+          "enum": [
+            "idle",
+            "typing",
+            "sent"
+          ]
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UserMessage"
+          }
+        }
+      },
+      "required": [
+        "state",
+        "messages"
+      ],
+      "additionalProperties": true
+    },
+    "LogLevelResult": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "title": "LogLevel",
+          "type": "string",
+          "enum": [
+            "debug",
+            "io",
+            "debugwarning",
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "previous": {
+          "title": "LogLevel",
+          "type": "string",
+          "enum": [
+            "debug",
+            "io",
+            "debugwarning",
+            "info",
+            "warning",
+            "error"
+          ]
+        }
+      },
+      "required": [
+        "level",
+        "previous"
+      ],
+      "additionalProperties": true
+    },
+    "LogPositionResult": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "integer"
+        },
+        "time": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "position",
+        "time"
+      ],
+      "additionalProperties": true
+    },
+    "LogSliceResult": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "integer"
+        },
+        "matched": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "nextPosition": {
+          "type": "integer"
+        },
+        "capturedAtLevel": {
+          "title": "LogLevel",
+          "type": "string",
+          "enum": [
+            "debug",
+            "io",
+            "debugwarning",
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "fromCommandId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "toCommandId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text",
+        "entries",
+        "matched",
+        "truncated",
+        "nextPosition",
+        "capturedAtLevel"
+      ],
+      "additionalProperties": true
+    },
+    "MachineInfo": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "title": "Platform",
+          "type": "string",
+          "enum": [
+            "windows",
+            "macos"
+          ],
+          "x-open": true
+        },
+        "platformVersion": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "keyboardLayout": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "platformVersion",
+        "language",
+        "keyboardLayout"
+      ],
+      "additionalProperties": true
+    },
+    "NextIndexResult": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index"
+      ],
+      "additionalProperties": true
+    },
+    "NormalizedSetting": {
+      "type": "object",
+      "properties": {
+        "keyPath": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "previous": {},
+        "current": {},
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "keyPath",
+        "previous",
+        "current",
+        "why"
+      ],
+      "additionalProperties": true
+    },
+    "PingResult": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "default": true
+        },
+        "suppressing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "title": "ConversationState",
+              "type": "string",
+              "enum": [
+                "idle",
+                "typing",
+                "sent"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": true
+    },
+    "PressGestureParams": {
+      "type": "object",
+      "properties": {
+        "gestures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "graceMs": {
+          "type": "integer",
+          "default": 100
+        },
+        "announce": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "gestures"
+      ],
+      "additionalProperties": true
+    },
+    "ReaderInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": true
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": true
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "cmd": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {},
+          "default": {}
+        }
+      },
+      "required": [
+        "id",
+        "cmd"
+      ],
+      "additionalProperties": true
+    },
+    "Response": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "result": {
+          "default": null
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": true
+    },
+    "SetConfigParams": {
+      "type": "object",
+      "properties": {
+        "keyPath": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "value": {}
+      },
+      "required": [
+        "keyPath",
+        "value"
+      ],
+      "additionalProperties": true
+    },
+    "SetLogLevelParams": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "title": "LogLevel",
+          "type": "string",
+          "enum": [
+            "debug",
+            "io",
+            "debugwarning",
+            "info",
+            "warning",
+            "error"
+          ]
+        }
+      },
+      "required": [
+        "level"
+      ],
+      "additionalProperties": true
+    },
+    "SetStateParams": {
+      "type": "object",
+      "properties": {
+        "browseMode": {
+          "anyOf": [
+            {
+              "title": "BrowseMode",
+              "type": "string",
+              "enum": [
+                "browse",
+                "focus",
+                "none"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": true
+    },
+    "SetStateResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/StateResult"
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": true
+    },
+    "SilenceCapInfo": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "warnAfterSeconds": {
+          "type": "number"
+        },
+        "liftAfterSeconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "enabled",
+        "warnAfterSeconds",
+        "liftAfterSeconds"
+      ],
+      "additionalProperties": true
+    },
+    "SnapshotLine": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "line",
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "SpeechEntry": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "logPosition": {
+          "type": "integer"
+        },
+        "emittedAt": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "text",
+        "index",
+        "logPosition"
+      ],
+      "additionalProperties": true
+    },
+    "SpeechResult": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpeechEntry"
+          }
+        },
+        "fromIndex": {
+          "type": "integer"
+        },
+        "toIndex": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entries",
+        "fromIndex",
+        "toIndex"
+      ],
+      "additionalProperties": true
+    },
+    "StateResult": {
+      "type": "object",
+      "properties": {
+        "browseMode": {
+          "title": "BrowseMode",
+          "type": "string",
+          "enum": [
+            "browse",
+            "focus",
+            "none"
+          ]
+        },
+        "speechMode": {
+          "type": "string"
+        },
+        "sleepMode": {
+          "type": "boolean"
+        },
+        "inputHelp": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "browseMode",
+        "speechMode",
+        "sleepMode",
+        "inputHelp"
+      ],
+      "additionalProperties": true
+    },
+    "TypeParams": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "graceMs": {
+          "type": "integer",
+          "default": 0
+        },
+        "announce": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "TypeResult": {
+      "type": "object",
+      "properties": {
+        "typed": {
+          "type": "integer"
+        },
+        "speech": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpeechEntry"
+          }
+        },
+        "speechFrom": {
+          "type": "integer"
+        },
+        "speechTo": {
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "typed",
+        "speech",
+        "speechFrom",
+        "speechTo"
+      ],
+      "additionalProperties": true
+    },
+    "UserMessage": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "sentAt": {
+          "type": "string"
+        },
+        "replyTo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "focusNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text",
+        "cancelled",
+        "sentAt"
+      ],
+      "additionalProperties": true
+    },
+    "WaitForLogParams": {
+      "type": "object",
+      "properties": {
+        "timeout": {
+          "type": "number",
+          "default": 5.0
+        },
+        "minLevel": {
+          "anyOf": [
+            {
+              "title": "LogLevel",
+              "type": "string",
+              "enum": [
+                "debug",
+                "io",
+                "debugwarning",
+                "info",
+                "warning",
+                "error"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "contains": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": true
+    },
+    "WaitForLogResult": {
+      "type": "object",
+      "properties": {
+        "found": {
+          "type": "boolean"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "found",
+        "position"
+      ],
+      "additionalProperties": true
+    },
+    "WaitForSpeechParams": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "afterIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timeout": {
+          "type": "number",
+          "default": 5.0
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "WaitForSpeechResult": {
+      "type": "object",
+      "properties": {
+        "found": {
+          "type": "boolean"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "logPosition": {
+          "type": "integer",
+          "default": 0
+        },
+        "emittedAt": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "found",
+        "index",
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "WaitForUserReplyParams": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "number",
+          "default": 30.0
+        }
+      },
+      "required": [
+        "ticket"
+      ],
+      "additionalProperties": true
+    },
+    "WaitForUserReplyResult": {
+      "type": "object",
+      "properties": {
+        "answered": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "answered"
+      ],
+      "additionalProperties": true
+    },
+    "WaitToFinishParams": {
+      "type": "object",
+      "properties": {
+        "timeout": {
+          "type": "number",
+          "default": 5.0
+        }
+      },
+      "additionalProperties": true
+    },
+    "WaitToFinishResult": {
+      "type": "object",
+      "properties": {
+        "finished": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "finished"
+      ],
+      "additionalProperties": true
+    }
+  },
+  "envelope": {
+    "request": {
+      "$ref": "#/$defs/Request"
+    },
+    "response": {
+      "$ref": "#/$defs/Response"
+    }
+  },
+  "preamble": {
+    "authenticate": {
+      "$ref": "#/$defs/AuthenticateRequest"
+    },
+    "authenticated": {
+      "$ref": "#/$defs/Authenticated"
+    },
+    "refused": {
+      "$ref": "#/$defs/Refused"
+    }
+  },
+  "commands": {
+    "hello": {
+      "feature": null,
+      "params": {
+        "$ref": "#/$defs/HelloParams"
+      },
+      "result": {
+        "$ref": "#/$defs/HelloResult"
+      }
+    },
+    "ping": {
+      "feature": null,
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/PingResult"
+      }
+    },
+    "echo": {
+      "feature": null,
+      "params": {
+        "$ref": "#/$defs/EchoParams"
+      },
+      "result": {
+        "$ref": "#/$defs/EchoResult"
+      }
+    },
+    "pressGesture": {
+      "feature": "input.keys",
+      "params": {
+        "$ref": "#/$defs/PressGestureParams"
+      },
+      "result": {
+        "$ref": "#/$defs/GestureResult"
+      }
+    },
+    "typeText": {
+      "feature": "input.text",
+      "params": {
+        "$ref": "#/$defs/TypeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/TypeResult"
+      }
+    },
+    "getSpeech": {
+      "feature": "query.speech",
+      "params": {
+        "$ref": "#/$defs/GetSpeechParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SpeechResult"
+      }
+    },
+    "getLastSpeech": {
+      "feature": "query.speech",
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/LastSpeechResult"
+      }
+    },
+    "getNextSpeechIndex": {
+      "feature": "query.speech",
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/NextIndexResult"
+      }
+    },
+    "waitForSpeech": {
+      "feature": "query.speech",
+      "params": {
+        "$ref": "#/$defs/WaitForSpeechParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WaitForSpeechResult"
+      }
+    },
+    "waitForSpeechToFinish": {
+      "feature": "query.speech",
+      "params": {
+        "$ref": "#/$defs/WaitToFinishParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WaitToFinishResult"
+      }
+    },
+    "getBraille": {
+      "feature": "query.braille",
+      "params": {
+        "$ref": "#/$defs/GetBrailleParams"
+      },
+      "result": {
+        "$ref": "#/$defs/BrailleResult"
+      }
+    },
+    "getFocusInfo": {
+      "feature": "query.focus",
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/FocusInfoResult"
+      }
+    },
+    "getState": {
+      "feature": "query.state",
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/StateResult"
+      }
+    },
+    "setState": {
+      "feature": "controlScreenReader.state",
+      "params": {
+        "$ref": "#/$defs/SetStateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SetStateResult"
+      }
+    },
+    "getConfig": {
+      "feature": "query.config",
+      "params": {
+        "$ref": "#/$defs/GetConfigParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ConfigResult"
+      }
+    },
+    "setConfig": {
+      "feature": "controlScreenReader.config",
+      "params": {
+        "$ref": "#/$defs/SetConfigParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ConfigResult"
+      }
+    },
+    "announce": {
+      "feature": "interact.announce",
+      "params": {
+        "$ref": "#/$defs/AnnounceParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AckResult"
+      }
+    },
+    "askUser": {
+      "feature": "interact.ask",
+      "params": {
+        "$ref": "#/$defs/AskUserParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AskUserResult"
+      }
+    },
+    "waitForUserReply": {
+      "feature": "interact.ask",
+      "params": {
+        "$ref": "#/$defs/WaitForUserReplyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WaitForUserReplyResult"
+      }
+    },
+    "getLog": {
+      "feature": "query.log",
+      "params": {
+        "$ref": "#/$defs/GetLogParams"
+      },
+      "result": {
+        "$ref": "#/$defs/LogSliceResult"
+      }
+    },
+    "getLogPosition": {
+      "feature": "query.log",
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/LogPositionResult"
+      }
+    },
+    "waitForLog": {
+      "feature": "query.log",
+      "params": {
+        "$ref": "#/$defs/WaitForLogParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WaitForLogResult"
+      }
+    },
+    "setLogLevel": {
+      "feature": "controlScreenReader.logLevel",
+      "params": {
+        "$ref": "#/$defs/SetLogLevelParams"
+      },
+      "result": {
+        "$ref": "#/$defs/LogLevelResult"
+      }
+    },
+    "getGuidance": {
+      "feature": "query.guidance",
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/GetGuidanceResult"
+      }
+    },
+    "getDocumentSnapshot": {
+      "feature": "query.page",
+      "params": {
+        "$ref": "#/$defs/DocumentSnapshotParams"
+      },
+      "result": {
+        "$ref": "#/$defs/DocumentSnapshotResult"
+      }
+    },
+    "listenToUser": {
+      "feature": "interact.listen",
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/ListenToUserResult"
+      }
+    },
+    "bye": {
+      "feature": null,
+      "params": null,
+      "result": {
+        "$ref": "#/$defs/AckResult"
+      }
+    }
+  },
+  "keyNotation": {
+    "readerKey": "sr",
+    "readerKeyAliases": {
+      "nvda": "nvda",
+      "voiceover": "vo"
+    },
+    "platforms": {
+      "windows": {
+        "modifiers": {
+          "alt": "alt",
+          "control": "control",
+          "ctrl": "control",
+          "shift": "shift",
+          "win": "windows",
+          "windows": "windows"
+        },
+        "keys": {
+          "applications": "applications",
+          "backspace": "backspace",
+          "capslock": "capsLock",
+          "delete": "delete",
+          "down": "downArrow",
+          "downarrow": "downArrow",
+          "end": "end",
+          "enter": "enter",
+          "esc": "escape",
+          "escape": "escape",
+          "f1": "f1",
+          "f10": "f10",
+          "f11": "f11",
+          "f12": "f12",
+          "f13": "f13",
+          "f14": "f14",
+          "f15": "f15",
+          "f16": "f16",
+          "f17": "f17",
+          "f18": "f18",
+          "f19": "f19",
+          "f2": "f2",
+          "f20": "f20",
+          "f21": "f21",
+          "f22": "f22",
+          "f23": "f23",
+          "f24": "f24",
+          "f3": "f3",
+          "f4": "f4",
+          "f5": "f5",
+          "f6": "f6",
+          "f7": "f7",
+          "f8": "f8",
+          "f9": "f9",
+          "home": "home",
+          "insert": "insert",
+          "left": "leftArrow",
+          "leftarrow": "leftArrow",
+          "numlock": "numLock",
+          "numpad0": "numpad0",
+          "numpad1": "numpad1",
+          "numpad2": "numpad2",
+          "numpad3": "numpad3",
+          "numpad4": "numpad4",
+          "numpad5": "numpad5",
+          "numpad6": "numpad6",
+          "numpad7": "numpad7",
+          "numpad8": "numpad8",
+          "numpad9": "numpad9",
+          "numpaddecimal": "numpadDecimal",
+          "numpaddivide": "numpadDivide",
+          "numpadenter": "numpadEnter",
+          "numpadminus": "numpadMinus",
+          "numpadmultiply": "numpadMultiply",
+          "numpadplus": "numpadPlus",
+          "pagedown": "pageDown",
+          "pageup": "pageUp",
+          "pause": "pause",
+          "printscreen": "printScreen",
+          "right": "rightArrow",
+          "rightarrow": "rightArrow",
+          "scrolllock": "scrollLock",
+          "space": "space",
+          "tab": "tab",
+          "up": "upArrow",
+          "uparrow": "upArrow"
+        },
+        "corrections": {
+          "forwarddelete": "delete",
+          "return": "enter"
+        }
+      },
+      "macos": {
+        "modifiers": {
+          "alt": "option",
+          "cmd": "command",
+          "command": "command",
+          "control": "control",
+          "ctrl": "control",
+          "fn": "fn",
+          "option": "option",
+          "shift": "shift"
+        },
+        "keys": {
+          "capslock": "capsLock",
+          "delete": "delete",
+          "down": "downArrow",
+          "downarrow": "downArrow",
+          "end": "end",
+          "enter": "return",
+          "esc": "escape",
+          "escape": "escape",
+          "f1": "f1",
+          "f10": "f10",
+          "f11": "f11",
+          "f12": "f12",
+          "f13": "f13",
+          "f14": "f14",
+          "f15": "f15",
+          "f16": "f16",
+          "f17": "f17",
+          "f18": "f18",
+          "f19": "f19",
+          "f2": "f2",
+          "f20": "f20",
+          "f3": "f3",
+          "f4": "f4",
+          "f5": "f5",
+          "f6": "f6",
+          "f7": "f7",
+          "f8": "f8",
+          "f9": "f9",
+          "forwarddelete": "forwardDelete",
+          "home": "home",
+          "left": "leftArrow",
+          "leftarrow": "leftArrow",
+          "numpad0": "numpad0",
+          "numpad1": "numpad1",
+          "numpad2": "numpad2",
+          "numpad3": "numpad3",
+          "numpad4": "numpad4",
+          "numpad5": "numpad5",
+          "numpad6": "numpad6",
+          "numpad7": "numpad7",
+          "numpad8": "numpad8",
+          "numpad9": "numpad9",
+          "numpaddecimal": "numpadDecimal",
+          "numpaddivide": "numpadDivide",
+          "numpadenter": "numpadEnter",
+          "numpadminus": "numpadMinus",
+          "numpadmultiply": "numpadMultiply",
+          "numpadplus": "numpadPlus",
+          "pagedown": "pageDown",
+          "pageup": "pageUp",
+          "return": "return",
+          "right": "rightArrow",
+          "rightarrow": "rightArrow",
+          "space": "space",
+          "tab": "tab",
+          "up": "upArrow",
+          "uparrow": "upArrow"
+        },
+        "corrections": {
+          "backspace": "delete"
+        }
+      }
+    }
+  }
+}
