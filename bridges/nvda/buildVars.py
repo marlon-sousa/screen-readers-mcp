@@ -16,7 +16,7 @@ The add-on is inert until a session connects: it never swaps your synthesizer or
 	),
 	# Translators: what's new text for this add-on version shown in add-on store.
 	addon_changelog=_("""First release."""),
-	addon_version="0.1.0",
+	addon_version="0.1.0-alpha.1",
 	addon_author="Marlon Brandão de Sousa <marlon.bsousa@gmail.com>",
 	addon_url="https://github.com/marlon-sousa/screen-readers-mcp",
 	addon_sourceURL="https://github.com/marlon-sousa/screen-readers-mcp",

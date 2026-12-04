@@ -1,4 +1,4 @@
-# NVDA MCP Bridge 0.1.0
+# NVDA MCP Bridge 0.1.0-alpha.1
 
 An NVDA add-on that lets an AI agent **drive NVDA**: press keys, read back what NVDA speaks and brailles, type text, read a whole web page the way you would arrow through it, ask you a question out loud, and follow along with NVDA's log.
 
