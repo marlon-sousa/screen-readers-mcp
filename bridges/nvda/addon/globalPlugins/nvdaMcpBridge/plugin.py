@@ -53,7 +53,9 @@ from .domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from .domain.entities.connection_mode import ConnectionMode
 from .domain.entities.failed_attempt import FailedAttempt
 from .domain.entities.silence_cap import SilenceCapPolicy
+from .domain.entities.tls_consent import StartRoute, StartStep, TlsConsent
 from .views.bridge_dialog import BridgeDialog, problem_text
+from .views.tls_warning_dialog import confirm_tls
 from .wiring import build_session
 
 
@@ -212,14 +214,43 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._register_tools_menu_item()
 
 		if self._config.get_auto_start():
-			try:
-				self._server.start(self._build_listener(self._config.get_connection_mode()))
-				log.info(f"nvdaMcpBridge: listening on {self._server.status.endpoint}")
-			except ListenerRefused as refusal:
-				log.warning(f"nvdaMcpBridge: not starting automatically. {refusal}")
-			except Exception:
-				# A bind failure must not break add-on load.
-				log.error("nvdaMcpBridge: could not start the bridge server", exc_info=True)
+			self._start_automatically()
+
+	def _start_automatically(self) -> None:
+		mode = self._config.get_connection_mode()
+		step = self._consent().before_start(mode, StartRoute.AUTOMATIC)
+		if step is StartStep.REFUSE:
+			log.warning("nvdaMcpBridge: not starting automatically: the network warning was never accepted")
+			self._say_to_the_person(
+				# Translators: Spoken at NVDA start when the bridge is set to start automatically in TLS
+				# mode but nobody has accepted the warning about listening on the network.
+				_(
+					"The bridge did not start automatically: its network warning has not been accepted. "
+					"Start it once by hand to accept it."
+				)
+			)
+			return
+		try:
+			self._server.start(self._build_listener(mode))
+			log.info(f"nvdaMcpBridge: listening on {self._server.status.endpoint}")
+		except ListenerRefused as refusal:
+			log.warning(f"nvdaMcpBridge: not starting automatically. {refusal}")
+			return
+		except Exception:
+			# A bind failure must not break add-on load.
+			log.error("nvdaMcpBridge: could not start the bridge server", exc_info=True)
+			return
+		if step is StartStep.START_AND_ANNOUNCE:
+			self._say_to_the_person(
+				# Translators: Spoken every time the bridge starts by itself on the network when NVDA loads.
+				# {endpoint} is the address and port it listens on.
+				_("NVDA MCP bridge started automatically, listening on the network at {endpoint}").format(
+					endpoint=self._server.status.endpoint or "?"
+				)
+			)
+
+	def _consent(self) -> TlsConsent:
+		return TlsConsent(self._config.get_tls_accepted_on())
 
 	def _say_to_the_person(self, text: str) -> None:
 		"""Heard in silent mode too: the live synth is spoken to directly."""
@@ -420,6 +451,27 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				)
 				self._tell(refusal.format(problems=details))
 				return
+		if self._consent().before_start(mode, StartRoute.BY_HAND) is StartStep.ASK_FIRST:
+			# The script returns first, as C does, so the dialog is not opened inside a gesture.
+			wx.CallAfter(self._ask_then_start, mode)
+			return
+		self._start_and_tell(mode)
+
+	def _ask_then_start(self, mode: ConnectionMode) -> None:
+		gui.mainFrame.prePopup()
+		try:
+			accepted = confirm_tls(gui.mainFrame, self._config, for_auto_start=False)
+		finally:
+			gui.mainFrame.postPopup()
+		if not accepted:
+			# Translators: Spoken when the network warning opened by S in the agent layer is cancelled.
+			self._tell(_("Bridge not started"))
+			return
+		if self._server.status.state is not ServerState.STOPPED:
+			return
+		self._start_and_tell(mode)
+
+	def _start_and_tell(self, mode: ConnectionMode) -> None:
 		try:
 			self.start_server(mode)
 		except Exception:

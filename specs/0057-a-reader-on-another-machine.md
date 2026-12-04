@@ -3,7 +3,8 @@
 Status: **agreed in conversation 2026-12-03.** Board entry **11.38**, both lanes, in two PRs:
 **11.38a** (lane 1, the NVDA bridge) and **11.38b** (lane 2, the server). The
 first release, **0.1.0** of the server and of the NVDA bridge, is tagged after
-11.38b merges.
+11.38b merges. **Amended in conversation 2026-12-04 by board entry 11.42**: rule
+7 of 1.2, the network warning of 3.4, and its rows in 6.2.
 
 The one-line summary:
 
@@ -73,6 +74,15 @@ flowchart LR
    name readers; no tool parameter or result ever carries a password or a key.
 6. **The network is off by default, and only a human turns it on.** No tool can
    start a listener, set a password or trust a key.
+7. **Exposing a computer to the network is accepted explicitly, by a person who
+   was told what it grants** — agreed in conversation, 2026-12-04. Whoever holds
+   a bridge's password can press any key on that computer as the user who runs
+   the reader, which is full control of it. The bridge asks in its dialog before
+   it first listens on TLS (3.4). The server listens on nothing today; when it
+   gains a network listener — the remote front hop — turning it on is a setting
+   a person writes in its configuration, the code that reads that setting and
+   the documentation beside it say what it exposes, and nothing turns it on by
+   default.
 
 ### 1.3 Connections and the person at the machine
 
@@ -422,6 +432,74 @@ TLS mode, with any of the three invalid, logs why and stays stopped.
 
 **The password fields are never pre-filled.** There is nothing to fill them
 with, and fake characters would be read aloud as content.
+
+#### The network warning — **agreed in conversation, 2026-12-04** (11.42)
+
+Rule 7 of 1.2, where the person meets it. Starting the bridge in TLS mode by
+hand shows a warning first, and nothing listens until the person presses
+Continue.
+
+**What it says.** One message, written for someone who has never thought about
+it, and the same words wherever it appears:
+
+> TLS lets another computer drive this one. Whoever has the bridge's password
+> can press any key and type anything here, as you, and hear what NVDA says:
+> that is full control of this computer while the bridge listens. Give the
+> password only to people you trust, prefer a private network such as Tailscale
+> or WireGuard to an open port, and stop the bridge when you are not testing.
+> This add-on comes with no warranty; see its documentation.
+
+**The dialog.** The message, then a **Don't show this again** checkbox, then
+**Continue** and **Cancel**. Cancel is the default button and has the focus
+when the dialog opens, so an Enter pressed out of habit starts nothing; Escape
+is Cancel too. NVDA reads the message as the dialog's text when it opens.
+
+- **Cancel** starts nothing, and the checkbox is ignored.
+- **Continue** with the box clear starts the bridge, and the warning appears
+  again at the next start.
+- **Continue** with the box checked stores **the date** in `config.ini`, under a
+  new key `tlsAcceptedOn` (`2026-12-04`, ISO 8601, in local time), and starts
+  the bridge. While that key holds a valid date, no start by hand asks again. A
+  value that does not parse is treated as absent and logged, so the warning
+  returns rather than being skipped.
+
+**Where the date is shown.** The TLS controls of 3.4 gain an eighth, after
+Unblock addresses…: **Network warning**, a read-only `ExpandoTextCtrl` like
+Password and Key fingerprint, saying *"accepted on 2026-12-04"* or *"shown
+before every start"*. There is no button to take the acceptance back: deleting
+`tlsAcceptedOn` from `config.ini` does it (Part 7).
+
+**The three start routes.**
+
+| Route | In TLS mode, nothing accepted | In TLS mode, accepted |
+|---|---|---|
+| The dialog's **Start** | The warning, after the validation of the table above and only if it passed. | Starts. |
+| The agent layer's **S** | The same warning, opened as a dialog over whatever has focus: the person pressed S, so a person is there to answer it. Continue speaks *"Bridge listening on …"* as today; Cancel speaks *"Bridge not started"*. | Starts. |
+| **Auto-start**, at NVDA load | Stays stopped, logs why, and says it: *"The bridge did not start automatically: its network warning has not been accepted. Start it once by hand to accept it."* | Starts, then **says so every time**: *"NVDA MCP bridge started automatically, listening on the network at {endpoint}"*. |
+
+The named pipe never shows the warning and auto-start on it announces nothing:
+it admits only its owner (1.2 rule 2), so there is nothing to accept.
+
+**Ticking "Start bridge automatically when NVDA loads" asks first** when the
+connection mode selected in the dialog is TLS. It is the same dialog without the
+checkbox, with one sentence added: *"Because the bridge will also start whenever
+NVDA does, with nobody pressing Start, NVDA will listen on the network until you
+stop it."* Continue keeps the box ticked and stores today's date in
+`tlsAcceptedOn` if none is stored, because an automatic start has nobody to ask.
+Cancel clears the box again. Ticking it in named-pipe mode asks nothing.
+
+**Auto-start in TLS therefore always rests on a stored acceptance.** The one
+way to reach "auto-start on, mode TLS, nothing accepted" is to tick the box in
+named-pipe mode, then choose TLS and press Start with *Don't show this again*
+clear. The next NVDA load refuses with the sentence above rather than listening
+on nobody's say-so. That is a refusal at the cost of one start by hand, never a
+listener nobody agreed to.
+
+**The decisions are an entity, the dialog is a view.** Which of *start*, *ask
+first*, *start and announce* or *refuse* applies, for which route, mode and
+stored date, and whether ticking auto-start asks, are answered by
+`TlsConsent`, a pure entity tested against every row of the table above. The
+dialog, the layer and the load path only carry its answer out.
 
 ### 3.5 Accepting while a session runs
 
@@ -816,6 +894,29 @@ speaking the `authenticate` preamble before `hello` and checking
 `NVDA_MCP_LIVE_PIN`, when set, through `KeyPin`. It is a live-NVDA module and
 never runs in CI.
 
+**Added by 11.42 — the network warning of 3.4**
+
+| File | Role | Collaborators |
+|---|---|---|
+| `domain/entities/tls_consent.py` | entity: `TlsConsent`, a frozen dataclass of the stored acceptance date (`date \| None`), answering `before_start(mode, route) -> StartStep` and `asks_when_auto_start_ticked(mode) -> bool`. In the same file, `StartRoute` (`BY_HAND`, `AUTOMATIC`) and `StartStep` (`START`, `ASK_FIRST`, `START_AND_ANNOUNCE`, `REFUSE`), both `enum.Enum`. Pure: it is handed the date and reads no clock. | Built from `BridgeConfig` by the bridge dialog, the agent layer and the load path in `plugin.py`. |
+| `views/tls_warning_dialog.py` | view: the warning dialog of 3.4, in its two forms — before a start, with *Don't show this again*, and before ticking auto-start, without it and with the added sentence. On Continue it stores today's date through `BridgeConfig` when it should, and returns whether the person continued. | Built by `BridgeDialog` and by `plugin.py`'s agent layer; writes `BridgeConfig`. |
+
+**Amended by 11.42**
+
+| File | Change |
+|---|---|
+| `domain/ports/bridge_config.py` | Gains `get_tls_accepted_on() -> date \| None` and `set_tls_accepted_on(day: date)`. |
+| `adapters/ini_bridge_config.py` | Implements them over the key `tlsAcceptedOn`, an ISO date; a value that does not parse is logged and read as `None`. |
+| `views/bridge_dialog.py` | Start asks `TlsConsent` after the validation passes and shows the warning when told to; ticking auto-start in TLS shows its form of the warning and clears the box on Cancel; the Network warning field is the eighth TLS control. |
+| `plugin.py` | The agent layer's S shows the warning when `TlsConsent` says to ask; the load path refuses or announces as the table of 3.4 says, speaking through `_say_to_the_person`, which is heard in silent mode too. |
+
+**Tests for 11.42**: `tests/unit/domain/entities/test_tls_consent.py`, one test
+per row of 3.4's table and per mode of the auto-start tick;
+`tests/unit/adapters/test_ini_bridge_config.py` gains the round trip, the
+absent key and the unparsable value; `tests/fakes/bridge_config.py` implements
+the pair. The two views and `plugin.py` are the NVDA edge and are checked by the
+live checklist in the PR body, as every dialog in this spec is.
+
 ### 6.3 The server (11.38b)
 
 **Added**
@@ -881,6 +982,8 @@ lane 3 has a PR open. The lane 3 entry deletes `TCPListener`, its tests and the
 - **A "reset identity" button.** Deleting `nvdaMcpBridge\tls\` does it, and the
   README says so. A button would be one more way to break every pairing by
   accident.
+- **A button to take the network warning's acceptance back** (11.42).
+  Deleting `tlsAcceptedOn` from `config.ini` does it, and the README says so.
 - **A CLI to hash a password for hand-written `config.ini` files.** The dialog
   sets it. Unattended lab machines provisioned by script are a later need.
 - **More than one reader held at a time**, `wait_for_event`, and the remote

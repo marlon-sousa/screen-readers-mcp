@@ -112,7 +112,7 @@ TLS needs three things from you, and none of them has a default, because where y
 2. **Port** — a number from 1024 to 65535.
 3. **A password** — press **Set password…**, type it twice, and press OK. Only a one-way hash of it is stored; the password itself is never written anywhere. You are not asked for the old one when changing it: anyone at this keyboard could delete the stored hash anyway. A new password applies to the next connection; a session already running carries on.
 
-Press **Start** when you are done. If anything is still missing or wrong, a message lists all of it, and when you close it, focus is on the control that fixes the first item — the address, the port or the Set password button — so you can correct it and press Start again. Nothing is saved to the configuration until it is valid. If this copy of NVDA cannot check passwords at all, Start and Set password both say "This NVDA cannot verify passwords", and TLS cannot be used.
+Press **Start** when you are done. The first time, a warning says what TLS grants (see below) and nothing listens until you press **Continue**; **Cancel** is the default button, so an Enter pressed out of habit starts nothing. Tick **Don't show this again** before Continue and the warning is not shown again: the day you accepted it is stored, and the **Network warning** field, the last of the TLS controls, shows it as "accepted on" that date. Until then it says "shown before every start". If anything is still missing or wrong, a message lists all of it, and when you close it, focus is on the control that fixes the first item — the address, the port or the Set password button — so you can correct it and press Start again. Nothing is saved to the configuration until it is valid. If this copy of NVDA cannot check passwords at all, Start and Set password both say "This NVDA cannot verify passwords", and TLS cannot be used.
 
 The first time you choose TLS, the add-on creates its own key and certificate. The **Key fingerprint** field shows the key's fingerprint, which begins `sha256=`; Tab reaches it, and you can read it character by character. **Copy fingerprint**, right after it, puts the fingerprint on the clipboard. If the key could not be read or made, the field says `unavailable` and Copy fingerprint says so.
 
@@ -120,6 +120,8 @@ Whoever runs the server needs three things from you to reach this computer: its 
 
 What to know before turning TLS on:
 
+* **Whoever has the password controls this computer.** A session can press any key and type anything, as you, and hear what NVDA says. Anyone who has the password, or who takes it from the computer the server runs on, can do the same while the bridge listens: open a command prompt, read your files, install a program. Treat it as you would the password to your Windows account, give it only to people you trust, and change it when someone should no longer have it.
+* **Starting automatically on TLS asks first, and says so every time.** Ticking **Start bridge automatically when NVDA loads** while TLS is selected shows the same warning, and Continue keeps the box ticked and records that you accepted it. From then on, each time NVDA starts and the bridge starts with it, NVDA says "NVDA MCP bridge started automatically, listening on the network at" the address and port. If the warning was never accepted, the bridge stays stopped at NVDA start and says so; start it once by hand to accept it.
 * **Windows asks about the firewall once.** The first time NVDA listens on a network address, Windows shows its "allow access" prompt for `nvda.exe`. Answering it needs administrator rights.
 * **You are told when another computer connects.** NVDA says "Remote connection from" and the address when a session from another computer starts, and "Remote connection ended" when it ends, even during a silent session.
 * **You are told when one fails to.** A wrong password makes NVDA say "Wrong password from" and the address; a connection from a blocked address, "Refused a connection from" the address, "blocked"; and one that breaks off before its password is checked, "Failed connection from" the address. After telling you about one address, NVDA stays quiet about that address's failures for ten seconds, so a scan cannot make your computer chatter; every failure is still written to NVDA's log, with its address and what went wrong.
@@ -311,9 +313,11 @@ The gesture can be reassigned in NVDA's Input Gestures dialog, under the **NVDA 
 
 ## Settings storage
 
-Every preference — connection mode, auto-start, unattended, the two silence-cap second counts, TLS mode's address (`tlsAddress`), port (`tlsPort`) and password hash (`passwordHash`), and the quick replies (`quickReplies`, a JSON list) — lives in `nvdaMcpBridge\config\config.ini` inside your NVDA user configuration directory, under a `[nvdaMcpBridge]` section. The hash is an Argon2id string; the password itself is stored nowhere. TLS mode's key and certificate are the two files in `nvdaMcpBridge\tls\`.
+Every preference — connection mode, auto-start, unattended, the two silence-cap second counts, TLS mode's address (`tlsAddress`), port (`tlsPort`) and password hash (`passwordHash`), the day you accepted the network warning (`tlsAcceptedOn`), and the quick replies (`quickReplies`, a JSON list) — lives in `nvdaMcpBridge\config\config.ini` inside your NVDA user configuration directory, under a `[nvdaMcpBridge]` section. The hash is an Argon2id string; the password itself is stored nowhere. TLS mode's key and certificate are the two files in `nvdaMcpBridge\tls\`.
 
-A bridge set to start automatically in TLS mode, with any of the three TLS settings missing or invalid, writes the reason to NVDA's log and stays stopped.
+The file writes every key name in lower case, so the date appears as a line beginning `tlsacceptedon`. Deleting that line brings the network warning back at the next start; there is no button for it.
+
+A bridge set to start automatically in TLS mode, with any of the three TLS settings missing or invalid, or with the network warning never accepted, writes the reason to NVDA's log and stays stopped.
 
 They are deliberately **not** NVDA configuration profile settings. Whether the bridge is listening, and whether anyone is sitting at this computer, are properties of the machine you are testing on, not of the application you happen to be focused on.
 
@@ -327,6 +331,10 @@ They are deliberately **not** NVDA configuration profile settings. Whether the b
 
 If you want to contribute or translate this add-on, please access the [project repository](${addon_url}) and follow the instructions there.
 
-## License
+## License and warranty
 
 ${addon_license}. See COPYING.txt.
+
+This add-on comes with **no warranty of any kind**, to the extent the law allows; sections 11 and 12 of COPYING.txt say so in full. You use it at your own risk, and in TLS mode the risk includes another computer controlling this one, as described under [Connection modes](#connection-modes).
+
+To report a security problem privately, use the project repository's **Security** tab, "Report a vulnerability", rather than a public issue.

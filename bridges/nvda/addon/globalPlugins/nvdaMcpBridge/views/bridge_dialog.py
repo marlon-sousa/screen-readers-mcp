@@ -23,11 +23,13 @@ from ..adapters.ports.transport import LOCAL_PEER
 from ..domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from ..domain.entities.connection_mode import ConnectionMode
 from ..domain.entities.key_pin import KeyPin
+from ..domain.entities.tls_consent import StartRoute, StartStep, TlsConsent
 from ..domain.entities.tls_settings import TlsProblem, TlsSettings
 from ..domain.ports.bridge_config import BridgeConfig
 from ..domain.ports.event_bus import EventBus
 from .password_dialog import PasswordDialog
 from .quick_replies_dialog import QuickRepliesDialog
+from .tls_warning_dialog import confirm_tls
 from .unblock_dialog import UnblockDialog
 
 if TYPE_CHECKING:
@@ -170,6 +172,11 @@ class BridgeDialog(wx.Dialog):
 		# wrong passwords, where a block can be lifted.
 		self._unblock_btn = main_helper.addItem(wx.Button(self, label=_("Un&block addresses…")))
 		self._unblock_btn.Bind(wx.EVT_BUTTON, self._on_unblock_addresses)
+		# Translators: Label of the read-only field saying whether the warning about listening on the
+		# network was accepted for good, and on which day.
+		self._network_warning = main_helper.addLabeledControl(
+			_("Network warning:"), ExpandoTextCtrl, style=wx.TE_READONLY
+		)
 
 		# Translators: Checkbox in the bridge dialog to start the bridge automatically when NVDA loads.
 		self._auto_start_cb = main_helper.addItem(
@@ -242,6 +249,7 @@ class BridgeDialog(wx.Dialog):
 			self._fingerprint,
 			self._copy_btn,
 			self._unblock_btn,
+			self._network_warning,
 		)
 
 	def _init_combo_from_config(self) -> None:
@@ -306,6 +314,15 @@ class BridgeDialog(wx.Dialog):
 		)
 		# Translators: The fingerprint field's value when the bridge's key could not be read or made.
 		self._fingerprint.ChangeValue(str(self._pin) if self._pin is not None else _("unavailable"))
+		accepted_on = self._config.get_tls_accepted_on()
+		self._network_warning.ChangeValue(
+			# Translators: The network warning field's value once the warning was accepted for good.
+			# {date} is the day it was accepted, written year-month-day.
+			_("accepted on {date}").format(date=accepted_on.isoformat())
+			if accepted_on is not None
+			# Translators: The network warning field's value while the warning is shown at every start.
+			else _("shown before every start")
+		)
 		self._update_start_button()
 
 	def _update_start_button(self) -> None:
@@ -449,7 +466,18 @@ class BridgeDialog(wx.Dialog):
 		self._quick_replies_btn.SetFocus()
 
 	def _on_auto_start_changed(self, evt: wx.CommandEvent) -> None:
-		self._config.set_auto_start(self._auto_start_cb.GetValue())
+		ticked = self._auto_start_cb.GetValue()
+		if ticked and self._consent().asks_when_auto_start_ticked(self._selected_mode()):
+			if not confirm_tls(self, self._config, for_auto_start=True):
+				self._auto_start_cb.SetValue(False)
+				self._auto_start_cb.SetFocus()
+				return
+			self._update_tls()
+			self._auto_start_cb.SetFocus()
+		self._config.set_auto_start(ticked)
+
+	def _consent(self) -> TlsConsent:
+		return TlsConsent(self._config.get_tls_accepted_on())
 
 	def _on_unattended_changed(self, evt: wx.CommandEvent) -> None:
 		unattended = self._unattended_cb.GetValue()
@@ -484,6 +512,12 @@ class BridgeDialog(wx.Dialog):
 				# Translators: First line of the message shown when Start is pressed in TLS mode with
 				# something missing; the problems follow, one per line.
 				self._refuse(settings, problems, _("The bridge cannot start yet:"))
+				return
+		if self._consent().before_start(new_mode, StartRoute.BY_HAND) is StartStep.ASK_FIRST:
+			accepted = confirm_tls(self, self._config, for_auto_start=False)
+			self._update_tls()
+			if not accepted:
+				self._start_btn.SetFocus()
 				return
 		if self._plugin is not None:
 			try:

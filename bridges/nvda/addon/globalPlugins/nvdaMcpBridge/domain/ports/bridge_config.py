@@ -10,6 +10,8 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
+	from datetime import date
+
 	from ..entities.connection_mode import ConnectionMode
 
 #: In English; plugin.py hands its adapter the translated list, which is what a person sees.
@@ -91,6 +93,13 @@ class BridgeConfig(ABC):
 	@abstractmethod
 	def set_password_hash(self, value: str) -> None:
 		"""Never the password itself."""
+
+	@abstractmethod
+	def get_tls_accepted_on(self) -> date | None:
+		"""The day the network warning was accepted for good; None asks again before every start."""
+
+	@abstractmethod
+	def set_tls_accepted_on(self, day: date) -> None: ...
 
 	@abstractmethod
 	def get_quick_replies(self) -> list[str]:

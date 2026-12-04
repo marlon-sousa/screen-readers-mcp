@@ -11,6 +11,7 @@ import configparser
 import io
 import json
 from collections.abc import Iterable, Sequence
+from datetime import date
 from typing import Any, cast
 
 from ..domain.entities.connection_mode import DEFAULT, ConnectionMode
@@ -29,6 +30,7 @@ _KEY_LIFT_SECONDS = "silenceLiftSeconds"
 _KEY_TLS_ADDRESS = "tlsAddress"
 _KEY_TLS_PORT = "tlsPort"
 _KEY_PASSWORD_HASH = "passwordHash"
+_KEY_TLS_ACCEPTED_ON = "tlsAcceptedOn"
 #: A JSON array of strings, so a reply may hold any character, a leading "#" included.
 _KEY_QUICK_REPLIES = "quickReplies"
 
@@ -117,6 +119,22 @@ class IniBridgeConfig(BridgeConfig):
 
 	def set_password_hash(self, value: str) -> None:
 		self._put(_KEY_PASSWORD_HASH, value)
+
+	def get_tls_accepted_on(self) -> date | None:
+		raw = self._optional(_KEY_TLS_ACCEPTED_ON)
+		if raw is None:
+			return None
+		try:
+			return date.fromisoformat(raw)
+		except ValueError:
+			self._log.warning(
+				f"nvdaMcpBridge: unusable {_KEY_TLS_ACCEPTED_ON}={raw!r} in config.ini; "
+				f"the network warning will be shown again"
+			)
+			return None
+
+	def set_tls_accepted_on(self, day: date) -> None:
+		self._put(_KEY_TLS_ACCEPTED_ON, day.isoformat())
 
 	def get_quick_replies(self) -> list[str]:
 		raw = self._read().get(_SECTION, _KEY_QUICK_REPLIES, fallback=None)
