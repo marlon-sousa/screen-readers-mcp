@@ -285,8 +285,11 @@ it (11.11–11.13, specs 0024–0026). They had precedence, so the external-run
 entries were renumbered to 11.14–11.17 on 2026-08-16 rather than the other way
 round, and #51 could not merge at all until that was untangled. Nearly every PR
 edits this file, so **a number that is free on main is not necessarily free**.
-The next free board number is **11.40** in the convergence series and **13.35**
-in lane 3, and the next free spec number is **0059**. Spec **0056** is PR #101's;
+The next free board number is **11.41** in the convergence series and **13.35**
+in lane 3, and the next free spec number is **0061**. Spec **0060** and board
+number **11.40** were spent on 2026-12-04 by freezing wire version 1, and spec
+**0059** is held for the project site, planned in the same conversation as
+0.1.0. Spec **0056** is PR #101's;
 specs **0057** and **0058** and board numbers **11.38**, **11.39** and **13.34** were
 spent on 2026-12-03 by the conversation that planned 0.1.0, and this line moved in
 the same commit. Board numbers **13.32** and
@@ -4236,6 +4239,18 @@ rather than before it.
       the background-listen guidance. Carries the live checklist.
     Spec: [0058-the-person-can-speak-first.md](specs/0058-the-person-can-speak-first.md)
     (agreed 2026-12-03).
+11.40. **Version 1 is frozen at the release** (the shared contract and the
+    server, one PR). From the first release on, the server and the NVDA bridge
+    ship separately, so a contract change has to keep any two versions working
+    together or refuse them at `hello`. A committed baseline of the schema may
+    only be added to; a new command gets a new capability; a new field is
+    optional and declared either safe to ignore or gated by a capability;
+    `Capability` and `ErrorCode` are the only enums that may grow; anything
+    else is version 2. `poe gate-freeze` enforces it, `poe gate-schema` checks
+    §4's table against the schema, and the server's client refuses a command
+    whose capability was not announced. Precedes the `0.1.0-alpha.1` tags.
+    Spec: [0060-version-one-is-frozen-at-the-release.md](specs/0060-version-one-is-frozen-at-the-release.md)
+    (proposed 2026-12-04, not yet agreed).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).
