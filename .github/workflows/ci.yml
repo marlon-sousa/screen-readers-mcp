@@ -130,6 +130,11 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: site/package-lock.json
+      # 3.13 because the doctor's root pyright check looks for the venv's
+      # site-packages under python3.13 on POSIX.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - uses: astral-sh/setup-uv@v5
       - name: Playwright's Chromium, for the axe and layout checks
         working-directory: site
