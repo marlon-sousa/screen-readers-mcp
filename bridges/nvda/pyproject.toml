@@ -175,6 +175,7 @@ ignore = [
 # marker cannot do it -- a marker deselects a test only AFTER its module has been
 # imported, by which time collection has already died. See spec 0042.
 "tests/integration/test_named_pipe_session_roundtrip.py" = ["E402"]
+"tests/integration/test_named_pipe_delivery.py" = ["E402"]
 
 # Same shape, different mechanism: this one installs a STUB `logHandler` module
 # into sys.modules before importing the adapter, which does `from logHandler
