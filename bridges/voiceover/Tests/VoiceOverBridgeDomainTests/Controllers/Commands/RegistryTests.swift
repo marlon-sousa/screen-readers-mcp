@@ -42,7 +42,7 @@ struct RegistryTests {
 				.queryGuidance,
 			])
 		#expect(Set(Registry.features).count == Registry.features.count)
-		#expect(Registry.features.allSatisfy(\.isKnown))
+		#expect(Registry.features.allSatisfy { $0.isKnown })
 	}
 
 	@Test("every command a listed feature promises has a handler, and nothing is served unlisted")
