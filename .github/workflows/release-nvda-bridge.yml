@@ -77,7 +77,11 @@ jobs:
           python-version: "3.13"
 
       - name: Install build dependencies
-        run: pip install scons markdown pytest
+        run: pip install scons markdown
+
+      # The tests run in the bridge's own uv environment, whose dev group carries
+      # pytest and the cryptography the TLS tests need.
+      - uses: astral-sh/setup-uv@v5
 
       # buildVars imports only site_scons typings/utils -- no SCons, no deps.
       - name: buildVars version must match the tag
@@ -98,7 +102,7 @@ jobs:
 
       - name: Tests (headless bridge core)
         working-directory: bridges/nvda
-        run: python -m pytest -q
+        run: uv run --python 3.13 python -m pytest -q
 
       - name: Build addon
         working-directory: bridges/nvda
