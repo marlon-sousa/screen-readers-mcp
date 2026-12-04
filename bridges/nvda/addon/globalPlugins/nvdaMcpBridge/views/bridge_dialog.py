@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 _MIN_SECONDS = 10
 _MAX_SECONDS = 900
 
+#: Wide enough for a whole fingerprint: NVDA 2026.3.2 reads a wrapped read-only field only to the end of its
+#: first line on focus, so "accepted on" was spoken without its date.
+_READ_ONLY_WIDTH = 480
+
 
 _COMBO_ENTRIES: tuple[ConnectionMode, ...] = (
 	ConnectionMode.NAMED_PIPE,
@@ -157,13 +161,19 @@ class BridgeDialog(wx.Dialog):
 		self._port_edit.Bind(wx.EVT_TEXT, self._on_tls_field_changed)
 		# Translators: Label of the read-only field saying whether a password is set.
 		self._password_status = main_helper.addLabeledControl(
-			_("Password:"), ExpandoTextCtrl, style=wx.TE_READONLY
+			_("Password:"),
+			ExpandoTextCtrl,
+			style=wx.TE_READONLY,
+			size=(self.FromDIP(_READ_ONLY_WIDTH), -1),
 		)
 		self._password_btn = main_helper.addItem(wx.Button(self))
 		self._password_btn.Bind(wx.EVT_BUTTON, self._on_set_password)
 		# Translators: Label of the read-only field holding the bridge's key fingerprint.
 		self._fingerprint = main_helper.addLabeledControl(
-			_("Key &fingerprint:"), ExpandoTextCtrl, style=wx.TE_READONLY
+			_("Key &fingerprint:"),
+			ExpandoTextCtrl,
+			style=wx.TE_READONLY,
+			size=(self.FromDIP(_READ_ONLY_WIDTH), -1),
 		)
 		# Translators: Button in the bridge dialog copying the key fingerprint to the clipboard.
 		self._copy_btn = main_helper.addItem(wx.Button(self, label=_("Cop&y fingerprint")))
@@ -175,7 +185,10 @@ class BridgeDialog(wx.Dialog):
 		# Translators: Label of the read-only field saying whether the warning about listening on the
 		# network was accepted for good, and on which day.
 		self._network_warning = main_helper.addLabeledControl(
-			_("Network warning:"), ExpandoTextCtrl, style=wx.TE_READONLY
+			_("Network warning:"),
+			ExpandoTextCtrl,
+			style=wx.TE_READONLY,
+			size=(self.FromDIP(_READ_ONLY_WIDTH), -1),
 		)
 
 		# Translators: Checkbox in the bridge dialog to start the bridge automatically when NVDA loads.

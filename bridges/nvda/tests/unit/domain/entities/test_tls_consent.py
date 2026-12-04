@@ -13,10 +13,17 @@ ACCEPTED = TlsConsent(date(2026, 12, 4))
 NEVER = TlsConsent(None)
 
 
-@pytest.mark.parametrize("route", list(StartRoute))
 @pytest.mark.parametrize("consent", [ACCEPTED, NEVER])
-def test_the_named_pipe_always_starts_without_a_word(consent: TlsConsent, route: StartRoute) -> None:
-	assert consent.before_start(ConnectionMode.NAMED_PIPE, route) is StartStep.START
+def test_the_named_pipe_starts_by_hand_without_asking(consent: TlsConsent) -> None:
+	assert consent.before_start(ConnectionMode.NAMED_PIPE, StartRoute.BY_HAND) is StartStep.START
+
+
+@pytest.mark.parametrize("consent", [ACCEPTED, NEVER])
+def test_an_automatic_start_on_the_named_pipe_is_announced_and_needs_no_acceptance(
+	consent: TlsConsent,
+) -> None:
+	step = consent.before_start(ConnectionMode.NAMED_PIPE, StartRoute.AUTOMATIC)
+	assert step is StartStep.START_AND_ANNOUNCE
 
 
 def test_a_start_by_hand_in_tls_asks_until_the_warning_is_accepted() -> None:

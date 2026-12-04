@@ -240,14 +240,21 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			# A bind failure must not break add-on load.
 			log.error("nvdaMcpBridge: could not start the bridge server", exc_info=True)
 			return
-		if step is StartStep.START_AND_ANNOUNCE:
-			self._say_to_the_person(
-				# Translators: Spoken every time the bridge starts by itself on the network when NVDA loads.
-				# {endpoint} is the address and port it listens on.
-				_("NVDA MCP bridge started automatically, listening on the network at {endpoint}").format(
-					endpoint=self._server.status.endpoint or "?"
-				)
+		if step is not StartStep.START_AND_ANNOUNCE:
+			return
+		endpoint = self._server.status.endpoint or "?"
+		if mode is ConnectionMode.TLS:
+			# Translators: Spoken every time the bridge starts by itself on the network when NVDA loads.
+			# {endpoint} is the address and port it listens on.
+			text = _(
+				"NVDA MCP bridge started automatically, listening on the network at {endpoint}. This allows "
+				"remote control of this computer; see the documentation to understand the risks."
 			)
+		else:
+			# Translators: Spoken every time the bridge starts by itself on its local pipe when NVDA loads.
+			# {endpoint} is the pipe's name.
+			text = _("NVDA MCP bridge started automatically, listening on {endpoint}")
+		self._say_to_the_person(text.format(endpoint=endpoint))
 
 	def _consent(self) -> TlsConsent:
 		return TlsConsent(self._config.get_tls_accepted_on())

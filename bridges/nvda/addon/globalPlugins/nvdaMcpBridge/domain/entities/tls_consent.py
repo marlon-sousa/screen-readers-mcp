@@ -36,10 +36,10 @@ class TlsConsent:
 		return self.accepted_on is not None
 
 	def before_start(self, mode: ConnectionMode, route: StartRoute) -> StartStep:
-		if mode is not ConnectionMode.TLS:
-			return StartStep.START
 		if route is StartRoute.BY_HAND:
-			return StartStep.START if self.accepted else StartStep.ASK_FIRST
+			return StartStep.START if self.accepted or mode is not ConnectionMode.TLS else StartStep.ASK_FIRST
+		if mode is not ConnectionMode.TLS:
+			return StartStep.START_AND_ANNOUNCE
 		# Nobody is there to answer an automatic start, so it rests on an acceptance already stored.
 		return StartStep.START_AND_ANNOUNCE if self.accepted else StartStep.REFUSE
 
