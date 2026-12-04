@@ -165,7 +165,7 @@ jobs:
   # ADDING LINUX IS ADDING `ubuntu-latest` TO THE MATRIX BELOW. That is the whole
   # cost, and it is the test of whether spec 0042's structure was worth anything.
   #
-  # NEW JOB NAMES -- GitHub renders these as `portable (macos-latest)` -- and
+  # NEW JOB NAMES -- GitHub renders these as `portable (macos-26)` -- and
   # therefore a deliberate required-status-check decision made LATER, after the
   # job has reported once. Same rule as the conformance job's own header. The
   # four jobs above keep their literal names and their runner, untouched.
@@ -176,7 +176,9 @@ jobs:
       # since "which hosts are broken" is the only question this job answers.
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        # Pinned rather than macos-latest, so a new macOS, Xcode or Swift reaches
+        # this job only by an edit here.
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

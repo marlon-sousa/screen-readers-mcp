@@ -75,15 +75,20 @@ class BridgeServer:
 		self._session_thread: threading.Thread | None = None
 		self._stopping = False
 
-	def _notify(self) -> None:
+	def _notify(self, status: ServerStatus) -> None:
+		"""Emits the status captured under the lock at the transition, never one re-read later."""
 		bus = self._event_bus
 		if bus is not None:
-			bus.emit(BridgeEvent(type=BridgeEventType.SERVER_STATUS, payload=self.status))
+			bus.emit(BridgeEvent(type=BridgeEventType.SERVER_STATUS, payload=status))
 
 	@property
 	def status(self) -> ServerStatus:
 		with self._lock:
-			return ServerStatus(self._state, self._endpoint, self._peer, self._since)
+			return self._snapshot()
+
+	def _snapshot(self) -> ServerStatus:
+		"""Call holding the lock."""
+		return ServerStatus(self._state, self._endpoint, self._peer, self._since)
 
 	def in_use(self) -> bool:
 		with self._lock:
@@ -105,11 +110,14 @@ class BridgeServer:
 			self._endpoint = current.endpoint
 			self._state = ServerState.LISTENING
 			self._stopping = False
-			self._accept_thread = threading.Thread(
+			accept_thread = threading.Thread(
 				target=self._accept_loop, args=(current,), name="nvdaMcpBridge-accept", daemon=True
 			)
-			self._accept_thread.start()
-		self._notify()
+			self._accept_thread = accept_thread
+			listening = self._snapshot()
+		# Announced before the accept thread exists, so no session event can precede it.
+		self._notify(listening)
+		accept_thread.start()
 
 	def stop(self) -> None:
 		"""Never call on a server thread; the joins share one bound, since NVDA's main thread often calls."""
@@ -136,7 +144,8 @@ class BridgeServer:
 			self._accept_thread = None
 			self._session_thread = None
 			self._stopping = False
-		self._notify()
+			stopped = self._snapshot()
+		self._notify(stopped)
 
 	def _accept_loop(self, listener: Listener) -> None:
 		try:
@@ -164,9 +173,10 @@ class BridgeServer:
 					self._endpoint = None
 					self._peer = None
 					self._since = None
+					stopped = self._snapshot()
 				if session is not None:
 					session.request_teardown(TeardownReason.EXTERNAL)
-				self._notify()
+				self._notify(stopped)
 
 	def _admit(self, transport: Transport) -> None:
 		if self.in_use():
@@ -184,7 +194,8 @@ class BridgeServer:
 			self._peer = transport.peer
 			self._since = self._clock.time()
 			stopping = self._stopping
-		self._notify()
+			active = self._snapshot()
+		self._notify(active)
 		# stop() may have raced in before the session was registered, so tear it down here.
 		if stopping:
 			session.request_teardown(TeardownReason.EXTERNAL)
@@ -204,8 +215,9 @@ class BridgeServer:
 					self._state = ServerState.LISTENING
 					self._peer = None
 					self._since = None
+				listening = self._snapshot()
 			if released:
-				self._notify()
+				self._notify(listening)
 
 	def _report_in_use(self, peer: str) -> None:
 		report = self._on_failed_attempt
