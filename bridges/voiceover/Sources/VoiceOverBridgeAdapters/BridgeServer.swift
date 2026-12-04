@@ -64,15 +64,17 @@ public final class BridgeServer {
 		stopping = false
 		let done = DispatchSemaphore(value: 0)
 		finished = done
+		let listening = ServerStatus(state: state, endpoint: endpoint)
 		lock.unlock()
 
+		// Announced before the server thread exists, so no session event can precede it.
+		notify(listening)
 		let thread = Thread { [weak self] in
 			self?.serve()
 			done.signal()
 		}
 		thread.name = "voiceoverMcpBridge-server"
 		thread.start()
-		notify()
 	}
 
 	/// Must not be called from the server thread: it waits on that thread.
@@ -95,8 +97,9 @@ public final class BridgeServer {
 		activeSession = nil
 		stopping = false
 		finished = nil
+		let stopped = ServerStatus(state: state, endpoint: endpoint)
 		lock.unlock()
-		notify()
+		notify(stopped)
 	}
 
 	public func currentSessionContext() -> SessionContext? {
@@ -128,8 +131,9 @@ public final class BridgeServer {
 			state = .stopped
 			endpoint = nil
 			activeSession = nil
+			let stopped = ServerStatus(state: state, endpoint: endpoint)
 			lock.unlock()
-			notify()
+			notify(stopped)
 		}
 	}
 
@@ -139,8 +143,9 @@ public final class BridgeServer {
 		activeSession = session
 		state = .sessionActive
 		let stoppingNow = stopping
+		let active = ServerStatus(state: state, endpoint: endpoint)
 		lock.unlock()
-		notify()
+		notify(active)
 
 		// stop() may have raced in before the session was registered; if so it saw
 		// nothing to tear down, so we do it here and run() returns at once.
@@ -151,14 +156,16 @@ public final class BridgeServer {
 
 		lock.lock()
 		activeSession = nil
-		if !stopping {
+		let returning = !stopping
+		if returning {
 			state = .listening
 		}
+		let listening = ServerStatus(state: state, endpoint: endpoint)
 		lock.unlock()
 		// Only announce the return to listening; the stop() path announces STOPPED
 		// itself, and announcing both would report a state that lasted no time.
-		if !isStopping() {
-			notify()
+		if returning {
+			notify(listening)
 		}
 	}
 
@@ -168,7 +175,8 @@ public final class BridgeServer {
 		return stopping
 	}
 
-	private func notify() {
+	/// Emits the status captured under the lock at the transition, never one re-read later.
+	private func notify(_ status: ServerStatus) {
 		eventBus?.emit(.serverStatus(status))
 	}
 }
