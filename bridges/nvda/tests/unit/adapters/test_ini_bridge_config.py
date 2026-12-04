@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from fakes.config_file import FakeConfigFile
 from fakes.log import FakeLog
@@ -192,6 +194,26 @@ def test_an_unusable_port_reads_as_absent_with_a_warning(raw: str) -> None:
 	cfg = IniBridgeConfig(FakeConfigFile(f"[nvdaMcpBridge]\ntlsPort = {raw}\n"), log)
 	assert cfg.get_tls_port() is None
 	assert any("tlsPort" in message for message in log.warnings)
+
+
+def test_the_network_warning_is_unaccepted_until_a_date_is_stored() -> None:
+	assert IniBridgeConfig(FakeConfigFile(_ini()), FakeLog()).get_tls_accepted_on() is None
+
+
+def test_the_acceptance_date_round_trips_as_an_iso_date() -> None:
+	f = FakeConfigFile(_ini())
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_tls_accepted_on(date(2026, 12, 4))
+	assert "= 2026-12-04" in (f.read() or "")
+	assert cfg.get_tls_accepted_on() == date(2026, 12, 4)
+
+
+@pytest.mark.parametrize("raw", ["yes", "04/12/2026", "2026-13-01"])
+def test_an_unusable_acceptance_date_reads_as_unaccepted_with_a_warning(raw: str) -> None:
+	log = FakeLog()
+	cfg = IniBridgeConfig(FakeConfigFile(f"[nvdaMcpBridge]\ntlsAcceptedOn = {raw}\n"), log)
+	assert cfg.get_tls_accepted_on() is None
+	assert any("tlsAcceptedOn" in message for message in log.warnings)
 
 
 def test_writing_a_tls_setting_leaves_the_others_alone() -> None:

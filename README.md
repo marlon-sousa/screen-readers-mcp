@@ -28,6 +28,14 @@ keys and it listens. So an agent can
 The agent works on your machine, with your reader, in your session. Nothing is
 simulated.
 
+**This gives an AI agent full control of your computer.** Through the bridge,
+the agent can press any key and type anything, as you: open programs, read,
+change or delete your files, send messages, install software. It does whatever
+it is instructed to do — by you, or by anything it reads that manages to
+instruct it, such as a web page, a document or an email. Use it only with an
+agent and instructions you trust, watch what it does, and stop the bridge when
+you are not using it.
+
 ## How the pieces fit
 
 Three links, each talking only to the next:
@@ -56,7 +64,9 @@ By default everything stays on your computer: the bridge listens on a Windows
 named pipe that only your own account can open. To let an agent on another
 computer drive your NVDA, you switch the bridge to TLS in its dialog and choose a
 password; the agent's side then needs the address, the port and the bridge's key
-fingerprint. The add-on's README covers your side, and the server's README,
+fingerprint. Whoever has that password can press any key on your computer as
+you, which is full control of it, so the bridge warns you before it first
+listens on the network and starts only if you continue. The add-on's README covers your side, and the server's README,
 under "A reader on another machine", covers theirs.
 
 ## Getting started
@@ -423,6 +433,15 @@ How NVDA keeps each of these — it never swaps your synthesizer, and the
 ceiling's defaults are 45 seconds to the warning and 90 to the restore — is in
 [the add-on's README](bridges/nvda/README.md).
 
+**A bridge on the network hands over the computer.** In TLS mode, whoever has
+the password can press any key and type anything as the person logged in, and
+hear what the reader says. The bridge says this before it first listens and
+starts only on Continue, announces every connection and every failed attempt,
+blocks an address after five wrong passwords, and announces each time it starts
+on the network by itself. None of that makes a weak or shared password safe:
+give it only to people you trust, prefer a private network such as Tailscale or
+WireGuard to an open port, and stop the bridge when you are not testing.
+
 This is a development tool. It injects keystrokes and reads back what the reader
 says, and it is not designed for — and should not be relied on in — secure
 screens.
@@ -435,6 +454,13 @@ screens.
   feature.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — building from source and contributing.
 
-## License
+## License and warranty
 
-GPL v2. See [LICENSE](LICENSE) / COPYING.txt.
+GPL version 2 or later. See [LICENSE](LICENSE) and COPYING.txt.
+
+This software comes with **no warranty of any kind**, to the extent the law
+allows; sections 11 and 12 of COPYING.txt say so in full. You use it at your own
+risk, including the risk of letting another computer drive yours described under
+[Safety](#safety).
+
+To report a security problem privately, see [SECURITY.md](SECURITY.md).

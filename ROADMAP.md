@@ -285,10 +285,10 @@ it (11.11–11.13, specs 0024–0026). They had precedence, so the external-run
 entries were renumbered to 11.14–11.17 on 2026-08-16 rather than the other way
 round, and #51 could not merge at all until that was untangled. Nearly every PR
 edits this file, so **a number that is free on main is not necessarily free**.
-The next free board number is **11.42** in the convergence series and **13.35**
+The next free board number is **11.43** in the convergence series and **13.35**
 in lane 3, and the next free spec number is **0062**. Specs **0060** and **0061**
 and board numbers **11.40** and **11.41** were spent on 2026-12-04 by freezing
-wire version 1, and spec
+wire version 1, board number **11.42** the same day by the TLS warning, and spec
 **0059** is held for the project site, planned in the same conversation as
 0.1.0. Spec **0056** is PR #101's;
 specs **0057** and **0058** and board numbers **11.38**, **11.39** and **13.34** were
@@ -4240,7 +4240,7 @@ rather than before it.
       the background-listen guidance. Carries the live checklist.
     Spec: [0058-the-person-can-speak-first.md](specs/0058-the-person-can-speak-first.md)
     (agreed 2026-12-03).
-11.40. **A bridge lists its features, and version 1 is frozen at the release**
+11.40. **Done** — **A bridge lists its features, and version 1 is frozen at the release**
     (every half, one PR with 11.41). `hello` lists features, one name each in
     four groups (`input`, `interact`, `query`, `controlScreenReader`), instead of
     capabilities claimed whole; the server uses only what is listed and tells the
@@ -4249,8 +4249,8 @@ rather than before it.
     feature name, anything else is safe to ignore or is version 2. `poe
     gate-freeze` enforces it. Precedes the `0.1.0-alpha.1` tags.
     Spec: [0060-a-bridge-lists-its-features.md](specs/0060-a-bridge-lists-its-features.md)
-    (agreed 2026-12-04). Being implemented on PR #113, with 11.41.
-11.41. **One key notation for every reader** (every half, one PR with 11.40).
+    (agreed 2026-12-04). PR #113, with 11.41.
+11.41. **Done** — **One key notation for every reader** (every half, one PR with 11.40).
     Keys are written as the platform's documentation writes them (`windows+d`,
     `command+q`), from one table per platform in the contract, and `sr` is the
     screen reader's own key; a bridge checks the whole list before pressing and
@@ -4258,7 +4258,18 @@ rather than before it.
     operating system and version, the reader's language, the keyboard layout --
     and `connect_reader` opens with a sentence written from those fields.
     Spec: [0061-one-key-notation-for-every-reader.md](specs/0061-one-key-notation-for-every-reader.md)
-    (agreed 2026-12-04). Being implemented on PR #113, with 11.40.
+    (agreed 2026-12-04). PR #113, with 11.40.
+11.42. **Done** — **Starting TLS asks first** (lane 1). Before the NVDA bridge first
+    listens on the network it says what that grants -- whoever has the password
+    can press any key on this computer as its user -- and starts only on
+    Continue. *Don't show this again* stores the date it was accepted, which the
+    bridge dialog shows; ticking auto-start in TLS asks too, and every automatic
+    start in TLS says so out loud. Spec 0057 gains rule 7 of Part 1: exposing a
+    computer to the network is accepted explicitly, and a server network listener,
+    when one exists, is a configuration setting documented with its risk. The same
+    PR states that risk in the READMEs, adds `SECURITY.md` and fixes `LICENSE`.
+    Spec: [0057-a-reader-on-another-machine.md](specs/0057-a-reader-on-another-machine.md),
+    3.4 "The network warning" (agreed 2026-12-04).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).

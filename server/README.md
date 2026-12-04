@@ -5,6 +5,14 @@ and **JSON lines** to one screen-reader bridge over a **local endpoint** — a
 named pipe on Windows, a Unix domain socket on macOS and Linux — or, for a
 bridge on another machine, over **TLS with a password**.
 
+**This gives an AI agent full control of your computer.** Through the bridge,
+the agent can press any key and type anything, as you: open programs, read,
+change or delete your files, send messages, install software. It does whatever
+it is instructed to do — by you, or by anything it reads that manages to
+instruct it, such as a web page, a document or an email. Use it only with an
+agent and instructions you trust, watch what it does, and stop the bridge when
+you are not using it.
+
 For what the tools do, see the [project README](../README.md). This document is
 about running and configuring the server itself.
 
@@ -264,7 +272,18 @@ The bridge, not the server, decides to listen on a network, and only a person at
 that machine can turn it on. Its dialog then shows three things to take to the
 machine that runs the server: the **address** and **port** it listens on, and
 its key **fingerprint**, which its Copy fingerprint button puts on the
-clipboard. The fingerprint looks like this:
+clipboard. Before it first listens, the bridge warns the person there what that
+grants, and starts only if they continue.
+
+**The password is control of that computer.** A session presses keys and types
+text on the reader's machine as the user running the reader, so whoever holds
+the password can do anything that user can. On the machine that runs this server
+the password sits in `credentials.json` or in an environment variable, readable
+by any program running as you, and carried by any backup of that file. Keep it
+out of shared configuration and repositories, and run the server only on a
+machine you trust as much as the reader's.
+
+The fingerprint looks like this:
 
 ```text
 sha256=ivxdlbBW4oxmZd_-TD0Az2Rkdy0GO7l15yIUWGLtPbs
@@ -396,3 +415,11 @@ removed, **or a tool's parameters or result changed**.
 
 Building from source and developing the server are in
 [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## License and warranty
+
+GPL version 2 or later; see [LICENSE](../LICENSE) and COPYING.txt. The server
+comes with **no warranty of any kind**, to the extent the law allows; sections 11
+and 12 of COPYING.txt say so in full. You use it at your own risk, including the
+risk of a reader on another machine described above. To report a security
+problem privately, see [SECURITY.md](../SECURITY.md).

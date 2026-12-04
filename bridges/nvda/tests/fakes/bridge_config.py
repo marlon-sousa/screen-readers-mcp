@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from nvdaMcpBridge.domain.entities.connection_mode import DEFAULT, ConnectionMode
 from nvdaMcpBridge.domain.entities.silence_cap import DEFAULT_LIFT_AFTER, DEFAULT_WARN_AFTER
 from nvdaMcpBridge.domain.ports.bridge_config import DEFAULT_QUICK_REPLIES, BridgeConfig
@@ -20,6 +22,7 @@ class FakeBridgeConfig(BridgeConfig):
 		tls_address: str | None = None,
 		tls_port: int | None = None,
 		password_hash: str | None = None,
+		tls_accepted_on: date | None = None,
 	) -> None:
 		self._mode = mode
 		self._auto_start = auto_start
@@ -29,6 +32,7 @@ class FakeBridgeConfig(BridgeConfig):
 		self._tls_address = tls_address
 		self._tls_port = tls_port
 		self._password_hash = password_hash
+		self._tls_accepted_on = tls_accepted_on
 		self._quick_replies = list(DEFAULT_QUICK_REPLIES)
 
 	def get_connection_mode(self) -> ConnectionMode:
@@ -78,6 +82,12 @@ class FakeBridgeConfig(BridgeConfig):
 
 	def set_password_hash(self, value: str) -> None:
 		self._password_hash = value
+
+	def get_tls_accepted_on(self) -> date | None:
+		return self._tls_accepted_on
+
+	def set_tls_accepted_on(self, day: date) -> None:
+		self._tls_accepted_on = day
 
 	def get_quick_replies(self) -> list[str]:
 		return list(self._quick_replies)
