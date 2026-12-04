@@ -9,9 +9,9 @@ The one-line summary:
 
 > **Keys are written the way the platform's own documentation writes them —
 > `windows+d` on Windows, `command+q` on a Mac — plus one token, `sr`, for the
-> screen reader's own key; and `hello` says which platform the reader runs on,
-> because using a screen reader as its user means knowing the operating system
-> under it.**
+> screen reader's own key; and on connecting, the agent is told the machine it
+> has landed on — operating system, language, keyboard layout — because using a
+> screen reader as its user means knowing the system under it.**
 
 ---
 
@@ -150,19 +150,63 @@ a gesture id: it does not know the active keyboard layout, and the bridge does.
 
 ---
 
-## Part 3 — `hello` reports the platform
+## Part 3 — `hello` describes the machine
 
-- **`ReaderInfo` gains `platform`** — `windows` or `macos` — and
-  **`platformVersion`**, the operating system's own description of itself:
-  `winVersion.getWinVer()` on NVDA, `ProcessInfo.operatingSystemVersionString`
-  on macOS. Both are required, added in place before the freeze.
-- **`Platform` is an open enum** (spec 0060, 2.4): it flows from bridge to
-  server, and a future `android` must not fail an older server's handshake.
-- **`connect_reader` says it in a sentence**: "NVDA 2026.3.2 on Windows 11
-  (24H2)". `screenreader://info` carries both fields.
+Agreed in conversation: on connecting, the agent is told where it has landed —
+the screen reader, the operating system and what else decides how the machine
+behaves — before it does anything.
+
+### 3.1 The wire
+
+`HelloResult` gains **`machine`**, a `MachineInfo`, required, added in place
+before the freeze:
+
+| Field | What it is | NVDA bridge | VoiceOver bridge |
+|---|---|---|---|
+| `platform` | `windows` or `macos`; the open enum `Platform` (spec 0060, 2.4) | constant | constant |
+| `platformVersion` | The operating system's own description of itself | `winVersion.getWinVer()` | `ProcessInfo.operatingSystemVersionString` |
+| `language` | The reader's language, as a locale code (`pt_BR`) | `languageHandler.getLanguage()` | the system's preferred language |
+| `keyboardLayout` | The active input layout's display name | Windows' active input layout | `TISCopyCurrentKeyboardInputSource`, which the bridge already reads to type characters |
+
+The language matters because every speech check depends on it: an agent waiting
+for "Address bar" from a reader speaking Portuguese waits forever. The layout
+matters because it decides which characters can be typed and where punctuation
+is. **How each bridge reads `language` and `keyboardLayout` is not measured**;
+the live checklist measures it, and a field a bridge cannot read is the empty
+string, meaning "this bridge cannot tell", never a guess.
+
+### 3.2 What the agent receives
+
+**JSON fields hold the facts, and one sentence makes them hard to miss.** The
+agent compares and branches on fields; a fact inside prose can only be parsed
+back out, which breaks when the wording does. But `connect_reader`'s result
+already carries some fifteen fields, and a reader can skip one, so the result
+opens with a `summary` the server writes from the fields, so it can never
+disagree with them:
+
+```json
+{
+  "summary": "NVDA 2026.3.2 on Windows 11 (24H2), in Brazilian Portuguese, with the ABNT2 keyboard layout. Silent capture, as expert. It does not offer: …",
+  "machine": {
+    "platform": "windows",
+    "platformVersion": "Windows 11 (24H2)",
+    "language": "pt_BR",
+    "keyboardLayout": "Portuguese (Brazil ABNT2)"
+  },
+  "reader": "nvda",
+  "readerVersion": "2026.3.2",
+  "features": ["input.keys", "…"]
+}
+```
+
+- **`machine` is one object**, not four more flat fields, and
+  `screenreader://info` carries the same object under the same name.
+- **The sentence names what is not offered in words** (spec 0060, 4.4), so
+  "does not offer braille" reads as a fact about the reader rather than a gap in
+  the list.
 - **The server's stance documents state the expectation**: using the reader as
-  its user includes the platform's own shortcuts and conventions, and the
-  platform's table is how to write them.
+  its user includes the platform's own shortcuts and conventions, in the
+  reader's language, and the platform's table is how to write keys.
 
 ---
 
@@ -193,7 +237,7 @@ a gesture id: it does not know the active keyboard layout, and the bridge does.
 
 | File | Role | Change |
 |---|---|---|
-| `shared/screenreader_wire/protocol.py` | The contract. | `Platform` (open); `ReaderInfo.platform`, `platformVersion`; the key tables as data; `KeyChord` (modifiers, keys, whether `sr` is held), a frozen dataclass; `parse_gesture(gesture_id, platform) -> KeyChord`, raising `GestureNotationError`, a `ValidationError` whose message is 2.3's sentence. |
+| `shared/screenreader_wire/protocol.py` | The contract. | `Platform` (open); `MachineInfo` and `HelloResult.machine`; the key tables as data; `KeyChord` (modifiers, keys, whether `sr` is held), a frozen dataclass; `parse_gesture(gesture_id, platform) -> KeyChord`, raising `GestureNotationError`, a `ValidationError` whose message is 2.3's sentence. |
 | `shared/screenreader_wire/schema.py` | Schema builder. | Publishes `keyNotation`. |
 | `shared/tests/unit/test_protocol.py` | Tests. | Every row of 2.2 and 2.3, per platform. |
 | `scripts/drift.py`, `scripts/swift_wire_binding.py` | Gates. | The Swift macOS table against `keyNotation`. |
@@ -207,27 +251,28 @@ a gesture id: it does not know the active keyboard layout, and the bridge does.
 | `adapters/keyboard_gesture_name.py` | Pure adapter helper. | `nvda_name(chord) -> str`: `sr` to `NVDA`, `win` to `windows`, synonyms to NVDA's names, modifiers first. |
 | `adapters/nvda_gesture_sender.py` | Leaf adapter. | Takes a `KeyChord`. |
 | `domain/entities/reader_guidance.py` | Entity. | Translates NVDA's identifiers into the notation. |
-| `domain/controllers/commands/registry.py` | Controller wiring. | `ReaderInfo` with the platform and its version, handed in by `plugin.py`. |
-| `plugin.py` | NVDA edge. | Reads `winVersion.getWinVer()`. |
+| `domain/ports/machine_describer.py` (new) | Port. | `describe() -> MachineInfo`, read per `hello` because the layout can change between sessions. |
+| `adapters/nvda_machine_describer.py` (new) | Leaf adapter. | `winVersion.getWinVer()`, `languageHandler.getLanguage()`, the active input layout's name. |
+| the `hello` handler and `registry.py` | Controller. | Sends `machine`, from the port. |
 
 ### 5.3 The VoiceOver bridge
 
 | File | Role | Change |
 |---|---|---|
 | `Sources/ScreenReaderWire/KeyNotation.swift` (new) | Binding. | The macOS table, gated against the schema. |
-| `Sources/ScreenReaderWire/Platform.swift` (new), `Hello.swift` | Binding. | `Platform`, `ReaderInfo`'s two fields. |
+| `Sources/ScreenReaderWire/Platform.swift`, `MachineInfo.swift` (new), `Hello.swift` | Binding. | `Platform`, `MachineInfo`, `HelloResult.machine`. |
 | `Sources/VoiceOverBridgeDomain/Entities/Keystroke.swift` | Entity. | Parses against `KeyNotation`: `sr` replaces `vo`; `command`, `cmd`, `option`; `delete` presses the backward-erasing key; keypad keys; refusals per 2.3. |
 | `Sources/VoiceOverBridgeDomain/Entities/CommandVocabulary.swift` | Entity. | `kb:` refused with its correction. |
 | `Sources/VoiceOverBridgeDomain/Entities/Documents/*.md` | Documents. | `sr`, checked against the table. |
-| `Controllers/Commands/Registry.swift` | Controller wiring. | `ReaderInfo` with the platform and its version. |
+| `Controllers/Commands/Registry.swift` | Controller wiring. | `MachineInfo`, from a new one-method port read per `hello`, its leaf reading the system and the input source. |
 
 ### 5.4 The server
 
 | File | Role | Change |
 |---|---|---|
-| `domain/entities/reader_session.go` | Entity. | `Platform`, `PlatformVersion`. |
+| `domain/entities/reader_session.go` | Entity. | `Machine`: platform, its version, language, keyboard layout. |
 | `adapters/bridge/handshake.go` | Adapter. | Copies them. |
-| `domain/controllers/tools/connect_reader.go` | Controller. | The sentence of 3. |
+| `domain/controllers/tools/connect_reader.go` | Controller. | `machine` and the `summary` sentence of 3.2. |
 | `domain/controllers/tools/press_gesture.go` | Controller. | The description of Part 4. |
 | `adapters/mcp/key_notation_resource.go` (new) | Adapter. | Serves `screenreader://key-notation`, from the generated binding's tables. |
 | `domain/entities/documents/*-stance.md` | Documents. | The platform expectation. |
@@ -270,6 +315,9 @@ In the PR body, with spec 0060's:
       receives, and record it in the spec.
 - [ ] NVDA: `NVDA+f7` is refused naming `sr`, and nothing is pressed;
       `["control+l", "nonsense"]` is refused and the first id is not pressed.
-- [ ] `connect_reader` reports the platform and its version.
+- [ ] NVDA: `connect_reader` opens with the summary, and `machine` holds the
+      Windows version, NVDA's language and the active keyboard layout; switch
+      the layout, reconnect, and it follows.
+- [ ] macOS: `machine` holds the macOS version, the language and the layout.
 - [ ] macOS: `cmd+l` and `command+l` reach Safari's address bar; `windows+d` is
       refused listing macOS's modifiers; `delete` erases backward in a text field.

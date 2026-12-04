@@ -4254,8 +4254,9 @@ rather than before it.
     Keys are written as the platform's documentation writes them (`windows+d`,
     `command+q`), from one table per platform in the contract, and `sr` is the
     screen reader's own key; a bridge checks the whole list before pressing and
-    refuses by name what its platform lacks. `hello` reports the platform and its
-    version.
+    refuses by name what its platform lacks. `hello` describes the machine --
+    operating system and version, the reader's language, the keyboard layout --
+    and `connect_reader` opens with a sentence written from those fields.
     Spec: [0061-one-key-notation-for-every-reader.md](specs/0061-one-key-notation-for-every-reader.md)
     (proposed 2026-12-04, not yet agreed).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
