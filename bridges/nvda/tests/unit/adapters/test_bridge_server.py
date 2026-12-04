@@ -277,7 +277,7 @@ def test_start_with_new_listener_switches_transport() -> None:
 
 
 class _SlowCallerBus(FakeEventBus):
-	"""Holds an emit on the caller's thread until the server thread has announced a session, if it is running."""
+	"""Holds the caller's emit, while the server thread runs, until that thread has announced a session."""
 
 	def emit(self, event: BridgeEvent) -> None:
 		server_running = any(t.name == "nvdaMcpBridge-server" for t in threading.enumerate())
