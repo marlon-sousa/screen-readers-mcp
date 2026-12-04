@@ -1,7 +1,10 @@
 # 0060 — A bridge lists its features, and version 1 is frozen at the release
 
 Status: **proposed in conversation, 2026-12-04; not yet agreed.** Board entry
-**11.40**. It goes together with [spec 0061](0061-one-key-notation-for-every-reader.md)
+**11.40**. Answered in conversation on 2026-12-04: the freeze starts when this
+PR merges (3.2); a failed tool call carries its sentence and a JSON block (4.4);
+the macOS half is accepted on the macOS CI job, with no macOS live checks
+(Part 8); and the `0.1.0-alpha.1` tags follow this PR. It goes together with [spec 0061](0061-one-key-notation-for-every-reader.md)
 (board entry **11.41**): both change the contract before it is frozen, both change
 every half, and they are implemented in one PR, because `poe conformance` drives
 the real server against the real bridges and stays green only if every half
@@ -280,6 +283,25 @@ Nothing of version 2 is built here.
   | `screenreader://info` (live) | The listed features, each with its meaning. |
   | A tool call | Refused before sending when its feature is not listed, naming the feature and saying whether a newer add-on would offer it. |
 
+- **A failed tool call carries a sentence and a JSON block.** The sentence
+  comes first, for reading. A second text block follows, for branching on
+  without matching wording: `{"error": "<code>", …}`, the code and that code's
+  details. Every failure carries it; one with no particular cause is
+  `{"error": "failed"}`. It cannot be `structuredContent`, which MCP checks
+  against the tool's success schema. The codes:
+
+  | Code | Details | When |
+  |---|---|---|
+  | `featureNotOffered` | `feature` | The connected reader did not list the feature the call needs. |
+  | `notConnected` | — | No reader is connected. |
+  | `userIsTyping`, `listenFirst` | — | The person holds the floor (spec 0058), from the bridge's `ErrorCode`. |
+  | `invalidGesture` | `gesture`, `reason` | Spec 0061, 2.3: the bridge refused a gesture id and pressed nothing. |
+  | `failed` | — | Anything else; the sentence says what. |
+
+  So the server can pass on what a bridge knows, **`ErrorInfo` gains `data`**, an
+  object of string values, default empty, ignorable: the details of the bridge's
+  code. `ErrorCode` gains `invalidGesture`.
+
   `connect_reader`'s result changes shape, so the PR is a surface change:
   after it is built, the maintainer runs `/mcp reconnect screen-reader-testing`.
 - **`testsupport`'s capability lists become feature lists**, and gain what
@@ -384,6 +406,10 @@ Carried by the PR body, shared with spec 0061:
 
 - [ ] Connecting to NVDA reports sixteen features, and `screenreader://info`
       lists them with their meanings.
-- [ ] On macOS, connecting to VoiceOver reports seven features and says in
-      words what it does not offer, and `get_braille` is refused naming
-      `query.braille` before anything reaches the bridge.
+- [ ] A tool whose feature is not listed is refused before anything reaches
+      the bridge, with the sentence first and
+      `{"error": "featureNotOffered", "feature": …}` after it.
+
+The macOS half has no live items: it is accepted when the macOS CI job passes,
+which builds the VoiceOver bridge, runs its tests and drives the real server
+against it.

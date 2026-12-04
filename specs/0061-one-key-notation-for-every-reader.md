@@ -48,7 +48,12 @@ Decided in the conversation that produced this spec:
   it translate them into neutral names first is one more place to get them
   wrong. So `super`, proposed and rejected, is not in the notation.
 - **Only one token belongs to the reader: `sr`**, the screen reader's own key —
-  the NVDA key, the VO keys, JAWS's Insert, TalkBack's modifier.
+  the NVDA key, the VO keys, JAWS's Insert, TalkBack's modifier. **Each reader's
+  own spelling of it is accepted as an alias on that reader** — `NVDA` on NVDA,
+  `vo` on VoiceOver — because its documentation writes it that way, by the same
+  rule that accepts `windows` and `command` (answered in conversation,
+  2026-12-04). On another reader the alias is refused: `NVDA+f7` on VoiceOver
+  is told to write `sr` or `vo`.
 
 ### 1.3 The agent must know the platform
 
@@ -92,7 +97,7 @@ only if its table lists it; synonyms are listed, never guessed.
 | Shift | `shift` | `shift` |
 | Windows / Command | `windows`, `win` | `command`, `cmd` |
 | Fn | — | `fn` |
-| The screen reader's key | `sr` | `sr` |
+| The screen reader's key | `sr`; on NVDA also `nvda` | `sr`; on VoiceOver also `vo` |
 
 **Keys both platforms name the same way**: `space`, `tab`, `escape` (`esc`),
 `leftArrow` (`left`), `rightArrow` (`right`), `upArrow` (`up`), `downArrow`
@@ -132,7 +137,7 @@ would be accepted:
 |---|---|
 | A name from another platform (`windows+d` on macOS) | that `windows` is not a macOS key, and lists macOS's modifiers. It is not translated: Command sits where the Windows key does, but Command+D does not show the desktop. |
 | A key the platform lacks (`insert` on macOS) | that the key does not exist on this platform. |
-| A reader's own spelling (`NVDA+f7`, `vo+m`) | to write `sr`. |
+| Another reader's spelling (`NVDA+f7` on VoiceOver) | to write `sr`, or this reader's own alias. |
 | A `kb:` prefix | to drop it. |
 | A character the active layout cannot produce | which character, and the layout. Unchanged from today. |
 | `sr` when the reader's key cannot be resolved | why, by name. Unchanged from 13.25 on VoiceOver; on NVDA, `getNVDAModifierKeys()` always answers. |
@@ -172,7 +177,7 @@ The language matters because every speech check depends on it: an agent waiting
 for "Address bar" from a reader speaking Portuguese waits forever. The layout
 matters because it decides which characters can be typed and where punctuation
 is. **How each bridge reads `language` and `keyboardLayout` is not measured**;
-the live checklist measures it, and a field a bridge cannot read is the empty
+the live checklist measures it on NVDA, and a field a bridge cannot read is the empty
 string, meaning "this bridge cannot tell", never a guess.
 
 ### 3.2 What the agent receives
@@ -297,6 +302,11 @@ disagree with them:
   it before the table promises it on Windows.
 - **The macOS keypad is not measured** through the VoiceOver bridge, which has
   never pressed it.
+- **Nothing on macOS is checked live in this PR.** The macOS CI job builds and
+  tests the VoiceOver bridge and drives the real server against it, which covers
+  parsing and refusals; it cannot press a key into VoiceOver, so `delete`
+  erasing backward, `cmd+l` reaching an address bar and how the bridge reads the
+  language and the layout stay unmeasured until someone at a Mac checks them.
 - **Documentation does not always agree with itself**: Mac documentation writes
   both Command and Cmd, Return and Enter. The synonyms cover the spellings found
   so far; a new one is a table row, which the freeze allows as an addition only
@@ -313,11 +323,11 @@ In the PR body, with spec 0060's:
       browser's address bar.
 - [ ] NVDA: `leftArrow+rightArrow` is pressed as a chord: measure what NVDA
       receives, and record it in the spec.
-- [ ] NVDA: `NVDA+f7` is refused naming `sr`, and nothing is pressed;
-      `["control+l", "nonsense"]` is refused and the first id is not pressed.
+- [ ] NVDA: `NVDA+f7` and `sr+f7` both open the elements list; `vo+f7` is
+      refused naming `sr`, and nothing is pressed; `["control+l", "nonsense"]`
+      is refused and the first id is not pressed.
 - [ ] NVDA: `connect_reader` opens with the summary, and `machine` holds the
       Windows version, NVDA's language and the active keyboard layout; switch
       the layout, reconnect, and it follows.
-- [ ] macOS: `machine` holds the macOS version, the language and the layout.
-- [ ] macOS: `cmd+l` and `command+l` reach Safari's address bar; `windows+d` is
-      refused listing macOS's modifiers; `delete` erases backward in a text field.
+The macOS half has no live items (spec 0060, Part 8). What CI cannot drive is
+stated in Part 7 rather than checked by hand.
