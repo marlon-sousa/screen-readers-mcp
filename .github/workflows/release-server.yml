@@ -83,11 +83,13 @@ jobs:
         with:
           go-version: '1.25'
           cache-dependency-path: server/go.sum
-      # For the conformance gate below: the bridge is stdlib-only, so a bare
-      # interpreter is the whole requirement.
+      # For the conformance gate below: the tests host the bridge in its own uv
+      # environment, which carries the cryptography its TLS session needs, as
+      # the CI conformance job does. setup-python gives uv the 3.13 to build it on.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - uses: astral-sh/setup-uv@v5
 
       # A release must not ship a red tree, and the last of these is the one
       # that matters most: a server that does not interoperate with the real
