@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable
 
@@ -411,5 +412,31 @@ def test_a_server_built_without_a_listener_needs_one_to_start() -> None:
 	try:
 		assert listener.opened is True
 		assert server.status.state is ServerState.LISTENING
+	finally:
+		server.stop()
+
+
+class _SlowCallerBus(FakeEventBus):
+	"""Holds the caller's emit, while the accept thread runs, until that thread has announced a session."""
+
+	def emit(self, event: BridgeEvent) -> None:
+		server_running = any(t.name == "nvdaMcpBridge-accept" for t in threading.enumerate())
+		if threading.current_thread() is threading.main_thread() and server_running:
+			_wait_until(lambda: any(e.payload.state is ServerState.SESSION_ACTIVE for e in self.events))
+		super().emit(event)
+
+
+def test_listening_is_announced_before_a_waiting_connection_becomes_a_session() -> None:
+	bus = _SlowCallerBus()
+	listener = FakeListener()
+	factory = RecordingFactory()
+	listener.connect(FakeTransport())
+	server = BridgeServer(listener, factory, event_bus=bus, clock=RealClock())
+	server.start()
+	try:
+		_wait_until(lambda: len(bus.events) >= 2)
+		states = [e.payload.state for e in bus.events]
+		assert states[:2] == [ServerState.LISTENING, ServerState.SESSION_ACTIVE]
+		assert bus.events[0].payload.endpoint == listener.endpoint
 	finally:
 		server.stop()
