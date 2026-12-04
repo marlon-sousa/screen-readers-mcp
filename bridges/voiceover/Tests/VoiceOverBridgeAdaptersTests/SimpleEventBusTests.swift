@@ -58,13 +58,21 @@ struct SimpleEventBusTests {
 	@Test("emitting from another thread while subscribing on this one is safe")
 	func concurrentEmitAndSubscribe() {
 		let bus = SimpleEventBus()
+		let event = listening
 		let group = DispatchGroup()
-		DispatchQueue.global().async(group: group) {
-			for _ in 0..<200 { bus.emit(self.listening) }
+		// Dedicated threads: a GCD worker can be held for seconds by the suites running in parallel.
+		let emitter = Thread {
+			for _ in 0..<200 { bus.emit(event) }
+			group.leave()
 		}
-		DispatchQueue.global().async(group: group) {
+		let subscriber = Thread {
 			for _ in 0..<200 { bus.unsubscribe(bus.subscribe { _ in }) }
+			group.leave()
 		}
-		#expect(group.wait(timeout: .now() + 5) == .success)
+		group.enter()
+		group.enter()
+		emitter.start()
+		subscriber.start()
+		#expect(group.wait(timeout: .now() + 30) == .success)
 	}
 }
