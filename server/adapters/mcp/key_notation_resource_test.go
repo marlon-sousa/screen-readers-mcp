@@ -96,3 +96,26 @@ func TestTheReaderKeyAndEachReadersOwnNameForItAreStated(t *testing.T) {
 		}
 	}
 }
+
+func TestFunctionKeysAreListedInNumericOrder(t *testing.T) {
+	h := newHarness(t)
+	connectedOn(h, "windows")
+
+	document := h.keyNotation(t)
+
+	f2, f10 := strings.Index(document, "| `f2` |"), strings.Index(document, "| `f10` |")
+	if f2 < 0 || f10 < 0 || f2 > f10 {
+		t.Errorf("f2 at %d, f10 at %d: want f2 first\n%s", f2, f10, document)
+	}
+}
+
+func TestARefusedNameIsWrittenAsTheOtherPlatformWritesIt(t *testing.T) {
+	h := newHarness(t)
+	connectedOn(h, "windows")
+
+	document := h.keyNotation(t)
+
+	if !strings.Contains(document, "| `forwardDelete` | `delete` |") {
+		t.Errorf("forwardDelete is not shown as macOS writes it:\n%s", document)
+	}
+}

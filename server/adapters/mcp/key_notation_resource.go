@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -72,7 +73,7 @@ func keyNotationDocument(platform string) string {
 	switch {
 	case known:
 		fmt.Fprintf(&document, "\nThe connected reader runs on `%s`, so this is that platform's table.\n", platform)
-		writeTable(&document, platform, chosen)
+		writeTable(&document, platform, chosen, spellings(tables))
 	default:
 		if platform != "" {
 			fmt.Fprintf(&document, "\nThe connected reader runs on `%s`, which has no table here, "+
@@ -84,7 +85,7 @@ func keyNotationDocument(platform string) string {
 		}
 		slices.Sort(names)
 		for _, name := range names {
-			writeTable(&document, name, tables[wire.Platform(name)])
+			writeTable(&document, name, tables[wire.Platform(name)], spellings(tables))
 		}
 	}
 	return document.String()
@@ -103,7 +104,7 @@ func aliasSentence(aliases map[string]string) string {
 	return strings.Join(parts, ", ") + ".\n"
 }
 
-func writeTable(document *strings.Builder, platform string, notation wire.KeyNotation) {
+func writeTable(document *strings.Builder, platform string, notation wire.KeyNotation, written map[string]string) {
 	fmt.Fprintf(document, "\n## %s\n\n### Modifiers\n\n", platform)
 	writeNames(document, notation.Modifiers)
 	document.WriteString("\n### Keys\n\n")
@@ -112,8 +113,12 @@ func writeTable(document *strings.Builder, platform string, notation wire.KeyNot
 		return
 	}
 	document.WriteString("\n### Refused, with the name to write instead\n\n| Written | Write instead |\n|---|---|\n")
-	for _, written := range sortedKeys(notation.Corrections) {
-		fmt.Fprintf(document, "| `%s` | `%s` |\n", written, notation.Corrections[written])
+	for _, refused := range sortedKeys(notation.Corrections) {
+		spelling, known := written[refused]
+		if !known {
+			spelling = refused
+		}
+		fmt.Fprintf(document, "| `%s` | `%s` |\n", spelling, notation.Corrections[refused])
 	}
 }
 
@@ -140,11 +145,48 @@ func writeNames(document *strings.Builder, spellings map[string]string) {
 	}
 }
 
+// spellings maps each lower-case name to how a table writes it, so a refused name reads as a platform writes it.
+func spellings(tables map[wire.Platform]wire.KeyNotation) map[string]string {
+	written := map[string]string{}
+	for _, notation := range tables {
+		for _, name := range notation.Keys {
+			written[strings.ToLower(name)] = name
+		}
+		for _, name := range notation.Modifiers {
+			written[strings.ToLower(name)] = name
+		}
+	}
+	return written
+}
+
 func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for key := range m {
 		keys = append(keys, key)
 	}
-	slices.Sort(keys)
+	slices.SortFunc(keys, naturally)
 	return keys
+}
+
+// naturally orders a trailing number by value, so f2 comes before f10.
+func naturally(a, b string) int {
+	stemA, numberA := splitNumber(a)
+	stemB, numberB := splitNumber(b)
+	if stemA != stemB || numberA < 0 || numberB < 0 {
+		return strings.Compare(a, b)
+	}
+	return numberA - numberB
+}
+
+// splitNumber returns -1 for a name with no trailing number.
+func splitNumber(name string) (string, int) {
+	cut := len(name)
+	for cut > 0 && name[cut-1] >= '0' && name[cut-1] <= '9' {
+		cut--
+	}
+	number, err := strconv.Atoi(name[cut:])
+	if err != nil {
+		return name, -1
+	}
+	return name[:cut], number
 }
