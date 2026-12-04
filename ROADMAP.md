@@ -4259,7 +4259,7 @@ rather than before it.
     and `connect_reader` opens with a sentence written from those fields.
     Spec: [0061-one-key-notation-for-every-reader.md](specs/0061-one-key-notation-for-every-reader.md)
     (agreed 2026-12-04). PR #113, with 11.40.
-11.42. **Starting TLS asks first** (lane 1). Before the NVDA bridge first
+11.42. **Done** — **Starting TLS asks first** (lane 1). Before the NVDA bridge first
     listens on the network it says what that grants -- whoever has the password
     can press any key on this computer as its user -- and starts only on
     Continue. *Don't show this again* stores the date it was accepted, which the
@@ -4269,7 +4269,7 @@ rather than before it.
     when one exists, is a configuration setting documented with its risk. The same
     PR states that risk in the READMEs, adds `SECURITY.md` and fixes `LICENSE`.
     Spec: [0057-a-reader-on-another-machine.md](specs/0057-a-reader-on-another-machine.md),
-    3.4 "The network warning" (agreed 2026-12-04). Being implemented.
+    3.4 "The network warning" (agreed 2026-12-04).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).
