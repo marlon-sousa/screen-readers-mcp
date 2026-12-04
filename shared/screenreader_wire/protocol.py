@@ -1138,9 +1138,9 @@ class GestureRefusal(StrEnum):
 	NOT_ON_PLATFORM = "notOnPlatform"
 	OTHER_READER = "otherReader"
 	UNKNOWN_NAME = "unknownName"
-	#: Raised by a bridge rather than by :func:`parse_gesture`: the active layout has no key for the character.
+	#: Raised by a bridge, not :func:`parse_gesture`: the active layout has no key for the character.
 	UNREACHABLE_CHARACTER = "unreachableCharacter"
-	#: Raised by a bridge rather than by :func:`parse_gesture`: the machine's screen reader key cannot be read.
+	#: Raised by a bridge, not :func:`parse_gesture`: the machine's screen reader key cannot be read.
 	READER_KEY_UNRESOLVED = "readerKeyUnresolved"
 
 
