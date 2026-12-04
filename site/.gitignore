@@ -1,0 +1,7 @@
+dist/
+.astro/
+node_modules/
+src/data/surface.json
+# The root .gitignore ignores every lib/ and downloads/ folder, Python packaging habits.
+!src/lib/
+!src/pages/downloads/

@@ -1,0 +1,13 @@
+---
+import { pageHref } from '../../site.config.mjs';
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Page not found" description="There is no page of the screen-readers-mcp site at this address.">
+	<h1>Page not found</h1>
+	<p>There is no page at this address. It may have moved, or the address may be mistyped.</p>
+	<p>
+		Go to the <a href={pageHref('')}>front page</a>, <a href={pageHref('get-started')}>get started</a>, or read the
+		<a href={pageHref('guide')}>guide</a>.
+	</p>
+</Base>

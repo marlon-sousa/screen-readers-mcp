@@ -7,8 +7,8 @@ open this repository's **Security** tab and choose **Report a vulnerability**.
 Only the maintainer sees the report, and the conversation about it stays
 private until a fix is released.
 
-A useful report says which component is affected (the server, the NVDA add-on
-or the VoiceOver bridge), which version, what an attacker needs (a network
+A useful report says which component is affected (the server or the NVDA
+add-on), which version, what an attacker needs (a network
 route, the password, a program running on the same computer), and how to
 reproduce it.
 

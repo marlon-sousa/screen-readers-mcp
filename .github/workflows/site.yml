@@ -1,0 +1,64 @@
+name: Site
+
+# Publishes the project site, https://marlon-sousa.com/screen-readers-mcp/, to
+# GitHub Pages (spec 0059). Merging to main publishes nothing and neither does a
+# release: the site goes out when a person pushes to the `site` branch --
+#
+#     git push origin main:site
+#
+# -- or presses Run on this workflow, which publishes the branch it is run on.
+# The whole check suite runs before anything is deployed, so a page that fails
+# its checks never goes out.
+#
+# The github-pages environment admits only the branches listed in its
+# deployment branch policy, which are main and site.
+
+on:
+  push:
+    branches: [site]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install the site's dependencies and Playwright's Chromium
+        working-directory: site
+        run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Build the site and run every check
+        working-directory: site
+        run: npm run verify
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

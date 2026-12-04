@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import { readReadme } from '../../lib/readme.ts';
+import { renderMarkdown, titleOf } from '../../lib/render.ts';
+
+const source = readReadme('bridges/nvda/README.md');
+const html = await renderMarkdown(source, 'bridges/nvda/README.md');
+---
+
+<Base title={titleOf(source, 'bridges/nvda/README.md')} description="The NVDA MCP Bridge add-on, feature by feature: starting the bridge, connection modes, speech and braille capture, the silence cap, and the agent layer." path="nvda">
+	<article class="prose" set:html={html} />
+</Base>

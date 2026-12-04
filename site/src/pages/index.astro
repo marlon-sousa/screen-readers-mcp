@@ -1,0 +1,14 @@
+---
+import Base from '../layouts/Base.astro';
+import { readReadme } from '../lib/readme.ts';
+import { renderMarkdown } from '../lib/render.ts';
+
+const html = await renderMarkdown(readReadme('README.md'), 'README.md');
+---
+
+<Base
+	description="An MCP server that gives an AI agent a real screen reader: it presses keys, hears what NVDA says, and asks the person at the computer when it is stuck."
+	path=""
+>
+	<article class="prose" set:html={html} />
+</Base>

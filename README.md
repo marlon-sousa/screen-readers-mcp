@@ -197,9 +197,8 @@ Twenty-seven tools, and **every one of them is advertised from the moment the
 server starts**. Four work with no session at all; the rest are *gated* — they
 exist, they are listed, and they refuse with a precondition until a reader is
 connected **and** has listed the **feature** that tool needs — a dotted name
-such as `query.braille` or `input.keys`. NVDA lists all sixteen features;
-VoiceOver lists seven, and has no braille, mode state, configuration, log, page
-snapshot or person-speaks-first. Connecting does not add tools and
+such as `query.braille` or `input.keys`. NVDA lists all sixteen features.
+Connecting does not add tools and
 disconnecting does not withdraw them; what changes is what they can do.
 
 When a tool fails, its answer is two text blocks: a sentence to read, then JSON
@@ -260,8 +259,8 @@ session ends.
 
 Keys are written the way the **platform's** own documentation writes them —
 `windows+d` and `control+home` on Windows, `command+q` on a Mac — and the screen
-reader's own key is `sr` on every reader (`nvda` is also accepted on NVDA, `vo`
-on VoiceOver). `+` presses keys together, and the list is a sequence, so a
+reader's own key is `sr` on every reader (`nvda` is also accepted on NVDA).
+`+` presses keys together, and the list is a sequence, so a
 layered command is two entries: `["sr+control+shift+a", "m"]`. The bridge
 checks the whole list before pressing anything and refuses, by name, a key its
 platform does not have, pressing nothing. `screenreader://key-notation` lists

@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import { readReadme } from '../../lib/readme.ts';
+import { renderMarkdown, titleOf } from '../../lib/render.ts';
+
+const source = readReadme('server/README.md');
+const html = await renderMarkdown(source, 'server/README.md');
+---
+
+<Base title={titleOf(source, 'server/README.md')} description="How to run and configure screenreader-mcp, the program an MCP client launches: its endpoints, its configuration, pairing with a reader on another computer, and what to do when something does not work." path="server">
+	<article class="prose" set:html={html} />
+</Base>

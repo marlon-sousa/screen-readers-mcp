@@ -366,6 +366,13 @@ cmd = "python scripts/comments.py --check"
 help = "Schema and wire-binding drift gates, all three bindings, the released baseline, and the comment gate"
 sequence = ["gate-schema", "gate-binding", "gate-swift", "gate-freeze", "gate-comments"]
 
+# The project site, in site/. Not part of `dev` or `ci`: it needs Node, which
+# nothing else in the repo does, and the `site` CI job runs it on its own.
+[tool.poe.tasks.site]
+help = "Build the project site and run its checks: tests, types, contrast, pages, axe, layout"
+deps = ["check"]
+cmd = "python scripts/site.py"
+
 [tool.poe.tasks.conformance]
 help = "Cross-language tier: the real Go binary against the real Python bridge (slow)"
 deps = ["check"]

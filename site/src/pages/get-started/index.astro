@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import { guidePage } from '../../lib/guide.ts';
+import { renderMarkdown } from '../../lib/render.ts';
+
+const page = guidePage('get-started');
+const html = await renderMarkdown(page.body, page.file);
+---
+
+<Base title={page.title} description={page.description} path="get-started">
+	<article class="prose" set:html={html} />
+</Base>
