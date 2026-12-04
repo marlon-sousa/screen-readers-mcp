@@ -247,13 +247,17 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			# Translators: Spoken every time the bridge starts by itself on the network when NVDA loads.
 			# {endpoint} is the address and port it listens on.
 			text = _(
-				"NVDA MCP bridge started automatically, listening on the network at {endpoint}. This allows "
-				"remote control of this computer; see the documentation to understand the risks."
+				"NVDA MCP bridge started automatically, listening on the network at {endpoint}. An agent "
+				"connected to it, from this or another computer, can take full control of this computer; see "
+				"the documentation to understand the risks."
 			)
 		else:
 			# Translators: Spoken every time the bridge starts by itself on its local pipe when NVDA loads.
 			# {endpoint} is the pipe's name.
-			text = _("NVDA MCP bridge started automatically, listening on {endpoint}")
+			text = _(
+				"NVDA MCP bridge started automatically, listening on {endpoint}. An agent connected to it "
+				"can take full control of this computer; see the documentation."
+			)
 		self._say_to_the_person(text.format(endpoint=endpoint))
 
 	def _consent(self) -> TlsConsent:

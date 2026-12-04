@@ -475,13 +475,16 @@ before every start"*. There is no button to take the acceptance back: deleting
 |---|---|---|
 | The dialog's **Start** | The warning, after the validation of the table above and only if it passed. | Starts. |
 | The agent layer's **S** | The same warning, opened as a dialog over whatever has focus: the person pressed S, so a person is there to answer it. Continue speaks *"Bridge listening on …"* as today; Cancel speaks *"Bridge not started"*. | Starts. |
-| **Auto-start**, at NVDA load | Stays stopped, logs why, and says it: *"The bridge did not start automatically: its network warning has not been accepted. Start it once by hand to accept it."* | Starts, then **says so every time**: *"NVDA MCP bridge started automatically, listening on the network at {endpoint}. This allows remote control of this computer; see the documentation to understand the risks."* |
+| **Auto-start**, at NVDA load | Stays stopped, logs why, and says it: *"The bridge did not start automatically: its network warning has not been accepted. Start it once by hand to accept it."* | Starts, then **says so every time**: *"NVDA MCP bridge started automatically, listening on the network at {endpoint}. An agent connected to it, from this or another computer, can take full control of this computer; see the documentation to understand the risks."* |
 
 The named pipe never shows the warning: it admits only its owner (1.2 rule 2),
 so there is nothing to accept. **An automatic start on it is announced too** —
-*"NVDA MCP bridge started automatically, listening on {endpoint}"* — because a
-bridge that started by itself is something the person should hear about whatever
-it listens on (amended in conversation, 2026-12-04, after the live check).
+*"NVDA MCP bridge started automatically, listening on {endpoint}. An agent
+connected to it can take full control of this computer; see the documentation."*
+— because a bridge that started by itself is something the person should hear
+about whatever it listens on (amended in conversation, 2026-12-04, after the live
+check). A start by hand says nothing new: the person has just chosen it, and a
+warning repeated at every Start teaches people to stop listening to it.
 
 **Ticking "Start bridge automatically when NVDA loads" asks first** when the
 connection mode selected in the dialog is TLS. It is the same dialog without the

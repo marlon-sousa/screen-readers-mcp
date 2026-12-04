@@ -28,6 +28,14 @@ keys and it listens. So an agent can
 The agent works on your machine, with your reader, in your session. Nothing is
 simulated.
 
+**This gives an AI agent full control of your computer.** Through the bridge,
+the agent can press any key and type anything, as you: open programs, read,
+change or delete your files, send messages, install software. It does whatever
+it is instructed to do — by you, or by anything it reads that manages to
+instruct it, such as a web page, a document or an email. Use it only with an
+agent and instructions you trust, watch what it does, and stop the bridge when
+you are not using it.
+
 ## How the pieces fit
 
 Three links, each talking only to the next:

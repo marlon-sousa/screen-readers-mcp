@@ -5,6 +5,14 @@ and **JSON lines** to one screen-reader bridge over a **local endpoint** — a
 named pipe on Windows, a Unix domain socket on macOS and Linux — or, for a
 bridge on another machine, over **TLS with a password**.
 
+**This gives an AI agent full control of your computer.** Through the bridge,
+the agent can press any key and type anything, as you: open programs, read,
+change or delete your files, send messages, install software. It does whatever
+it is instructed to do — by you, or by anything it reads that manages to
+instruct it, such as a web page, a document or an email. Use it only with an
+agent and instructions you trust, watch what it does, and stop the bridge when
+you are not using it.
+
 For what the tools do, see the [project README](../README.md). This document is
 about running and configuring the server itself.
 
