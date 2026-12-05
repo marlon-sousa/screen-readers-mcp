@@ -3,7 +3,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from release_server import TARGETS, archive, archive_name, checksums, program_name
+import pytest
+from release_server import TARGETS, archive, archive_name, checksums, program_name, program_path
 
 
 def test_every_platform_has_its_own_archive_name() -> None:
@@ -52,3 +53,14 @@ def test_checksums_list_each_archive_in_sha256sum_format(tmp_path: Path) -> None
 	assert checksums([first, second]) == (
 		f"{hashlib.sha256(b'a').hexdigest()}  a.zip\n{hashlib.sha256(b'b').hexdigest()}  b.tar.gz\n"
 	)
+
+
+def test_a_relative_output_directory_names_the_program_absolutely(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	monkeypatch.chdir(tmp_path)
+
+	program = program_path("windows", "amd64", Path("server/dist/build"))
+
+	assert program.is_absolute()
+	assert program == tmp_path / "server" / "dist" / "build" / "windows-amd64" / "screenreader-mcp.exe"
