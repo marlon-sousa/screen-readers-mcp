@@ -49,8 +49,13 @@ def archive_name(version: str, goos: str, goarch: str) -> str:
 	return f"screenreader-mcp-{version}-{platform_of(goos, goarch)}.{extension}"
 
 
+def program_path(goos: str, goarch: str, out: Path) -> Path:
+	"""Absolute, because go build runs in server/ and would read a relative path from there."""
+	return (out / platform_of(goos, goarch) / program_name(goos)).resolve()
+
+
 def build(goos: str, goarch: str, out: Path) -> Path:
-	program = out / platform_of(goos, goarch) / program_name(goos)
+	program = program_path(goos, goarch, out)
 	env = {**os.environ, "CGO_ENABLED": "0", "GOOS": goos, "GOARCH": goarch}
 	subprocess.run(
 		["go", "build", "-trimpath", "-o", str(program), "./cmd/screenreader-mcp"],
