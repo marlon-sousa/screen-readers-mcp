@@ -1,6 +1,6 @@
 ---
 import '../styles/global.css';
-import { base, markdownHref, pageHref, repository, sourceHref } from '../../site.config.mjs';
+import { base, built, maintainers, manifesto, markdownHref, pageHref, repository, sourceHref } from '../../site.config.mjs';
 
 interface Props {
 	title?: string;
@@ -12,16 +12,17 @@ const { title, description, path } = Astro.props;
 const fullTitle = title ? `${title} · screen-readers-mcp` : 'screen-readers-mcp';
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const markdown = path === undefined ? undefined : markdownHref(path);
+const commit = built.commit.slice(0, 7);
+const maintainerParts = new Intl.ListFormat('en-GB').formatToParts(maintainers.map(({ name }) => name));
+const urlOf = (name: string) => maintainers.find((maintainer) => maintainer.name === name)?.url;
 const sections = [
 	{ path: '', name: 'Home' },
 	{ path: 'get-started', name: 'Get started' },
-	{ path: 'guide', name: 'Guide' },
-	{ path: 'tools', name: 'Tools' },
-	{ path: 'resources', name: 'Resources' },
-	{ path: 'server', name: 'Server' },
 	{ path: 'nvda', name: 'NVDA add-on' },
+	{ path: 'server', name: 'Server' },
 	{ path: 'downloads', name: 'Downloads' },
 	{ path: 'security', name: 'Security' },
+	{ path: 'tools', name: 'For agents' },
 ];
 ---
 
@@ -71,16 +72,34 @@ const sections = [
 		</main>
 		<footer class="site-footer">
 			<div class="site-footer__inner">
+				<nav aria-label="More about screen-readers-mcp">
+					<ul class="site-footer__links">
+						<li><a href={pageHref('get-started')}>Get started</a></li>
+						<li><a href={pageHref('downloads')}>Downloads</a></li>
+						<li><a href={pageHref('security')}>Security</a></li>
+						<li><a href={`${base}/llms.txt`}>For agents: llms.txt</a></li>
+						{markdown && <li><a href={markdown}>This page in Markdown</a></li>}
+						<li><a href={sourceHref('CONTRIBUTING.md')}>Contributing</a></li>
+						<li><a href={repository}>Source on GitHub</a></li>
+					</ul>
+				</nav>
 				<p>
-					<a href={pageHref('')}>screen-readers-mcp</a> gives an AI agent a real screen reader: it presses keys,
-					hears what the reader says, and asks the person at the computer when it is stuck.
+					Maintained by{' '}
+					{maintainerParts.map((part) => (part.type === 'element' ? <a href={urlOf(part.value)}>{part.value}</a> : part.value))}.
+					Read <a href={manifesto}>the manifesto</a>.
 				</p>
 				<p>
-					For agents: <a href={`${base}/llms.txt`}>llms.txt</a>{markdown && <>, and <a href={markdown}>this page in Markdown</a></>}.
-				</p>
-				<p>
-					<a href={sourceHref('CONTRIBUTING.md')}>Contributing, on GitHub</a>. Licensed under the{' '}
+					screen-readers-mcp, and this site, are free software, licensed under the{' '}
 					<a href={sourceHref('LICENSE')}>GNU General Public License, version 2 or later</a>, with no warranty.
+				</p>
+				<p>
+					Built on {built.date}{
+						commit && (
+							<>
+								{' '}from commit <a href={`${repository}/commit/${built.commit}`}>{commit}</a>
+							</>
+						)
+					}.
 				</p>
 			</div>
 		</footer>

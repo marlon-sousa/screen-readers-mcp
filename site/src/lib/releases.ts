@@ -2,6 +2,7 @@ import releases from '../data/releases.json';
 import { repository } from '../../site.config.mjs';
 
 export interface Release {
+	section: 'server' | 'bridge';
 	component: string;
 	name: string;
 	version: string;
@@ -12,31 +13,42 @@ export interface Release {
 	assets: { file: string; label: string }[];
 }
 
-export const RELEASES: readonly Release[] = releases;
+export const RELEASES: readonly Release[] = releases as Release[];
 
 export const releaseHref = (release: Release) => `${repository}/releases/tag/${release.tag}`;
 export const assetHref = (release: Release, file: string) => `${repository}/releases/download/${release.tag}/${file}`;
+
+function releaseLines(release: Release): string[] {
+	const lines = [`${release.summary}`, ''];
+	lines.push(`${release.name} ${release.version}, released ${release.date}. It speaks wire protocol version ${release.protocol}.`, '');
+	for (const asset of release.assets) lines.push(`- [${asset.label}](${assetHref(release, asset.file)})`);
+	lines.push(`- [Release notes on GitHub](${releaseHref(release)})`, '');
+	return lines;
+}
 
 export function downloadsMarkdown(): string {
 	const lines = [
 		'# Downloads',
 		'',
-		'The first releases of both halves are alpha versions: they work, and they will change. You need both: the server for your MCP client, and the add-on for NVDA.',
+		'These are the first releases, alpha versions: they work, and they will change. You need two things: the server, for your MCP client, and the bridge for your screen reader.',
 		'',
-		'Each half has its own version number. What has to match is the **wire protocol version**: a server and an add-on that speak the same one work together.',
+		'The server and each bridge have their own version numbers, which do not need to match. What has to match is the **wire protocol version**: a server and a bridge that speak the same one work together.',
+		'',
+		'## Server',
 		'',
 	];
-	for (const release of RELEASES) {
-		lines.push(`## ${release.component}: ${release.name} ${release.version}`, '');
-		lines.push(`Released ${release.date}. Speaks wire protocol version ${release.protocol}. ${release.summary}`, '');
-		for (const asset of release.assets) {
-			lines.push(`- [${asset.file}](${assetHref(release, asset.file)}) (${asset.label})`);
-		}
-		lines.push(`- [Release notes on GitHub](${releaseHref(release)})`, '');
-	}
+	for (const release of RELEASES.filter((candidate) => candidate.section === 'server')) lines.push(...releaseLines(release));
 	lines.push(
-		'To install them, follow [Get started](/get-started/). On macOS or Linux, the server is built from source, as the [contributing guide](../../../CONTRIBUTING.md#building-from-source) describes.',
+		'Linux and macOS have no published build yet. The server is built from source there, as the [contributing guide](../../../CONTRIBUTING.md#building-from-source) describes.',
+		'',
+		'## Bridges',
+		'',
+		'One bridge for each supported screen reader.',
 		'',
 	);
+	for (const release of RELEASES.filter((candidate) => candidate.section === 'bridge')) {
+		lines.push(`### ${release.component}`, '', ...releaseLines(release));
+	}
+	lines.push('To install them, follow [Get started](/get-started/).', '');
 	return lines.join('\n');
 }

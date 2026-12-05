@@ -764,6 +764,16 @@ only needs the merged code + its spec + this file.
   amendment rides in the same PR. (Process-level doc changes — this file,
   ROADMAP.md's rules — are still approved in conversation and may land
   directly on main.)
+- **The site's pages need no spec — Decided 2026-12-05.** The pages of the
+  project site — `site/src/content/`, the site's data files, and the READMEs it
+  embeds — are written and revised with the maintainer in a loop over a local
+  preview (`npm run dev` in `site/`, which reloads on every edit), not agreed in
+  a spec first: the time a spec would cost is better spent reviewing the
+  rendered page. They need no board entry either. Once the text is agreed,
+  `uv run poe site` runs every check before anything is published. Only the
+  pages are exempt: the machinery that builds and publishes the site — its
+  scripts, its libraries, its workflows — and the release process are code like
+  any other, and follow "Spec before code".
 - **A spec MUST include the class/file layout — Decided.** Before any code, the
   spec enumerates every file/class the PR will add, each with its one-line
   **role** (port / controller / entity / adapter, or a named supporting

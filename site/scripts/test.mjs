@@ -33,13 +33,13 @@ const { resolveLink } = await import('../src/lib/links.ts');
 const pages = new Map([
 	['README.md', ''],
 	['server/README.md', 'server'],
-	['site/src/content/guide/remote.md', 'guide/remote'],
+	['site/src/content/get-started.md', 'get-started'],
 ]);
 
 test('resolveLink sends a published file to its page and keeps the fragment', () => {
 	assert.equal(resolveLink('server/README.md#flags', 'README.md', pages), '/screen-readers-mcp/server/#flags');
 	assert.equal(resolveLink('../README.md', 'server/README.md', pages), '/screen-readers-mcp/');
-	assert.equal(resolveLink('remote.md', 'site/src/content/guide/keys.md', pages), '/screen-readers-mcp/guide/remote/');
+	assert.equal(resolveLink('get-started.md', 'site/src/content/home.md', pages), '/screen-readers-mcp/get-started/');
 });
 
 test('resolveLink sends any other repository path to GitHub, at main', () => {
@@ -51,7 +51,7 @@ test('resolveLink sends any other repository path to GitHub, at main', () => {
 });
 
 test('resolveLink puts a site path under the base, and leaves fragments and addresses alone', () => {
-	assert.equal(resolveLink('/tools/', 'site/src/content/guide/keys.md', pages), '/screen-readers-mcp/tools/');
+	assert.equal(resolveLink('/tools/', 'site/src/content/home.md', pages), '/screen-readers-mcp/tools/');
 	assert.equal(resolveLink('/screen-readers-mcp/tools/', 'README.md', pages), '/screen-readers-mcp/tools/');
 	assert.equal(resolveLink('#safety', 'README.md', pages), '#safety');
 	assert.equal(resolveLink('https://example.com/', 'README.md', pages), 'https://example.com/');

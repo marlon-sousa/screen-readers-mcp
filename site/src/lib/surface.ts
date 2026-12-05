@@ -142,11 +142,11 @@ export function needsOf(tool: Tool): string {
 
 export function toolsMarkdown(current: Surface): string {
 	const lines = [
-		'# Tool reference',
+		'# Tool reference for agents',
 		'',
 		`Every tool \`${current.server.name}\` ${current.server.version} offers, as the server itself describes it to an agent. This page is generated from the server, so it lists exactly what that build offers.`,
 		'',
-		'Four tools work with no session. Every other tool needs a connected reader that has listed the **feature** named under it, and answers with an error naming what is missing until it has. The descriptions are written for an agent, which is why some words are in capitals.',
+		'Four tools work with no session. Every other tool needs a connected reader that has listed the **feature** named under it, and answers with an error naming what is missing until it has. The descriptions are written for an agent, which is why some words are in capitals. What each tool means for you is on the [front page](/#tools), and the documents the server publishes beside its tools are under [Resources](/resources/).',
 		'',
 	];
 	for (const group of groupedTools(current.tools)) {

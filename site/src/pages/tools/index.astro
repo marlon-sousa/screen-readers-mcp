@@ -6,6 +6,6 @@ import { loadSurface, toolsMarkdown } from '../../lib/surface.ts';
 const html = await renderMarkdown(toolsMarkdown(loadSurface()), 'site/src/data/surface.json');
 ---
 
-<Base title="Tool reference" description="Every MCP tool screenreader-mcp offers, with the feature it needs and its parameters, generated from the server itself." path="tools">
+<Base title="Tool reference for agents" description="Every MCP tool screenreader-mcp offers, with the feature it needs and its parameters, generated from the server itself." path="tools">
 	<article class="prose" set:html={html} />
 </Base>

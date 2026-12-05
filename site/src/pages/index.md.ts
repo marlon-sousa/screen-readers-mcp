@@ -1,5 +1,8 @@
 import type { APIRoute } from 'astro';
+import { homePage } from '../lib/home.ts';
 import { markdownCopy, markdownResponse } from '../lib/markdown.ts';
-import { readReadme } from '../lib/readme.ts';
 
-export const GET: APIRoute = async () => markdownResponse(await markdownCopy(readReadme('README.md'), 'README.md'));
+export const GET: APIRoute = async () => {
+	const { page, markdown } = homePage();
+	return markdownResponse(await markdownCopy(markdown, page.file));
+};

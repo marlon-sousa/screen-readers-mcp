@@ -1,6 +1,5 @@
 import type { APIRoute } from 'astro';
 import { markdownHref, site } from '../../site.config.mjs';
-import { guideChapters } from '../lib/guide.ts';
 
 const link = (title: string, path: string, about: string) => `- [${title}](${site}${markdownHref(path)}): ${about}`;
 
@@ -14,19 +13,18 @@ export const GET: APIRoute = () => {
 		'',
 		'## Start here',
 		'',
-		link('Overview', '', 'what the project is, how the pieces fit, the tools in brief, and safety.'),
+		link('Overview', '', 'what an MCP is, what this offers and which screen readers support it, how it works, connection modes, personas, every tool in plain words, and safety.'),
 		link('Get started', 'get-started', 'installing the server and the add-on, registering the server, a first session.'),
+		'',
+		'## For agents',
+		'',
 		link('Tool reference', 'tools', 'every MCP tool, the feature it needs, and its parameters, generated from the server.'),
 		link('Resources', 'resources', 'every document the server publishes beside its tools.'),
 		'',
-		'## Guide',
-		'',
-		...guideChapters().map((chapter) => link(chapter.title, chapter.path, chapter.description)),
-		'',
 		'## Reference',
 		'',
+		link('The NVDA add-on', 'nvda', 'the NVDA MCP Bridge: its dialogs, connection modes, the silence cap, the agent layer, and where settings are kept.'),
 		link('The server', 'server', 'running and configuring screenreader-mcp, pairing with a reader on another computer, troubleshooting.'),
-		link('The NVDA add-on', 'nvda', 'the NVDA MCP Bridge, feature by feature.'),
 		link('Security', 'security', 'reporting a vulnerability, and what is in scope.'),
 		link('Downloads', 'downloads', 'the current releases of both halves.'),
 		'',
