@@ -269,6 +269,26 @@ def test_round_trip_check_updates() -> None:
 	assert cfg.get_auto_start() is False
 
 
+def test_asks_before_sessions_by_default() -> None:
+	assert IniBridgeConfig(FakeConfigFile(None), FakeLog()).get_auto_accept() is False
+
+
+def test_round_trip_auto_accept_without_touching_unattended() -> None:
+	f = FakeConfigFile(_ini())
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_auto_accept(True)
+	assert "autoaccept = true" in (f.read() or "")
+	assert cfg.get_auto_accept() is True
+	assert cfg.get_unattended() is False
+
+
+def test_an_unreadable_auto_accept_asks() -> None:
+	log = FakeLog()
+	cfg = IniBridgeConfig(FakeConfigFile("[nvdaMcpBridge]\nautoAccept = maybe\n"), log)
+	assert cfg.get_auto_accept() is False
+	assert any("autoAccept" in message for message in log.warnings)
+
+
 def test_an_unreadable_check_updates_keeps_checking() -> None:
 	log = FakeLog()
 	cfg = IniBridgeConfig(FakeConfigFile("[nvdaMcpBridge]\ncheckUpdates = sometimes\n"), log)

@@ -115,6 +115,7 @@ const (
 	ErrorCodeUserIsTyping   ErrorCode = "userIsTyping"
 	ErrorCodeListenFirst    ErrorCode = "listenFirst"
 	ErrorCodeInvalidGesture ErrorCode = "invalidGesture"
+	ErrorCodeDeclined       ErrorCode = "declined"
 )
 
 // Feature is an open value set: a peer may send a value not listed here, and it is kept.
@@ -402,6 +403,12 @@ type NormalizedSetting struct {
 	Why      string          `json:"why"`
 }
 
+// Pending is the wire shape of the same name.
+type Pending struct {
+	Reason  string  `json:"reason"`
+	Seconds float64 `json:"seconds"`
+}
+
 // PingResult is the wire shape of the same name.
 type PingResult struct {
 	OK           *bool              `json:"ok,omitempty"`
@@ -438,9 +445,10 @@ type Request struct {
 
 // Response is the wire shape of the same name.
 type Response struct {
-	ID     int             `json:"id"`
-	Result json.RawMessage `json:"result,omitempty"`
-	Error  *ErrorInfo      `json:"error,omitempty"`
+	ID      int             `json:"id"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *ErrorInfo      `json:"error,omitempty"`
+	Pending *Pending        `json:"pending,omitempty"`
 }
 
 // SetConfigParams is the wire shape of the same name.

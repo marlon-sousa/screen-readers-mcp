@@ -560,9 +560,12 @@ stays silent. Every bridge is held to these rules, which prevent it:
 - **The agent is told whether anybody is at that computer**, so it can keep
   them informed.
 
-On NVDA, the synthesizer it was set up with also stays loaded the whole time.
-A silent session holds speech back before it reaches the synthesizer, so
-getting speech back never depends on reloading anything.
+On NVDA, the person at that computer also allows each session: unless they turn
+it off, the bridge asks before every session starts, saying where the agent is
+and whether the session is silent, and changes nothing until they answer. And the
+synthesizer NVDA was set up with stays loaded the whole time. A silent session
+holds speech back before it reaches the synthesizer, so getting speech back never
+depends on reloading anything.
 
 This is a development tool. It is not designed for secure screens, such as the
 Windows sign-in screen, and should not be relied on there. To report a security

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 	from .adapters.ports.transport import Transport
 	from .domain.ports.adapter_factory import AdapterFactory
 	from .domain.ports.announcer import Announcer
+	from .domain.ports.connection_prompt import ConnectionPrompt
 	from .domain.ports.gesture_resolver import GestureResolver
 	from .domain.ports.log_capture import LogCapture
 	from .domain.ports.machine_describer import MachineDescriber
@@ -45,6 +46,7 @@ def build_session(
 	inactivity_timeout: float = 120.0,
 	silence_cap: SilenceCapPolicy | None = None,
 	attended: bool = True,
+	connection_prompt: ConnectionPrompt | None = None,
 ) -> Session:
 	transcript = create_session_log(logs_dir)
 	channel = JsonLinesChannel(transport)
@@ -57,6 +59,7 @@ def build_session(
 		# None means capped on the shipped thresholds: an unconfigured machine is not assumed empty.
 		silence_cap=silence_cap if silence_cap is not None else ATTENDED_DEFAULT,
 		attended=attended,
+		peer=transport.peer,
 	)
 	return Session(
 		channel,
@@ -69,4 +72,5 @@ def build_session(
 		log_capture,
 		user_prompter,
 		gesture_resolver,
+		connection_prompt,
 	)

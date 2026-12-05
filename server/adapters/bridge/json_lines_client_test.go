@@ -5,6 +5,7 @@ package bridge_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -340,6 +341,85 @@ func TestAWaitingCommandOutlivesItsOwnTimeout(t *testing.T) {
 	}
 	if timeout.Waited <= 2*time.Second {
 		t.Errorf("local budget %s is not longer than the requested 2s", timeout.Waited)
+	}
+}
+
+// pendingThen answers the first request with a pending frame, then whatever follow queues after it.
+func pendingThen(t *testing.T, seconds float64, follow func(transport *fakes.FakeTransport, id int)) (*bridge.JSONLinesClient, *fakes.FakeTransport) {
+	t.Helper()
+	clock := fakes.NewFakeClock()
+	transport := fakes.NewFakeTransport(clock)
+	transport.OnWrite(func(raw []byte) {
+		var request wire.Request
+		if err := json.Unmarshal(raw, &request); err != nil {
+			t.Errorf("request: %v", err)
+			return
+		}
+		line, err := json.Marshal(wire.Response{ID: request.ID, Pending: &wire.Pending{Reason: "awaitingPerson", Seconds: seconds}})
+		if err != nil {
+			t.Errorf("pending frame: %v", err)
+			return
+		}
+		transport.QueueRead(append(line, '\n'))
+		follow(transport, request.ID)
+	})
+	return bridge.NewJSONLinesClient(transport, clock, fakes.NewFakeLog()), transport
+}
+
+func TestAPendingFrameLetsTheAnswerArriveAfterTheOrdinaryBudget(t *testing.T) {
+	client, _ := pendingThen(t, 60, func(transport *fakes.FakeTransport, id int) {
+		transport.QueueIdle(40 * time.Second)
+		transport.QueueLine(fmt.Sprintf(`{"id":%d,"result":{"index":7}}`, id))
+	})
+
+	index, err := client.NextSpeechIndex()
+	if err != nil {
+		t.Fatalf("NextSpeechIndex: %v", err)
+	}
+	if index != 7 {
+		t.Errorf("index = %d, want 7", index)
+	}
+}
+
+func TestAPendingRequestTimesOutOnceTheStatedWaitAndItsSlackHavePassed(t *testing.T) {
+	client, _ := pendingThen(t, 20, func(*fakes.FakeTransport, int) {})
+
+	_, err := client.NextSpeechIndex()
+
+	var timeout *bridge.TimeoutError
+	if !errors.As(err, &timeout) {
+		t.Fatalf("NextSpeechIndex error = %v, want a *bridge.TimeoutError", err)
+	}
+	if timeout.Waited < 25*time.Second || timeout.Waited > 26*time.Second {
+		t.Errorf("waited %s, want the stated 20s plus 5s of slack", timeout.Waited)
+	}
+}
+
+func TestAPendingWaitIsCappedWhateverTheBridgeClaims(t *testing.T) {
+	client, _ := pendingThen(t, 1e9, func(*fakes.FakeTransport, int) {})
+
+	_, err := client.NextSpeechIndex()
+
+	var timeout *bridge.TimeoutError
+	if !errors.As(err, &timeout) {
+		t.Fatalf("NextSpeechIndex error = %v, want a *bridge.TimeoutError", err)
+	}
+	if timeout.Waited > 11*time.Minute {
+		t.Errorf("waited %s, want at most the ten-minute cap", timeout.Waited)
+	}
+}
+
+func TestAPendingFrameForAnotherRequestEndsTheConnection(t *testing.T) {
+	clock := fakes.NewFakeClock()
+	transport := fakes.NewFakeTransport(clock)
+	client := bridge.NewJSONLinesClient(transport, clock, fakes.NewFakeLog())
+	transport.QueueLine(`{"id":9999,"pending":{"reason":"awaitingPerson","seconds":60}}`)
+
+	if _, err := client.NextSpeechIndex(); err == nil {
+		t.Fatal("a pending frame for another id was accepted")
+	}
+	if !transport.Closed() {
+		t.Error("a pending frame for another id did not end the connection")
 	}
 }
 

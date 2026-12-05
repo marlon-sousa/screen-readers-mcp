@@ -15,6 +15,7 @@ from fakes.announcer import FakeAnnouncer
 from fakes.clock import FakeClock
 from fakes.command_handler import FakeCommandHandler
 from fakes.config_accessor import FakeConfigAccessor
+from fakes.connection_prompt import FakeConnectionPrompt
 from fakes.gesture_resolver import FakeGestureResolver
 from fakes.log_capture import FakeLogCapture
 from fakes.machine_describer import FakeMachineDescriber
@@ -39,6 +40,7 @@ from nvdaMcpBridge.domain.controllers.session import (
 from nvdaMcpBridge.domain.entities.silence_cap import ATTENDED_DEFAULT, SilenceCapPolicy
 from nvdaMcpBridge.domain.entities.user_prompt import PromptExpired, UserPrompt
 from nvdaMcpBridge.domain.ports.announcer import SilenceNotice
+from nvdaMcpBridge.domain.ports.connection_prompt import ConnectionPrompt, PromptAnswer, PromptClosed
 
 
 def hello(
@@ -95,6 +97,8 @@ def run_session(
 	silence_cap: SilenceCapPolicy | None = None,
 	attended: bool = True,
 	start: bool = True,
+	connection_prompt: ConnectionPrompt | None = None,
+	peer: str = "",
 ) -> Run:
 	clock = clock or FakeClock()
 	factory = factory or FakeAdapterFactory()
@@ -112,6 +116,7 @@ def run_session(
 		inactivity_timeout=inactivity_timeout,
 		silence_cap=silence_cap if silence_cap is not None else ATTENDED_DEFAULT,
 		attended=attended,
+		peer=peer,
 	)
 	session = Session(
 		channel,
@@ -124,6 +129,7 @@ def run_session(
 		log_capture,
 		user_prompter,
 		FakeGestureResolver(),
+		connection_prompt,
 	)
 	if start:
 		session.run()
@@ -179,6 +185,93 @@ def test_the_start_cue_is_given_the_declared_persona() -> None:
 def test_the_start_cue_says_nothing_when_no_persona_was_declared() -> None:
 	run = run_session([hello("silent")])
 	assert run.signals.personas == [""]
+
+
+def test_hello_says_it_is_pending_before_the_person_is_asked() -> None:
+	prompt = FakeConnectionPrompt(PromptAnswer.ALLOW)
+	run = run_session([hello("silent", persona="user")], connection_prompt=prompt, peer="192.168.1.20")
+
+	pending, answer = run.responses()[0], run.responses()[1]
+	assert pending["id"] == 1
+	assert pending["pending"] == {"reason": "awaitingPerson", "seconds": 60.0}
+	assert pending["result"] is None
+	assert pending["error"] is None
+	assert answer["result"]["mode"] == "silent"
+	question = prompt.shown[0]
+	assert (question.peer, question.mode, question.persona) == ("192.168.1.20", p.CaptureMode.SILENT, "user")
+
+
+def test_a_session_the_person_allowed_starts_with_the_tones_alone() -> None:
+	run = run_session(
+		[hello("silent", persona="user")], connection_prompt=FakeConnectionPrompt(PromptAnswer.ALLOW)
+	)
+	assert run.signals.started == 1
+	assert run.signals.personas == [""]
+
+
+def test_a_refused_session_changes_nothing_and_says_who_refused() -> None:
+	prompt = FakeConnectionPrompt(PromptAnswer.REFUSE, after=2)
+	run = run_session([hello("silent")], connection_prompt=prompt, on_empty="timeout")
+
+	error = run.responses()[-1]["error"]
+	assert error["code"] == "declined"
+	assert error["data"] == {"by": "person"}
+	assert run.factory.built_mode is None
+	assert run.signals.started == 0
+	assert run.signals.ended == 0
+	assert run.closed_with(TeardownReason.DECLINED)
+	assert prompt.closed == []
+
+
+def test_an_unanswered_prompt_is_closed_and_declines_by_timeout() -> None:
+	prompt = FakeConnectionPrompt()
+	run = run_session([hello("silent")], connection_prompt=prompt, on_empty="timeout", heartbeat_timeout=1e9)
+
+	error = run.responses()[-1]["error"]
+	assert error["code"] == "declined"
+	assert error["data"] == {"by": "timeout"}
+	assert prompt.closed == [PromptClosed.UNANSWERED]
+	assert run.clock.monotonic() >= 60.0
+	assert run.factory.built_mode is None
+
+
+def test_a_client_that_leaves_while_the_person_decides_withdraws_the_prompt() -> None:
+	prompt = FakeConnectionPrompt()
+	run = run_session([hello("silent")], connection_prompt=prompt)
+
+	assert prompt.closed == [PromptClosed.WITHDRAWN]
+	assert run.closed_with(TeardownReason.CHANNEL_CLOSED)
+	assert [r for r in run.responses() if r["error"] is not None] == []
+
+
+def test_stopping_the_bridge_while_the_person_decides_closes_the_prompt() -> None:
+	run_box: list[Run] = []
+
+	class StoppedWhileAsking(FakeConnectionPrompt):
+		def answer(self) -> PromptAnswer | None:
+			run_box[0].session.request_teardown(TeardownReason.EXTERNAL)
+			return super().answer()
+
+	prompt = StoppedWhileAsking()
+	run_box.append(run_session([hello("silent")], connection_prompt=prompt, on_empty="timeout", start=False))
+	run_box[0].session.run()
+
+	assert PromptClosed.STOPPED in prompt.closed
+	assert run_box[0].factory.built_mode is None
+	assert run_box[0].closed_with(TeardownReason.EXTERNAL)
+
+
+def test_a_prompt_that_cannot_be_shown_declines_the_session() -> None:
+	run = run_session([hello("silent")], connection_prompt=FakeConnectionPrompt(fail_to_show=True))
+	assert run.responses()[-1]["error"]["data"] == {"by": "timeout"}
+	assert run.factory.built_mode is None
+
+
+def test_a_malformed_hello_fails_without_asking_anyone() -> None:
+	prompt = FakeConnectionPrompt(PromptAnswer.ALLOW)
+	run = run_session([hello("loud")], connection_prompt=prompt)
+	assert prompt.shown == []
+	assert run.closed_with(TeardownReason.HANDSHAKE_FAILED)
 
 
 def test_a_failing_start_cue_leaves_the_session_established() -> None:

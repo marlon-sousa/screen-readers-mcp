@@ -171,15 +171,26 @@ A **request** (server → bridge):
 A **response** (bridge → server):
 
 - `id` (int, required) — the request's id.
-- Exactly **one** of:
+- Either a **pending** frame or exactly **one** of `result` and `error`. A
+  pending frame carries `pending`, an object `{ "reason": string, "seconds":
+  number }`, and neither of the others: it says the bridge is still working on
+  the request and will answer it within `seconds`, and it is not the answer — the
+  final response for the same `id` follows it. A consumer moves its deadline for
+  that request to the stated seconds plus its own slack, so the bridge's answer
+  arrives before it gives up. `reason` is an open set; `awaitingPerson`, the
+  bridge asking its person whether to allow the session (§3), is the one value.
+  A pending frame for any other id than the one awaited is a protocol fault, as a
+  mismatched response is. Otherwise exactly **one** of:
   - `result` — the command's result payload (shape per §5), or
   - `error` — an object `{ "message": string, "code"?: string, "data"?: object }`.
     `message` is for people. `code`, when present, is an `ErrorCode` a consumer
     may act on without parsing the message — `userIsTyping` and `listenFirst`,
     the refusals of the floor (§6.3), and `invalidGesture`, a key id the bridge
-    refused before pressing anything (§5). `data` carries the details of that
+    refused before pressing anything (§5), and `declined`, the person at the
+    reader not allowing the session (§3). `data` carries the details of that
     code as string values, and is empty for a code that has none:
-    `invalidGesture`'s are `gesture` and `reason`. An absent `code` means an
+    `invalidGesture`'s are `gesture` and `reason`, and `declined`'s is `by`,
+    `person` when they refused and `timeout` when nobody answered. An absent `code` means an
     ordinary failure, as every error meant before codes existed. **`ErrorCode` is
     an open enum** (§4): a consumer that does not know a code treats the error as
     an ordinary failure and reports its message.
@@ -236,6 +247,16 @@ Fault handling, all of which keep the session alive once established (§3):
    see §4, which states the rule and why. Omitted or empty means the server did
    not declare one, which an older server will not; a bridge treats that exactly
    as it treats an unrecognised value.
+   **A bridge may ask its person before `hello` acts.** It does so after the TLS
+   preamble, so a caller that has not proved the password never reaches the
+   person, and before anything the session would change — capture, silence, log
+   level, normalisation — so a refused session leaves the reader as it was. It
+   first sends a pending frame (§2) with reason `awaitingPerson` and the seconds
+   the person has, then answers `hello` once they decide: with `HelloResult` when
+   they allow it, or with an error, code `declined`, when they refuse or nobody
+   answers in time, after which the session ends. A server MUST NOT dial another
+   of the reader's endpoints after `declined`: the bridge answered, and so did the
+   person. A bridge that does not ask sends no pending frame.
 3. On success the bridge replies with `HelloResult`:
    - `protocolVersion` (int) — the bridge's version.
    - `reader` (object `{ name, version }`) — **which** screen reader answered
@@ -1052,8 +1073,14 @@ effect land".
   server keeps a list of the versions it accepts, so a version-2 server keeps 1
   for as long as released bridges speak it.
 
-**Amendments made in place before the freeze**, newest first. This list is
-closed: the baseline was written by the last of them.
+**Amendments made in place before the freeze**, newest first. Until 0.1.0 is
+tagged one more may be made with the maintainer's approval in conversation
+([`shared/AGENTS.md`](../../../shared/AGENTS.md)), and each rewrites the baseline.
+
+- **2026-12-05** — the pending frame (§2) and `ErrorCode.declined` (§2, §3), for
+  a bridge that asks its person before a session starts (spec 0063). An older
+  server cannot read a pending frame, so this one is not compatible with
+  0.1.0-alpha.2, by the maintainer's decision; `PROTOCOL_VERSION` stays 1.
 
 - **2026-12-04** — the last in-place amendment, made before the first release
   (specs 0060 and 0061). `HelloResult.capabilities` is replaced by `features`

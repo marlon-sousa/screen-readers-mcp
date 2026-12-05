@@ -44,6 +44,12 @@ type BridgeOptions struct {
 
 	// Answers `hello` without the guidance document, as an older bridge does, so the `getGuidance` fallback runs.
 	OmitHandshakeGuidance bool
+
+	// Sent for `hello` before its answer, as a bridge asking its person does; nil sends none.
+	HelloPending *wire.Pending
+
+	// Answers `hello` with this refusal instead of a session; nil establishes one.
+	HelloRefusal *Refusal
 }
 
 type FakeBridge struct {
@@ -184,7 +190,14 @@ func (b *FakeBridge) serve(conn net.Conn) {
 		switch {
 		case command == wire.CommandHello:
 			b.recordPersona(request.Params)
-			result = b.helloResult()
+			if b.opts.HelloPending != nil && b.pending(conn, request.ID) != nil {
+				return
+			}
+			if b.opts.HelloRefusal != nil {
+				err = b.opts.HelloRefusal
+			} else {
+				result = b.helloResult()
+			}
 		case command == wire.CommandPing:
 			ok := true
 			result = wire.PingResult{OK: &ok, Suppressing: b.opts.Suppressing, Conversation: conversation}
@@ -281,6 +294,15 @@ func (b *FakeBridge) announces(feature wire.Feature) bool {
 		}
 	}
 	return false
+}
+
+func (b *FakeBridge) pending(conn net.Conn, id int) error {
+	line, err := json.Marshal(wire.Response{ID: id, Pending: b.opts.HelloPending})
+	if err != nil {
+		return err
+	}
+	_, err = conn.Write(append(line, '\n'))
+	return err
 }
 
 func (b *FakeBridge) respond(conn net.Conn, id int, result any, failure error) error {

@@ -6,6 +6,7 @@
 package integration_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -227,6 +228,38 @@ func TestAProtocolMismatchIsReportedAndTheServerKeepsRunning(t *testing.T) {
 	}
 	if !strings.Contains(status.Reason, "99") {
 		t.Errorf("reason = %q, want it to keep naming the versions", status.Reason)
+	}
+}
+
+func TestASessionThePersonDeclinedFailsWithTheirAnswer(t *testing.T) {
+	h := testsupport.StartMCP(t, testsupport.BridgeOptions{
+		HelloPending: &wire.Pending{Reason: "awaitingPerson", Seconds: 60},
+		HelloRefusal: &testsupport.Refusal{
+			Code:    wire.ErrorCodeDeclined,
+			Message: "Nobody at the reader answered; the session was not allowed.",
+			Data:    map[string]string{"by": "timeout"},
+		},
+	})
+
+	result := h.Connect(t)
+	if !result.IsError {
+		t.Fatal("a declined session connected")
+	}
+	if want := map[string]string{"error": "declined", "by": "timeout"}; !maps.Equal(result.Failure, want) {
+		t.Errorf("failure block = %v, want %v", result.Failure, want)
+	}
+	if !strings.Contains(result.Text, "Nobody at the reader answered") {
+		t.Errorf("error = %q, want the bridge's own sentence", result.Text)
+	}
+}
+
+func TestASessionThePersonAllowedConnectsAfterThePendingFrame(t *testing.T) {
+	h := testsupport.StartMCP(t, testsupport.BridgeOptions{
+		HelloPending: &wire.Pending{Reason: "awaitingPerson", Seconds: 60},
+	})
+
+	if result := h.Connect(t); result.IsError {
+		t.Fatalf("connect_reader failed: %s", result.Text)
 	}
 }
 
