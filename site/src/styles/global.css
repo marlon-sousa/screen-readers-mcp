@@ -409,6 +409,20 @@ pre.shiki code {
 	margin: 0 0 0.5rem;
 }
 
+.site-footer__links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1.25rem;
+	margin: 0 0 0.75rem;
+	padding: 0;
+	list-style: none;
+}
+
+.site-footer__links a {
+	display: inline-block;
+	padding: 0.25rem 0;
+}
+
 .lede {
 	font-size: var(--step-1);
 	line-height: 1.5;

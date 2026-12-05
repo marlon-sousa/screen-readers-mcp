@@ -6,10 +6,7 @@ import { DIST, fileFor, findPages } from './serve.mjs';
 const FORBIDDEN = /voice\s*over/i;
 const problems = [];
 
-const guide = readdirSync(new URL('../src/content/guide/', import.meta.url))
-	.filter((name) => name.endsWith('.md') && name !== 'get-started.md')
-	.map((name) => `guide/${name.slice(0, -3)}`);
-const sections = ['', 'get-started', 'guide', 'tools', 'resources', 'server', 'nvda', 'security', 'downloads', ...guide];
+const sections = ['', 'get-started', 'nvda', 'server', 'downloads', 'security', 'tools', 'resources'];
 const expected = sections.map((path) => (path === '' ? `${base}/` : `${base}/${path}/`));
 
 const built = await findPages();

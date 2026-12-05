@@ -3,6 +3,14 @@
 Status: **agreed in conversation 2026-12-04.** Board entry **11.43**, outside the
 lanes: it changes no component.
 
+**Amended 2026-12-05:** the site's pages are no longer specified here. Since
+that day they are written with the maintainer over a local preview and need no
+spec (see "Workflow" in `AGENTS.md`), so Part 2's page table and Part 5's guide
+pages describe the site as first built, not as it is. The Guide is gone: Home
+is now one page, `site/src/content/home.md`, and the tool reference is "For
+agents". The machinery this spec decides — publishing from the `site` branch,
+the generated reference, the checks — still stands.
+
 The one-line summary:
 
 > **One site, at https://marlon-sousa.com/screen-readers-mcp/, documents

@@ -1,9 +1,9 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { guidePage } from '../../lib/guide.ts';
+import { contentPage } from '../../lib/content.ts';
 import { renderMarkdown } from '../../lib/render.ts';
 
-const page = guidePage('get-started');
+const page = contentPage('get-started');
 const html = await renderMarkdown(page.body, page.file);
 ---
 

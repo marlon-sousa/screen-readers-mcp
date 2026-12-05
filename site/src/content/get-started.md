@@ -1,5 +1,4 @@
 ---
-order: 0
 description: Install the server and the NVDA add-on, start the bridge, register the server with your MCP client, and run a first session.
 ---
 
@@ -18,8 +17,7 @@ You need NVDA 2026.1 or later, on Windows.
 > does whatever it is instructed to do, by you or by anything it reads that
 > manages to instruct it, such as a web page or an email. Use it only with an
 > agent and instructions you trust, watch what it does, and stop the bridge when
-> you are not using it. [What the bridge can do to your computer](/guide/safety/)
-> says more.
+> you are not using it. [Safety](/#safety) says more.
 
 ## 1. Download both halves
 
@@ -34,7 +32,7 @@ match is the **wire protocol version**, which every release names.
 
 On macOS or Linux, for an agent there that drives NVDA on another computer, the
 server is built from source, as the
-[contributing guide](../../../../CONTRIBUTING.md#building-from-source) describes.
+[contributing guide](../../../CONTRIBUTING.md#building-from-source) describes.
 
 ## 2. Install the add-on
 
@@ -53,7 +51,7 @@ that way, NVDA tells you.
 
 The bridge listens on a named pipe that only your own Windows account can open,
 so nothing on the network can reach it. To let an agent on another computer
-drive NVDA, see [A reader on another machine](/guide/remote/).
+drive NVDA, see [Connection modes](/#connection-modes).
 
 ## 4. Register the server with your MCP client
 
@@ -91,9 +89,9 @@ gives your speech back, whatever the agent is doing.
 
 ## Where to go next
 
-- [Sessions, readers and personas](/guide/sessions/): what the agent declares when
-  it connects, and why.
-- [Silent and live capture](/guide/capture/): whether you hear NVDA during a
-  session, and the limit on how long you may be kept from hearing it.
-- [The tool reference](/tools/): every tool the
-  server offers.
+- [Personas](/#who-the-agent-stands-in-for-personas): who the agent stands in
+  for, and what that means for what it finds.
+- [Silent or live](/#hearing-the-agent-work-silent-or-live): whether you hear
+  NVDA during a session, and the limit on how long you may be kept from hearing
+  it.
+- [Tools](/#tools): everything the agent can do.

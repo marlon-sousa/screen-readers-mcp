@@ -1,0 +1,20 @@
+[
+	{ "connection": "local", "offers": "Be driven by an agent on the same computer, with nothing to set up" },
+	{ "connection": "tls", "offers": "Be driven by an agent on another computer, over an encrypted connection protected by a password" },
+	{ "feature": "query.speech", "offers": "Hear everything the screen reader says" },
+	{ "feature": "input.keys", "offers": "Press keys as a user would, the screen reader's own commands included" },
+	{ "feature": "input.text", "offers": "Type text into whatever has focus, whatever the keyboard layout" },
+	{ "feature": "query.page", "offers": "Read a whole web page or document the way a user would arrow through it" },
+	{ "feature": "query.braille", "offers": "Read what the screen reader sends to a braille display" },
+	{ "feature": "query.focus", "offers": "Ask what has focus: its name, its role, its states and its value" },
+	{ "feature": "query.state", "offers": "Ask which mode the screen reader is in, such as browse or focus mode" },
+	{ "feature": "controlScreenReader.state", "offers": "Put the screen reader into browse or focus mode on purpose" },
+	{ "feature": "query.config", "offers": "Read the screen reader's settings" },
+	{ "feature": "controlScreenReader.config", "offers": "Change a setting for the session, which is put back when the session ends" },
+	{ "feature": "query.log", "offers": "Read the screen reader's log, and wait for something to appear in it" },
+	{ "feature": "controlScreenReader.logLevel", "offers": "Make the screen reader's log more detailed for the session" },
+	{ "feature": "query.guidance", "offers": "Learn which of the screen reader's commands, as they are set up on that computer, an ordinary user would press" },
+	{ "feature": "interact.announce", "offers": "Speak a message out loud to the person at the computer, even while the screen reader is kept quiet" },
+	{ "feature": "interact.ask", "offers": "Ask the person at the computer a question, or ask them to do something, and wait for the answer" },
+	{ "feature": "interact.listen", "offers": "Receive a message the person at the computer writes to it at any moment, and stop until it has read it" }
+]

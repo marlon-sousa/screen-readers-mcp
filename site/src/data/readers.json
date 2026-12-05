@@ -1,0 +1,24 @@
+[
+	{
+		"name": "NVDA",
+		"connections": ["local", "tls"],
+		"features": [
+			"input.keys",
+			"input.text",
+			"interact.announce",
+			"interact.ask",
+			"interact.listen",
+			"query.speech",
+			"query.braille",
+			"query.focus",
+			"query.state",
+			"query.config",
+			"query.log",
+			"query.page",
+			"query.guidance",
+			"controlScreenReader.state",
+			"controlScreenReader.config",
+			"controlScreenReader.logLevel"
+		]
+	}
+]
