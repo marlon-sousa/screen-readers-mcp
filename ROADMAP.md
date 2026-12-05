@@ -285,8 +285,10 @@ it (11.11–11.13, specs 0024–0026). They had precedence, so the external-run
 entries were renumbered to 11.14–11.17 on 2026-08-16 rather than the other way
 round, and #51 could not merge at all until that was untangled. Nearly every PR
 edits this file, so **a number that is free on main is not necessarily free**.
-The next free board number is **11.45** in the convergence series and **13.35**
-in lane 3, and the next free spec number is **0063**. Spec **0062** and board
+The next free board number is **11.47** in the convergence series and **13.35**
+in lane 3, and the next free spec number is **0064**. Spec **0063** and board
+numbers **11.45** and **11.46** were spent on 2026-12-05 by asking before each
+session and by checking for updates when the dialog opens. Spec **0062** and board
 number **11.44** were spent on 2026-12-05 by releases a site can list. Specs **0060** and **0061**
 and board numbers **11.40** and **11.41** were spent on 2026-12-04 by freezing
 wire version 1, board number **11.42** the same day by the TLS warning, and spec
@@ -4299,6 +4301,22 @@ rather than before it.
     procedure. Both components become 0.1.0-alpha.2, the first published release.
     Spec: [0062-releases-a-site-can-list-and-a-program-can-check.md](specs/0062-releases-a-site-can-list-and-a-program-can-check.md)
     (agreed 2026-12-05).
+11.45. **The person at the reader accepts each session** (every half). Unless
+    "Accept connections without asking" or "This machine is unattended" is on,
+    the NVDA bridge asks before every session, after the password and after
+    `hello`, before `hello` changes anything; it tells the server it is waiting
+    with a `pending` frame, so the server waits as long as the person may take,
+    and a refusal or an unanswered prompt ends the handshake with the new error
+    code `declined`. The frozen contract changes in place, with the maintainer's
+    approval, and is not compatible with alpha.2.
+    Spec: [0063-the-person-at-the-reader-accepts-each-session.md](specs/0063-the-person-at-the-reader-accepts-each-session.md)
+    (under review).
+11.46. **The bridge's dialog checks for updates when it opens** (NVDA bridge).
+    While the bridge is running and "Check for updates automatically" is on,
+    opening the dialog checks, so the Updates field never shows a stale failure
+    from the check at start. Ships with 11.45 as 0.1.0-alpha.3.
+    Spec: [0062, Part 5](specs/0062-releases-a-site-can-list-and-a-program-can-check.md#part-5--amendment-the-dialog-checks-when-it-opens)
+    (under review).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).

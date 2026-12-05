@@ -70,7 +70,8 @@ The one-line summary:
    so once per NVDA run. The dialog shows the result in a read-only field, and
    **Install update** downloads the add-on, refuses it unless its SHA-256 matches
    the feed, and hands it to NVDA's own add-on installer, which asks the person
-   to confirm and to restart.
+   to confirm and to restart. *Amended by Part 5: the dialog also checks when
+   it opens, and the setting is renamed.*
 10. **A repository skill, `release`**, walks an agent through releasing a
     component: bump, gate, merge, tag, review and publish the draft, and confirm
     the site and the feed show it.
@@ -173,3 +174,26 @@ the site takes from GitHub, plus `"component"`.
   warning about an unknown program, and it is a decision of its own.
 - **Offering a release that speaks another protocol version.** When protocol 2
   exists, saying so is that release's job.
+
+## Part 5 — amendment: the dialog checks when it opens
+
+Proposed 2026-12-05, awaiting review. Board entry **11.46**, shipped with
+[spec 0063](0063-the-person-at-the-reader-accepts-each-session.md) as
+0.1.0-alpha.3. Found live on alpha.2: NVDA had started before the feed was
+published, so the dialog went on saying "could not check" from the check at
+start until the person pressed Check for updates now.
+
+1. **Opening the dialog checks.** The Updates field reads "Checking for
+   updates…" and then the answer, exactly as when the button is pressed.
+2. **Only while the bridge is running.** Decision 9's rule that a bridge
+   nobody started touches nothing still holds: opening the dialog of a stopped
+   bridge sends no request, and the field keeps the last answer, or says it has
+   not checked. Check for updates now still works while stopped, because the
+   person asked.
+3. **One setting covers both automatic checks.** "Check for updates when the
+   bridge starts" becomes **"Check for updates automatically"**, keeping its
+   `config.ini` key, `checkUpdates`, and its default. Off, neither the start nor
+   the dialog sends a request; only the button does.
+4. **Layout.** `views/bridge_dialog.py` starts the check on opening, through
+   the same background path as the button. Nothing else changes: the controller
+   already answers both.
