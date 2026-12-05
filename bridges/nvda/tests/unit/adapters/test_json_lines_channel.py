@@ -70,7 +70,7 @@ def test_unreadable_line_raises_validation_error() -> None:
 def test_write_encodes_a_dataclass_as_one_line() -> None:
 	channel, transport = _channel()
 	channel.write(p.Response(id=3, result=p.AckResult()))
-	assert transport.responses() == [{"id": 3, "result": {"ok": True}, "error": None}]
+	assert transport.responses() == [{"id": 3, "result": {"ok": True}, "error": None, "pending": None}]
 	assert bytes(transport.outbox).endswith(b"\n")
 
 

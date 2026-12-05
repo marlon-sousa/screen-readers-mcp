@@ -12,4 +12,6 @@ public struct ErrorCode: RawRepresentable, Codable, Hashable, Sendable {
 	public static let listenFirst = ErrorCode(rawValue: "listenFirst")
 	/// `ErrorInfo.data` carries `gesture` and `reason`; nothing was pressed.
 	public static let invalidGesture = ErrorCode(rawValue: "invalidGesture")
+	/// `ErrorInfo.data` carries `by`: `person`, or `timeout` when nobody answered.
+	public static let declined = ErrorCode(rawValue: "declined")
 }

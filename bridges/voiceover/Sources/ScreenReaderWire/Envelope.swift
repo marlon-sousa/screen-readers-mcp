@@ -49,6 +49,18 @@ public struct ErrorInfo: Codable, Equatable, Sendable {
 	}
 }
 
+/// The bridge is still working on a request and answers it within `seconds`; the final frame follows.
+public struct Pending: Codable, Equatable, Sendable {
+	/// A plain string, so an unknown reason still reads as waiting.
+	public var reason: String
+	public var seconds: Double
+
+	public init(reason: String, seconds: Double) {
+		self.reason = reason
+		self.seconds = seconds
+	}
+}
+
 public struct Response: Codable, Equatable, Sendable {
 	public enum Outcome: Equatable, Sendable {
 		case success(JSONValue)
@@ -58,11 +70,13 @@ public struct Response: Codable, Equatable, Sendable {
 	public var id: Int
 	public var result: JSONValue?
 	public var error: ErrorInfo?
+	public var pending: Pending?
 
-	public init(id: Int, result: JSONValue? = nil, error: ErrorInfo? = nil) {
+	public init(id: Int, result: JSONValue? = nil, error: ErrorInfo? = nil, pending: Pending? = nil) {
 		self.id = id
 		self.result = result
 		self.error = error
+		self.pending = pending
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -71,6 +85,7 @@ public struct Response: Codable, Equatable, Sendable {
 		// A result sent as null is an answer; a frame with no result key carries none.
 		result = box.contains(.result) ? try box.decode(JSONValue.self, forKey: .result) : nil
 		error = try box.decodeIfPresent(ErrorInfo.self, forKey: .error)
+		pending = try box.decodeIfPresent(Pending.self, forKey: .pending)
 	}
 
 	public static func succeeded(id: Int, with value: some Encodable) throws -> Response {

@@ -139,7 +139,7 @@ def test_to_dict_round_trips_params() -> None:
 
 def test_to_dict_recurses_nested() -> None:
 	r = p.Response(id=1, error=p.ErrorInfo(message="bad"))
-	assert p.to_dict(r) == {"id": 1, "result": None, "error": {"message": "bad", "code": None, "data": {}}}
+	assert p.to_dict(r) == {"id": 1, "result": None, "error": {"message": "bad", "code": None, "data": {}}, "pending": None}
 
 
 def test_to_dict_rejects_dataclass_type() -> None:
@@ -153,6 +153,28 @@ def test_response_optional_dataclass_from_dict() -> None:
 	assert resp.error is None
 	resp2 = p.from_dict(p.Response, {"id": 3, "error": {"message": "x"}})
 	assert resp2.error == p.ErrorInfo(message="x")
+
+
+def test_a_pending_frame_carries_neither_result_nor_error() -> None:
+	frame = p.Response(id=4, pending=p.Pending(reason=p.PendingReason.AWAITING_PERSON, seconds=60.0))
+	decoded = p.from_dict(p.Response, p.decode_message(p.encode_message(frame)))
+	assert decoded.pending == p.Pending(reason="awaitingPerson", seconds=60.0)
+	assert decoded.result is None
+	assert decoded.error is None
+
+
+def test_an_ordinary_response_is_not_pending() -> None:
+	assert p.from_dict(p.Response, {"id": 2, "result": {"ok": True}}).pending is None
+
+
+def test_a_pending_reason_this_build_does_not_know_still_reads_as_waiting() -> None:
+	frame = p.from_dict(p.Response, {"id": 5, "pending": {"reason": "warmingUp", "seconds": 3}})
+	assert frame.pending == p.Pending(reason="warmingUp", seconds=3.0)
+
+
+def test_a_declined_session_says_who_declined_it() -> None:
+	wire = {"message": "no", "code": "declined", "data": {"by": p.DeclinedBy.TIMEOUT.value}}
+	assert p.to_dict(p.from_dict(p.ErrorInfo, wire)) == wire
 
 
 def test_encode_message_is_single_newline_terminated_line() -> None:
@@ -577,7 +599,7 @@ def test_an_error_without_a_code_is_an_ordinary_failure() -> None:
 
 
 def test_error_codes_are_the_refusals_a_server_acts_on() -> None:
-	assert {c.value for c in p.ErrorCode} == {"userIsTyping", "listenFirst", "invalidGesture"}
+	assert {c.value for c in p.ErrorCode} == {"userIsTyping", "listenFirst", "invalidGesture", "declined"}
 
 
 def test_an_error_carries_the_facts_of_its_code() -> None:
