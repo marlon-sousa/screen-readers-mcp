@@ -54,6 +54,8 @@ func runSubcommand(args []string) (bool, int) {
 		return true, report(runPair(args[1:]))
 	case "unpair":
 		return true, report(runUnpair(args[1:]))
+	case "check-update":
+		return true, runCheckUpdate(args[1:], os.Stdout)
 	default:
 		return false, 0
 	}

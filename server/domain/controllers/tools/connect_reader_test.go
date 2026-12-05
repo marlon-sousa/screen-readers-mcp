@@ -3,13 +3,16 @@
 package tools_test
 
 import (
+	gocontext "context"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/marlon-sousa/screen-readers-mcp/server/domain/controllers"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/controllers/tools"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/entities"
+	"github.com/marlon-sousa/screen-readers-mcp/server/fakes"
 	"github.com/marlon-sousa/screen-readers-mcp/server/testsupport"
 )
 
@@ -348,5 +351,54 @@ func TestTheSummarySaysWhatTheBridgeCouldNotTell(t *testing.T) {
 	machine, _ := answer["machine"].(map[string]any)
 	if machine["keyboardLayout"] != "" {
 		t.Errorf("machine = %v, want the empty fields carried as empty strings", machine)
+	}
+}
+
+func TestPublishedUpdatesAreToldInTheSummaryAndListed(t *testing.T) {
+	call := testsupport.NewToolCall(&tools.ConnectReader{})
+	built := testsupport.NewConnection("nvda", testsupport.EveryFeature()...)
+	built.Connection.Session.BridgeVersion = "0.1.0-alpha.1"
+	call.Control.SetConnection(built.Connection)
+	check := controllers.NewUpdateCheck(fakes.NewFakeReleaseFeed(map[string][]entities.Release{
+		"server":      {{Version: "0.2.0", Protocol: 1, Notes: "server notes"}},
+		"nvda-bridge": {{Version: "0.1.0-alpha.2", Protocol: 1, Prerelease: true, Notes: "bridge notes"}},
+	}), "0.1.0", 1)
+	if err := check.Run(gocontext.Background()); err != nil {
+		t.Fatal(err)
+	}
+	call.Context.Updates = check
+
+	result, err := call.Run(`{"reader":"nvda","mode":"silent","persona":"user"}`)
+	if err != nil {
+		t.Fatalf("connect_reader: %v", err)
+	}
+	var decoded struct {
+		Summary string `json:"summary"`
+		Updates []struct {
+			Component, Current, Latest, Notes string
+		} `json:"updates"`
+	}
+	encoded, _ := json.Marshal(result)
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(decoded.Summary,
+		" Newer versions are published, which the person may want to know: "+
+			"server 0.2.0 (running 0.1.0), nvda-bridge 0.1.0-alpha.2 (running 0.1.0-alpha.1).") {
+		t.Errorf("summary = %q", decoded.Summary)
+	}
+	if len(decoded.Updates) != 2 || decoded.Updates[1].Notes != "bridge notes" || decoded.Updates[0].Latest != "0.2.0" {
+		t.Errorf("updates = %+v", decoded.Updates)
+	}
+}
+
+func TestNothingIsSaidAboutUpdatesWhenTheCheckIsOff(t *testing.T) {
+	result, err := connectCall(t).Run(`{"reader":"nvda","mode":"silent","persona":"user"}`)
+	if err != nil {
+		t.Fatalf("connect_reader: %v", err)
+	}
+	encoded, _ := json.Marshal(result)
+	if strings.Contains(string(encoded), "updates") || strings.Contains(string(encoded), "Newer versions") {
+		t.Errorf("result = %s", encoded)
 	}
 }

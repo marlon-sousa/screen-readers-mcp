@@ -44,6 +44,14 @@ class BridgeConfig(ABC):
 		"""Creates the directory and file on first save."""
 
 	@abstractmethod
+	def get_check_updates(self) -> bool:
+		"""Whether starting the bridge asks the project site for a newer version. Default ``True``."""
+
+	@abstractmethod
+	def set_check_updates(self, value: bool) -> None:
+		"""Creates the directory and file on first save."""
+
+	@abstractmethod
 	def get_unattended(self) -> bool:
 		"""Whether nobody is sitting at this machine, which disables the silence cap. Default ``False``.
 

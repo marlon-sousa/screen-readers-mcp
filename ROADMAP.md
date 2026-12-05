@@ -285,8 +285,9 @@ it (11.11–11.13, specs 0024–0026). They had precedence, so the external-run
 entries were renumbered to 11.14–11.17 on 2026-08-16 rather than the other way
 round, and #51 could not merge at all until that was untangled. Nearly every PR
 edits this file, so **a number that is free on main is not necessarily free**.
-The next free board number is **11.44** in the convergence series and **13.35**
-in lane 3, and the next free spec number is **0062**. Specs **0060** and **0061**
+The next free board number is **11.45** in the convergence series and **13.35**
+in lane 3, and the next free spec number is **0063**. Spec **0062** and board
+number **11.44** were spent on 2026-12-05 by releases a site can list. Specs **0060** and **0061**
 and board numbers **11.40** and **11.41** were spent on 2026-12-04 by freezing
 wire version 1, board number **11.42** the same day by the TLS warning, and spec
 **0059** with board number **11.43** the same day by the project site. Spec **0056** is PR #101's;
@@ -4283,6 +4284,21 @@ rather than before it.
     widths. The user-facing READMEs and `SECURITY.md` stop mentioning VoiceOver.
     Spec: [0059-the-project-site.md](specs/0059-the-project-site.md) (agreed
     2026-12-04).
+11.44. **Done** — **Releases a site can list and a program can check** (every
+    half). Every release carries a `release.json`; the server ships one archive
+    per platform -- a zip for Windows, a tar.gz for Linux and macOS, x64 and Arm
+    -- with `SHA256SUMS.txt`, built by `scripts/release_server.py`. The site reads
+    the published releases from GitHub at build time, lists them on Downloads,
+    and publishes them as `/releases.json`; publishing a release rebuilds it. The
+    server checks that feed once per process, in the background, and
+    `connect_reader` names a newer server or bridge that works with what is
+    running (`--no-update-check`, `SCREENREADER_MCP_NO_UPDATE_CHECK`, and the
+    `check-update` subcommand). The NVDA bridge checks each time it starts,
+    tells the person once, and its dialog can check and install, verifying the
+    SHA-256 before NVDA's own installer runs. A `release` skill holds the
+    procedure. Both components become 0.1.0-alpha.2, the first published release.
+    Spec: [0062-releases-a-site-can-list-and-a-program-can-check.md](specs/0062-releases-a-site-can-list-and-a-program-can-check.md)
+    (agreed 2026-12-05).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).
@@ -4294,6 +4310,8 @@ rather than before it.
       `.nvda-addon`), the path-filtered PR add-on build, and the PR comment
       linking it. `ci.yml`'s gate jobs stay unconditional and unchanged.
     - **12b** — server distribution. Spec: none yet → specify when reached.
+      **Targets beyond Windows amd64 are delivered by 11.44**: six archives,
+      Windows, Linux and macOS on x64 and Arm.
       Scope sketch: RFC 0001 milestone 7, plus what is left of spec 0005's
       decision list: umbrella Windows installer vs per-channel-only distribution
       (NVDA add-on store stays canonical for the add-on), an `.mcpb` bundle for

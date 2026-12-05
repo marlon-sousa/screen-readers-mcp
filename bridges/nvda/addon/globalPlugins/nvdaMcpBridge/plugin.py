@@ -1,7 +1,8 @@
 # nvdaMcpBridge -- the NVDA global plugin (the NVDA edge).
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: the NVDA edge; loads the persisted config, builds the listener, starts and stops the bridge, binds the
-# agent layer, and tells the person at the machine when another machine connects or fails to.
+# agent layer, tells the person at the machine when another machine connects or fails to, and checks for a
+# newer bridge each time it starts.
 
 from __future__ import annotations
 
@@ -18,13 +19,16 @@ import wx
 from logHandler import log
 from scriptHandler import script
 
+from . import protocol
 from .adapters.argon2_password_hasher import Argon2PasswordHasher
 from .adapters.bridge_server import BridgeServer, ServerState, ServerStatus
 from .adapters.build_listener import ListenerRefused, TlsCollaborators, build_listener, tls_settings
 from .adapters.file_tls_identity import FileTlsIdentity
 from .adapters.ini_bridge_config import IniBridgeConfig
 from .adapters.json_blocked_address_store import JsonBlockedAddressStore
+from .adapters.json_release_feed import JsonReleaseFeed
 from .adapters.nvda_adapter_factory import NvdaAdapterFactory
+from .adapters.nvda_addon_installer import NvdaAddonInstaller
 from .adapters.nvda_announcer import NvdaAnnouncer
 from .adapters.nvda_cue_output import NvdaCueOutput, speak_past_capture
 from .adapters.nvda_gesture_resolver import NvdaGestureResolver
@@ -43,9 +47,12 @@ from .adapters.serial_cued_speech import SerialCuedSpeech
 from .adapters.simple_event_bus import SimpleEventBus
 from .adapters.socket_local_addresses import SocketLocalAddresses
 from .adapters.text_config_file import TextConfigFile
+from .adapters.urllib_download_store import UrllibDownloadStore
+from .adapters.urllib_fetcher import UrllibFetcher
 from .domain.controllers.address_blocks import AddressBlocks
 from .domain.controllers.commands.session_context import SessionContext
 from .domain.controllers.talk_to_agent import TalkToAgent
+from .domain.controllers.update_check import UpdateCheck
 from .domain.entities.agent_layer import AgentLayer, LayerAct
 from .domain.entities.attempt_throttle import AttemptThrottle
 from .domain.entities.auth_lockout import WRONG_PASSWORDS_BEFORE_BLOCK
@@ -54,6 +61,7 @@ from .domain.entities.connection_mode import ConnectionMode
 from .domain.entities.failed_attempt import FailedAttempt
 from .domain.entities.silence_cap import SilenceCapPolicy
 from .domain.entities.tls_consent import StartRoute, StartStep, TlsConsent
+from .domain.ports.release_feed import FeedUnavailable
 from .views.bridge_dialog import BridgeDialog, problem_text
 from .views.tls_warning_dialog import confirm_tls
 from .wiring import build_session
@@ -173,6 +181,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		gesture_resolver = NvdaGestureResolver()
 		machine = NvdaMachineDescriber()
 		self._event_bus = SimpleEventBus()
+		user_agent = f"nvdaMcpBridge/{bridge_version}"
+		self._updates = UpdateCheck(
+			JsonReleaseFeed(UrllibFetcher(user_agent)),
+			UrllibDownloadStore(user_agent),
+			NvdaAddonInstaller(),
+			version=bridge_version,
+			protocol=protocol.PROTOCOL_VERSION,
+		)
+		self._listening = False
 
 		def make_session(transport):
 			# Re-read on every connection, so a dialog change takes effect on the next session.
@@ -274,6 +291,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def _on_server_status(self, event: BridgeEvent) -> None:
 		"""Runs on whichever thread changed the status."""
 		status: ServerStatus = event.payload
+		self._check_when_started(status.state)
 		remote = (
 			status.peer if status.state is ServerState.SESSION_ACTIVE and status.peer != LOCAL_PEER else None
 		)
@@ -286,6 +304,32 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		elif previous is not None and remote is None:
 			# Translators: Spoken when the computer that was controlling NVDA over the network disconnects.
 			self._say_to_the_person(_("Remote connection ended"))
+
+	def _check_when_started(self, state: ServerState) -> None:
+		with self._remote_lock:
+			started = not self._listening and state is not ServerState.STOPPED
+			self._listening = state is not ServerState.STOPPED
+		if started and self._config.get_check_updates():
+			threading.Thread(target=self._check_for_updates, name="nvdaMcpBridge-update", daemon=True).start()
+
+	def _check_for_updates(self) -> None:
+		try:
+			self._updates.check()
+		except FeedUnavailable as error:
+			log.info(f"nvdaMcpBridge: could not check for updates: {error}")
+			return
+		update = self._updates.unannounced()
+		if update is None:
+			return
+		log.info(f"nvdaMcpBridge: version {update.release.version} is available; this is {update.current}")
+		self._say_to_the_person(
+			# Translators: Spoken once per NVDA run when the bridge starts and a newer version is published.
+			# {version} is the newer version.
+			_(
+				"NVDA MCP Bridge {version} is available. To install it, press NVDA control shift A, then C, "
+				"and choose Install update."
+			).format(version=update.release.version)
+		)
 
 	def _on_failed_attempt(self, address: str, kind: FailedAttempt) -> None:
 		"""Runs on the accept thread; every report is logged, and spoken unless the throttle holds it back."""
@@ -332,7 +376,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._tools_menu_item = None
 
 	def _show_bridge_dialog(self) -> None:
-		dlg = BridgeDialog(gui.mainFrame, self._server, self._config, self._event_bus, self._tls)
+		dlg = BridgeDialog(
+			gui.mainFrame, self._server, self._config, self._event_bus, self._tls, self._updates
+		)
 		dlg.set_plugin(self)
 		dlg.ShowModal()
 		dlg.Destroy()

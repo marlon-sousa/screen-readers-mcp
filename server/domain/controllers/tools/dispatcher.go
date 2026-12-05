@@ -1,7 +1,7 @@
 // screenreader-mcp domain -- Dispatcher: one tool call, as a use case.
 // Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 // ROLE: controller; builds the per-call ToolContext, runs the named tool, and applies the rule every call shares.
-// DEPENDS ON: the Registry, ConnectionControl, and the Clock and Log ports.
+// DEPENDS ON: the Registry, ConnectionControl, an UpdateSource, and the Clock and Log ports.
 // BUILT BY: wiring/wiring.go. USED BY: adapters/mcp, as the one route from an MCP request to a tool.
 package tools
 
@@ -21,6 +21,7 @@ type Dispatcher struct {
 	clock    ports.Clock
 	log      ports.Log
 	record   *entities.SessionRecord
+	updates  UpdateSource
 }
 
 func NewDispatcher(
@@ -29,11 +30,12 @@ func NewDispatcher(
 	clock ports.Clock,
 	log ports.Log,
 	record *entities.SessionRecord,
+	updates UpdateSource,
 ) *Dispatcher {
 	if record == nil {
 		record = entities.NewSessionRecord()
 	}
-	return &Dispatcher{registry: registry, control: control, clock: clock, log: log, record: record}
+	return &Dispatcher{registry: registry, control: control, clock: clock, log: log, record: record, updates: updates}
 }
 
 func (d *Dispatcher) Record() *entities.SessionRecord { return d.record }
@@ -129,5 +131,6 @@ func (d *Dispatcher) context(name string) ToolContext {
 		Connection: d.control.Current(),
 		Clock:      d.clock,
 		Log:        d.log,
+		Updates:    d.updates,
 	}
 }

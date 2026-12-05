@@ -390,9 +390,14 @@ cmd = "go -C server test -tags conformance -count=1 ./tests/conformance/"
 # below may reach for one its job does not have: `ci-shared` has uv and no Go,
 # `ci-server` has Go and no uv.
 
+[tool.poe.tasks.scripts-test]
+help = "Tests of the dev and release scripts"
+deps = ["check"]
+cmd = "uv run --no-project --python 3.13 --with pytest python -m pytest -q scripts/tests"
+
 [tool.poe.tasks.ci-shared]
-help = "The `shared` CI job: wire-contract tests, types, lint, schema, Swift and comment gates"
-sequence = ["shared", "shared-types", "shared-lint", "gate-schema", "gate-swift", "gate-freeze", "gate-comments"]
+help = "The `shared` CI job: wire-contract tests, script tests, types, lint, schema, Swift and comment gates"
+sequence = ["shared", "scripts-test", "shared-types", "shared-lint", "gate-schema", "gate-swift", "gate-freeze", "gate-comments"]
 
 [tool.poe.tasks.ci-server]
 help = "The `server` CI job: build, vet, tests, gofmt, staticcheck, binding gate, Linux build"

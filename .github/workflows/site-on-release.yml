@@ -1,0 +1,24 @@
+name: Site on release
+
+# Publishing a release rebuilds the site from the `site` branch, so the pages
+# stay as they were published and only Downloads and the update feed change
+# (spec 0062). A run started with the workflow's own token may start another
+# workflow only through workflow_dispatch, which is why this dispatches rather
+# than giving site.yml a release trigger of its own.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  actions: write
+
+jobs:
+  rebuild:
+    name: rebuild the site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the Site workflow on the site branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref site

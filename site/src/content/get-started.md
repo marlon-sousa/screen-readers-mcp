@@ -23,16 +23,15 @@ You need NVDA 2026.1 or later, on Windows.
 
 From [Downloads](/downloads/), get:
 
-- the server, `screenreader-mcp-<version>-windows-amd64.exe`. Keep it anywhere
-  you like: it is one file, with no runtime to install;
+- the server, for your system. Extract it into a folder of your choice: it holds
+  one program, `screenreader-mcp.exe` on Windows, with no runtime to install;
 - the add-on, `nvdaMcpBridge-<version>.nvda-addon`.
 
 The two have their own version numbers, which do not need to match. What has to
 match is the **wire protocol version**, which every release names.
 
-On macOS or Linux, for an agent there that drives NVDA on another computer, the
-server is built from source, as the
-[contributing guide](../../../CONTRIBUTING.md#building-from-source) describes.
+On macOS or Linux, the server drives NVDA on another computer, as
+[Connection modes](/#connection-modes) describes.
 
 ## 2. Install the add-on
 
@@ -58,7 +57,7 @@ drive NVDA, see [Connection modes](/#connection-modes).
 For Claude Code, in a terminal:
 
 ```sh
-claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
+claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp.exe
 ```
 
 Any other MCP client works the same way: it launches the program and talks to it

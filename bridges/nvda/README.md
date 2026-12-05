@@ -1,4 +1,4 @@
-# NVDA MCP Bridge 0.1.0-alpha.1
+# NVDA MCP Bridge 0.1.0-alpha.2
 
 An NVDA add-on that lets an AI agent **drive NVDA**: press keys, read back what NVDA speaks and brailles, type text, read a whole web page the way you would arrow through it, ask you a question out loud, and follow along with NVDA's log.
 
@@ -39,10 +39,10 @@ The split exists for a reason: the server must survive NVDA restarts, since rest
 
 1. Install this add-on.
 2. Open **NVDA menu → Tools → NVDA MCP Bridge…** and press **Start**. Nothing listens until you do this — see [Starting and stopping the bridge](#starting-and-stopping-the-bridge).
-3. Download the `screenreader-mcp` server from the newest `screenreader-mcp` release on the project's [Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases), and register it with your MCP client. For Claude Code, this is:
+3. Download the `screenreader-mcp` server from the newest `screenreader-mcp` release on the project's [Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases): the zip for Windows, which holds the program, `screenreader-mcp.exe`. Extract it into a folder of your choice, and register the program with your MCP client. For Claude Code, this is:
 
    ```
-   claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
+   claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp.exe
    ```
 
    The server takes no arguments: it ships knowing where this add-on listens. Ask the agent to list readers, then to connect to one.
@@ -84,6 +84,8 @@ The dialog holds these controls, in this order:
 * **Warn after (seconds)** — how long a silence runs before you are warned. 45 by default.
 * **Restore speech after (seconds)** — how long a silence runs before suppression ends by itself. 90 by default.
 * **Quick replies…** — a button opening a field with one ready-made reply per line, offered whenever you write to the agent. See [Talking to the agent](#talking-to-the-agent).
+* **Check for updates when the bridge starts** — a checkbox, on by default. See [Updates](#updates).
+* **Updates** — a read-only field saying whether a newer version of this add-on is available, followed by the **Check for updates now** and **Install update** buttons.
 * **Start** and **Stop** buttons. Exactly one of the two is enabled at a time, depending on whether the bridge is running.
 * A status bar, which NVDA reads with NVDA+End. It shows `Stopped`, `Listening on <endpoint>`, or `Client connected from <who>`, where who is "this machine" or the other computer's address.
 
@@ -92,6 +94,18 @@ The two second counts are disabled while the machine is marked unattended, becau
 State changes are announced as they happen — "Bridge started", "Bridge stopped", "Client connected", "Client disconnected" — no matter what caused them, and focus moves to whatever control is useful next (to **Stop** once it is listening, back to the mode combo once it is stopped).
 
 **Close** closes the dialog and nothing else. It does not stop the bridge.
+
+### Updates
+
+Each time the bridge starts, by hand or by itself, it asks the project site whether a newer version of this add-on has been published. A bridge you have not started asks nothing. When it finds one, NVDA tells you once per NVDA run: "NVDA MCP Bridge", the version, "is available".
+
+#### How it works?
+
+Only a version that works with your server is offered: one that speaks the same wire protocol version, and a pre-release only while you are running one.
+
+In the dialog, **Check for updates now** asks at once, and the Updates field says what it found. **Install update** downloads the add-on, refuses it unless its checksum matches the one the project published, and hands it to NVDA, which asks you to confirm the installation and to restart, exactly as when you open an add-on file yourself.
+
+To stop the bridge asking when it starts, untick **Check for updates when the bridge starts**. The list it reads is `https://marlon-sousa.com/screen-readers-mcp/releases.json`.
 
 ### Connection modes
 

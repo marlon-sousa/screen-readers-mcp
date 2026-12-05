@@ -11,6 +11,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "surface": "node scripts/surface.mjs",
+    "releases": "node scripts/releases.mjs",
     "check": "astro check",
     "contrast": "node scripts/contrast.mjs",
     "build:strict": "node scripts/build-strict.mjs",
@@ -18,7 +19,7 @@
     "a11y": "node scripts/a11y.mjs",
     "layout": "node scripts/layout.mjs",
     "test": "node --test scripts/test.mjs",
-    "verify": "npm run surface && npm test && npm run check && npm run contrast && npm run build:strict && npm run pages && npm run a11y && npm run layout"
+    "verify": "npm run surface && npm run releases && npm test && npm run check && npm run contrast && npm run build:strict && npm run pages && npm run a11y && npm run layout"
   },
   "dependencies": {
     "@shikijs/rehype": "4.4.3",

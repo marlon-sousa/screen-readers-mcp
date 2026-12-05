@@ -15,8 +15,10 @@ addon_info = AddonInfo(
 The add-on is inert until a session connects: it never swaps your synthesizer or installs hooks with side effects while idle, so it is safe to leave permanently installed. Pair it with the nvda-mcp server (see the add-on documentation for setup)."""
 	),
 	# Translators: what's new text for this add-on version shown in add-on store.
-	addon_changelog=_("""First release."""),
-	addon_version="0.1.0-alpha.1",
+	addon_changelog=_(
+		"""The first published release. New since 0.1.0-alpha.1: each time the bridge starts, it asks the project site whether a newer version is published and tells you once; its dialog can check at any time and install the update after verifying it. A setting turns the check off."""
+	),
+	addon_version="0.1.0-alpha.2",
 	addon_author="Marlon Brandão de Sousa <marlon.bsousa@gmail.com>",
 	addon_url="https://github.com/marlon-sousa/screen-readers-mcp",
 	addon_sourceURL="https://github.com/marlon-sousa/screen-readers-mcp",

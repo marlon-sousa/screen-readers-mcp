@@ -20,9 +20,11 @@ name: Release server
 # published rather than merely that a constant was edited.
 #
 # Runs on windows-latest, natively, for the same reason: a cross-compiled binary
-# cannot be asked what version it is. Windows is also the only host that matters
-# today, since the one bridge that exists runs inside NVDA -- other targets are
-# entry 12b's business, along with the .mcpb bundle and the umbrella installer.
+# cannot be asked what version it is. The Windows x64 program is the one asked;
+# the other five targets are cross-compiled from the same tree in the same step
+# (spec 0062), so the answer holds for them too. Each ships as an archive -- zip
+# on Windows, tar.gz elsewhere -- with SHA256SUMS.txt and the release.json the
+# site's feed is built from.
 #
 # Published as a DRAFT on purpose: replacing a bad asset once something links to
 # its download URL is painful. Review the draft, then publish.
@@ -104,17 +106,12 @@ jobs:
         working-directory: server
         run: go test -tags conformance -count=1 ./tests/conformance/
 
-      # CGO_ENABLED=0: one statically linked file that runs with no runtime
-      # installed, which is the whole reason this component is in Go.
-      - name: Build the binary
-        working-directory: server
+      # CGO_ENABLED=0, set by the script: one statically linked file per
+      # platform that runs with no runtime installed, which is the whole reason
+      # this component is in Go.
+      - name: Build and archive every platform
         shell: bash
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          VERSION="${{ steps.tag.outputs.version }}"
-          mkdir -p dist
-          go build -trimpath -o "dist/screenreader-mcp-${VERSION}-windows-amd64.exe" ./cmd/screenreader-mcp
+        run: python scripts/release_server.py --version "${{ steps.tag.outputs.version }}" --out server/dist
 
       # Spec 0012's rule, rendered for Go: ask the ARTIFACT what version it is.
       # A constant that was edited but not rebuilt, or a tag pushed against the
@@ -124,7 +121,7 @@ jobs:
         shell: bash
         run: |
           VERSION="${{ steps.tag.outputs.version }}"
-          BINARY="dist/screenreader-mcp-${VERSION}-windows-amd64.exe"
+          BINARY="dist/build/windows-amd64/screenreader-mcp.exe"
           REPORTED="$("./$BINARY" --version | tr -d '\r\n')"
           if [ "$REPORTED" != "$VERSION" ]; then
             echo "::error::Tag says $VERSION but the built binary reports $REPORTED."
@@ -147,7 +144,7 @@ jobs:
           {
             printf '# screenreader-mcp %s\n\n' "$VERSION"
             printf 'The MCP server half of this repository: an MCP client speaks MCP over stdio to this binary, and this binary speaks JSON lines to one screen-reader bridge, over a local named pipe on the same computer or over TLS to a bridge on another one.\n\n'
-            printf 'Statically linked, no runtime required. Point your MCP host at it with no arguments -- it ships knowing where our bridges listen.\n\n'
+            printf 'One archive per platform: a zip for Windows, a tar.gz for Linux and macOS, each holding the program, statically linked with no runtime required, its README and its licence. Extract it over an older copy to upgrade. Point your MCP host at the program with no arguments -- it ships knowing where our bridges listen. SHA256SUMS.txt lists the checksum of every archive.\n\n'
             printf -- '---\n\n'
             printf 'Speaks **wire protocol version %s**. Pair this server with any bridge that speaks the same protocol version — the component version numbers do not need to match.\n' "$PROTOCOL"
           } > "$NOTES"
@@ -160,13 +157,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION="${{ steps.tag.outputs.version }}"
-          ASSET="server/dist/screenreader-mcp-${VERSION}-windows-amd64.exe"
-          if [ ! -f "$ASSET" ]; then
-            echo "::error::Expected asset $ASSET was not produced by the build."
+          shopt -s nullglob
+          ASSETS=(server/dist/screenreader-mcp-"${VERSION}"-*.zip server/dist/screenreader-mcp-"${VERSION}"-*.tar.gz)
+          if [ "${#ASSETS[@]}" -ne 6 ] || [ ! -f server/dist/SHA256SUMS.txt ] || [ ! -f server/dist/release.json ]; then
+            echo "::error::Expected six archives, SHA256SUMS.txt and release.json; the build produced:"
             ls -l server/dist || true
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" "$ASSET" \
+          gh release create "$GITHUB_REF_NAME" "${ASSETS[@]}" server/dist/SHA256SUMS.txt server/dist/release.json \
             --draft \
             ${{ steps.tag.outputs.prerelease }} \
             --verify-tag \

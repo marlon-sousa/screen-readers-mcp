@@ -7,18 +7,24 @@ package wiring
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters"
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/bridge"
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/credentials"
 	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/discovery"
 	mcpadapter "github.com/marlon-sousa/screen-readers-mcp/server/adapters/mcp"
+	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/releases"
+	"github.com/marlon-sousa/screen-readers-mcp/server/adapters/wire"
 	"github.com/marlon-sousa/screen-readers-mcp/server/config"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/controllers"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/controllers/tools"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/entities"
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/ports"
+	"github.com/marlon-sousa/screen-readers-mcp/server/version"
 )
+
+const updateCheckLimit = 5 * time.Second
 
 type Options struct {
 	ConfigPath string
@@ -29,6 +35,8 @@ type Options struct {
 	UserDir string
 
 	Verbose bool
+
+	NoUpdateCheck bool
 }
 
 type Server struct {
@@ -41,6 +49,9 @@ type Server struct {
 	Probe ports.EndpointProbe
 
 	Dialer ports.SessionDialer
+
+	// Updates is nil when the update check is turned off.
+	Updates *controllers.UpdateCheck
 
 	Clock ports.Clock
 	Log   ports.Log
@@ -75,8 +86,16 @@ func Build(opts Options) (*Server, error) {
 
 	connection := controllers.NewConnection(endpoints, probe, dialer, clock, log)
 
+	// A nil *UpdateCheck inside the interface would not compare equal to nil, so the source stays unset instead.
+	var updates *controllers.UpdateCheck
+	var updateSource tools.UpdateSource
+	if !opts.NoUpdateCheck {
+		updates = NewUpdateCheck()
+		updateSource = updates
+	}
+
 	mcpServer.Bind(
-		tools.NewDispatcher(registry, connection, clock, log, entities.NewSessionRecord()),
+		tools.NewDispatcher(registry, connection, clock, log, entities.NewSessionRecord(), updateSource),
 		connection,
 		controllers.NewReaderGuidance(connection),
 	)
@@ -87,9 +106,16 @@ func Build(opts Options) (*Server, error) {
 		Endpoints:  endpoints,
 		Probe:      probe,
 		Dialer:     dialer,
+		Updates:    updates,
 		Clock:      clock,
 		Log:        log,
 	}, nil
+}
+
+// NewUpdateCheck reads the project site's release feed over HTTPS.
+func NewUpdateCheck() *controllers.UpdateCheck {
+	feed := releases.NewFeed(releases.HTTPFetcher{}, releases.FeedURL)
+	return controllers.NewUpdateCheck(feed, version.Version, wire.ProtocolVersion)
 }
 
 // userLayer degrades to no user file and environment-only credentials on a host with no configuration directory,
@@ -113,6 +139,10 @@ func (s *Server) Run(ctx context.Context) error {
 	heartbeat := make(chan struct{})
 	go s.Connection.RunHeartbeat(heartbeat)
 
+	if s.Updates != nil {
+		go s.checkForUpdates(ctx)
+	}
+
 	defer func() {
 		close(heartbeat)
 		s.Connection.Close()
@@ -120,4 +150,12 @@ func (s *Server) Run(ctx context.Context) error {
 
 	s.Log.Infof("serving MCP over stdio; %d reader(s) configured", len(s.Endpoints.Readers()))
 	return s.MCP.Run(ctx)
+}
+
+func (s *Server) checkForUpdates(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, updateCheckLimit)
+	defer cancel()
+	if err := s.Updates.Run(ctx); err != nil {
+		s.Log.Debugf("update check did not finish: %v", err)
+	}
 }
