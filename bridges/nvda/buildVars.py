@@ -16,7 +16,7 @@ The add-on is inert until a session connects: it never swaps your synthesizer or
 	),
 	# Translators: what's new text for this add-on version shown in add-on store.
 	addon_changelog=_(
-		"""New in 0.1.0-alpha.3: the bridge asks you before every session starts, saying where the agent is and whether the session is silent or live, and nothing happens to NVDA until you allow it; a new setting, Accept connections without asking, turns this off, and marking the machine unattended does too. This needs screenreader-mcp 0.1.0-alpha.3 or later. The bridge's dialog also checks for updates when it opens while the bridge runs, and the setting is now called Check for updates automatically."""
+		"""New in 0.1.0-alpha.3: the bridge asks you before every session starts, with two high beeps and a dialog saying where the agent is and whether the session is silent or live, and nothing happens to NVDA until you allow it; focus starts in a read-only field holding the question, so a stray key answers nothing; a new setting, Accept connections without asking, turns this off, and marking the machine unattended does too. This needs screenreader-mcp 0.1.0-alpha.3 or later. The bridge's dialog also checks for updates when it opens while the bridge runs, and the setting is now called Check for updates automatically."""
 	),
 	addon_version="0.1.0-alpha.3",
 	addon_author="Marlon Brandão de Sousa <marlon.bsousa@gmail.com>",

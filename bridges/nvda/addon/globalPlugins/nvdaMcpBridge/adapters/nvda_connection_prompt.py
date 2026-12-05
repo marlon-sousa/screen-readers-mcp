@@ -16,10 +16,16 @@ from logHandler import log
 
 from ..domain.ports.connection_prompt import ConnectionPrompt, ConnectionQuestion, PromptAnswer, PromptClosed
 from ..views.connection_prompt_dialog import ConnectionPromptDialog
+from .ports.cued_speech import Cue, CuedSpeech
+
+_ATTENTION_HZ = 988
+_ATTENTION_MS = 120
+_ATTENTION_GAP_MS = 120
 
 
 class NvdaConnectionPrompt(ConnectionPrompt):
-	def __init__(self) -> None:
+	def __init__(self, cued_speech: CuedSpeech) -> None:
+		self._cued_speech = cued_speech
 		self._lock = threading.Lock()
 		self._view: ConnectionPromptDialog | None = None
 		self._answer: PromptAnswer | None = None
@@ -53,6 +59,9 @@ class NvdaConnectionPrompt(ConnectionPrompt):
 				return
 			view = ConnectionPromptDialog(gui.mainFrame, question)
 			self._view = view
+		self._cued_speech.play(
+			Cue((), hz=_ATTENTION_HZ, second_hz=_ATTENTION_HZ, ms=_ATTENTION_MS, gap_ms=_ATTENTION_GAP_MS)
+		)
 		gui.mainFrame.prePopup()
 		try:
 			view.ShowModal()

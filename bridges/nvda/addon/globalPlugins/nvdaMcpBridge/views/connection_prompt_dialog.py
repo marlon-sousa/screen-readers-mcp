@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import wx
 from gui import guiHelper
+from wx.lib.expando import ExpandoTextCtrl
 
 from .. import protocol
 from ..adapters.ports.transport import LOCAL_PEER
@@ -55,16 +56,20 @@ class ConnectionPromptDialog(wx.Dialog):
 		self.allowed = False
 
 		helper = guiHelper.BoxSizerHelper(self, orientation=wx.VERTICAL)
-		# NVDA speaks a static text that labels no control as the dialog's text when the dialog opens.
-		text = wx.StaticText(self, label=question_text(question))
-		text.Wrap(self.FromDIP(500))
-		helper.addItem(text)
+		# Translators: Label of the read-only field holding the question, where focus starts.
+		request = helper.addLabeledControl(
+			_("Request:"),
+			ExpandoTextCtrl,
+			value=question_text(question),
+			style=wx.TE_READONLY,
+			size=(self.FromDIP(500), -1),
+		)
 
 		buttons = guiHelper.ButtonHelper(wx.HORIZONTAL)
 		# Translators: Button that lets the agent's session start.
 		allow = buttons.addButton(self, id=wx.ID_OK, label=_("&Allow"))
 		# Translators: Button that refuses the agent's session.
-		buttons.addButton(self, id=wx.ID_CANCEL, label=_("&Refuse"))
+		refuse = buttons.addButton(self, id=wx.ID_CANCEL, label=_("&Refuse"))
 		helper.addDialogDismissButtons(buttons, separated=True)
 		self.SetEscapeId(wx.ID_CANCEL)
 		allow.Bind(wx.EVT_BUTTON, self._on_allow)
@@ -73,11 +78,25 @@ class ConnectionPromptDialog(wx.Dialog):
 		sizer.Add(helper.sizer, border=10, flag=wx.ALL | wx.EXPAND, proportion=1)
 		sizer.Fit(self)
 		self.SetSizer(sizer)
-		allow.SetFocus()
+		# A key already on its way when the dialog takes the foreground must press no button.
+		refuse.SetDefault()
+		self._request = request
+		request.SetFocus()
+		# Alt+Tab back to this dialog leaves no control focused, so each activation returns to the question.
+		self.Bind(wx.EVT_ACTIVATE, self._on_activate)
 
 	def cancel(self) -> None:
 		if self.IsModal():
 			self.EndModal(wx.ID_CANCEL)
+
+	def _on_activate(self, evt: wx.ActivateEvent) -> None:
+		if evt.GetActive():
+			wx.CallAfter(self._focus_request)
+		evt.Skip()
+
+	def _focus_request(self) -> None:
+		if self and self.IsModal():
+			self._request.SetFocus()
 
 	def _on_allow(self, evt: wx.CommandEvent) -> None:
 		self.allowed = True

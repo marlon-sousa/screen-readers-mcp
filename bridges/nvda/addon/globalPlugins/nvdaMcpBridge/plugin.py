@@ -216,7 +216,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				bridge_version=bridge_version,
 				silence_cap=silence_cap,
 				attended=not unattended,
-				connection_prompt=NvdaConnectionPrompt() if asks else None,
+				connection_prompt=NvdaConnectionPrompt(self._cued_speech) if asks else None,
 			)
 
 		self._server = BridgeServer(

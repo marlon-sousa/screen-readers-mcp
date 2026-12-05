@@ -100,7 +100,7 @@ State changes are announced as they happen — "Bridge started", "Bridge stopped
 
 ### Allowing a session
 
-Before an agent's session starts, the bridge asks you. A dialog, "NVDA MCP Bridge: allow this session?", says where the agent is — this computer, or the address it connected from — whether the session is silent or live, and whom the agent stands in for. Press **Allow** to let it start, or **Refuse**, or Escape, to turn it away. Nothing happens to NVDA until you answer: a silent session does not silence anything before you allow it.
+Before an agent's session starts, the bridge asks you. Two high beeps sound, and a dialog, "NVDA MCP Bridge: allow this session?", says where the agent is — this computer, or the address it connected from — whether the session is silent or live, and whom the agent stands in for. Focus starts in a read-only field holding that question, where Enter and Space do nothing, so a key you were already pressing in another window cannot answer it. Tab to **Allow**, or press Alt+A, to let the session start; Tab to **Refuse**, press Alt+R or press Escape to turn it away. Nothing happens to NVDA until you answer: a silent session does not silence anything before you allow it.
 
 #### How it works?
 

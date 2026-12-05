@@ -57,7 +57,25 @@ the machine allowed, and it costs one keystroke.
    to control NVDA in silent mode, as a user. While the session lasts you will
    not hear NVDA; NVDA+control+shift+a then P ends it at any time."* Live mode
    says instead that NVDA keeps speaking while the agent works. Two buttons,
-   **Allow** and **Refuse**; focus starts on Allow, and Escape refuses.
+   **Allow** and **Refuse**. The question is in a read-only, multi-line field
+   labelled "Request:", and **focus starts there, on no button**: Enter and
+   Space do nothing in it, so reaching a button takes Tab or its accelerator
+   (Alt+A, Alt+R). Refuse is the default button, Enter presses whichever
+   button has focus, and Escape refuses. Whenever the dialog is brought back to
+   the front — Alt+Tab from another window — focus returns to that field, so
+   switching back can never land a stray key on a button. A double knock at
+   988 Hz plays as the dialog appears, so the person notices it even while working in another
+   window.
+
+   *Amended in conversation during the live checklist, 2026-12-05.* Focus
+   first started on Allow. The first live run was accepted by the Enter that
+   sent the maintainer's chat message: it arrived about 20 ms after the dialog
+   took the foreground, before NVDA had spoken its title, so a keystroke
+   already on its way answered a question nobody had heard. Two remedies were
+   tried and dropped in the same conversation — a one-second delay on Allow,
+   and focus starting on Refuse — because the maintainer wanted a stray key to
+   press no button at all, while Enter keeps pressing a button the person
+   chose to focus. The knock was added at the same time.
 5. **The person has 60 seconds.** Unanswered, the prompt closes and NVDA says
    that the session was refused because nobody answered.
 6. **Accepting is the announcement.** A session the person allowed starts with
