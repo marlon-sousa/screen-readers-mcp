@@ -65,6 +65,18 @@ def test_a_failed_check_keeps_the_previous_answer() -> None:
 	with pytest.raises(FeedUnavailable):
 		world.check.check()
 	assert world.check.update is not None
+	assert world.check.failed
+
+
+def test_a_check_that_answers_clears_the_failure() -> None:
+	world = _World(_release())
+	world.feed.unavailable = "offline"
+	with pytest.raises(FeedUnavailable):
+		world.check.check()
+	assert world.check.failed and not world.check.checked
+	world.feed.unavailable = None
+	world.check.check()
+	assert not world.check.failed
 
 
 def test_an_update_is_announced_once_per_version() -> None:

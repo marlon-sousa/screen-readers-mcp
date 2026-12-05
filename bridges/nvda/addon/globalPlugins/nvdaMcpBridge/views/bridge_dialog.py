@@ -124,7 +124,8 @@ class BridgeDialog(wx.Dialog):
 		self._event_bus = event_bus
 		self._tls = tls
 		self._updates = updates
-		self._update_failed = False
+		# A pressed button stays enabled while it works: disabling it would move focus to the next control.
+		self._update_busy = False
 
 		self._plugin: GlobalPlugin | None = None
 
@@ -315,7 +316,7 @@ class BridgeDialog(wx.Dialog):
 			return _("version {latest} is available; this is {current}").format(
 				latest=update.release.version, current=update.current
 			)
-		if self._update_failed:
+		if self._updates.failed:
 			# Translators: The Updates field's value when the list of releases could not be read.
 			return _("could not check; NVDA's log says why")
 		if self._updates.checked:
@@ -547,7 +548,9 @@ class BridgeDialog(wx.Dialog):
 		self._config.set_check_updates(self._check_updates_cb.GetValue())
 
 	def _on_check_for_updates(self, evt: wx.CommandEvent) -> None:
-		self._check_btn.Disable()
+		if self._update_busy:
+			return
+		self._update_busy = True
 		# Translators: The Updates field's value while the project site is being asked.
 		self._update_status.ChangeValue(_("checking…"))
 		threading.Thread(target=self._check_in_background, name="nvdaMcpBridge-update", daemon=True).start()
@@ -555,22 +558,21 @@ class BridgeDialog(wx.Dialog):
 	def _check_in_background(self) -> None:
 		try:
 			self._updates.check()
-			failed = False
 		except FeedUnavailable as error:
 			log.info(f"nvdaMcpBridge: could not check for updates: {error}")
-			failed = True
-		wx.CallAfter(self._checked, failed)
+		wx.CallAfter(self._checked)
 
-	def _checked(self, failed: bool) -> None:
+	def _checked(self) -> None:
 		if not self:
 			return
-		self._update_failed = failed
+		self._update_busy = False
 		self._show_update()
-		self._check_btn.Enable()
 		ui.message(self._update_text())
 
 	def _on_install_update(self, evt: wx.CommandEvent) -> None:
-		self._install_btn.Disable()
+		if self._update_busy:
+			return
+		self._update_busy = True
 		# Translators: The Updates field's value while the newer bridge is downloaded.
 		self._update_status.ChangeValue(_("downloading…"))
 		ui.message(self._update_status.GetValue())
@@ -590,6 +592,7 @@ class BridgeDialog(wx.Dialog):
 	def _installed(self, refused: str | None) -> None:
 		if not self:
 			return
+		self._update_busy = False
 		self._show_update()
 		if refused is None:
 			# Translators: Spoken when the newer bridge was downloaded and checked; NVDA's own add-on

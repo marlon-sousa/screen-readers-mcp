@@ -10,6 +10,8 @@ import hashlib
 import threading
 from typing import TYPE_CHECKING, Final
 
+from ..ports.release_feed import FeedUnavailable
+
 if TYPE_CHECKING:
 	from ..entities.release import Update
 	from ..ports.addon_installer import AddonInstaller
@@ -44,20 +46,33 @@ class UpdateCheck:
 		self._protocol = protocol
 		self._lock = threading.Lock()
 		self._checked = False
+		self._failed = False
 		self._update: Update | None = None
 		self._announced: str | None = None
 
 	def check(self) -> Update | None:
 		"""None when this bridge is current; raises FeedUnavailable and keeps the previous answer."""
-		update = self._feed.fetch().update_for(COMPONENT, self._version, self._protocol)
+		try:
+			releases = self._feed.fetch()
+		except FeedUnavailable:
+			with self._lock:
+				self._failed = True
+			raise
+		update = releases.update_for(COMPONENT, self._version, self._protocol)
 		with self._lock:
-			self._checked, self._update = True, update
+			self._checked, self._failed, self._update = True, False, update
 		return update
 
 	@property
 	def checked(self) -> bool:
 		with self._lock:
 			return self._checked
+
+	@property
+	def failed(self) -> bool:
+		"""Whether the last check could not read the release list."""
+		with self._lock:
+			return self._failed
 
 	@property
 	def update(self) -> Update | None:
