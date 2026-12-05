@@ -232,6 +232,47 @@ func TestDialReportsAProtocolMismatchAndStopsTrying(t *testing.T) {
 	}
 }
 
+func TestADeclinedSessionStopsTryingAndKeepsItsCode(t *testing.T) {
+	declining := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		HelloRefusal: &testsupport.Refusal{
+			Code:    wire.ErrorCodeDeclined,
+			Message: "The person at the reader declined this session.",
+			Data:    map[string]string{"by": "person"},
+		},
+	})
+	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{
+		"local:nvdaMcpBridge": declining,
+		"tls:127.0.0.1:8765":  other,
+	})
+
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge", "tls:127.0.0.1:8765")
+	_, err := handshake.Dial(reader, silent())
+
+	var answered *bridge.BridgeError
+	if !errors.As(err, &answered) {
+		t.Fatalf("Dial error = %v, want a *bridge.BridgeError", err)
+	}
+	if answered.FailureCode() != "declined" || answered.FailureDetails()["by"] != "person" {
+		t.Errorf("code %q, details %v; want declined by person", answered.FailureCode(), answered.FailureDetails())
+	}
+	if len(other.Received()) != 0 {
+		t.Error("the second endpoint was dialed after the person declined")
+	}
+}
+
+func TestAHelloAnsweredAfterAPendingFrameEstablishesTheSession(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		HelloPending: &wire.Pending{Reason: "awaitingPerson", Seconds: 60},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:nvdaMcpBridge": fake})
+
+	reader := testsupport.Reader(t, "nvda", "local:nvdaMcpBridge")
+	if _, err := handshake.Dial(reader, silent()); err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+}
+
 func TestDialRefusesToInventACaptureMode(t *testing.T) {
 	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
 	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:reader": fake})

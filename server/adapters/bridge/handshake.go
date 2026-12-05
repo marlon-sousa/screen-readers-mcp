@@ -68,7 +68,9 @@ func isFinalAnswer(err error) bool {
 	var refused *RefusedError
 	var pin *entities.PinMismatchError
 	var closed *ClosedAtOnceError
-	return errors.As(err, &mismatch) || errors.As(err, &refused) || errors.As(err, &pin) || errors.As(err, &closed)
+	var answered *BridgeError
+	return errors.As(err, &mismatch) || errors.As(err, &refused) || errors.As(err, &pin) || errors.As(err, &closed) ||
+		errors.As(err, &answered)
 }
 
 // dialOne opens one endpoint and completes the handshake over it.

@@ -30,6 +30,7 @@ from .adapters.json_release_feed import JsonReleaseFeed
 from .adapters.nvda_adapter_factory import NvdaAdapterFactory
 from .adapters.nvda_addon_installer import NvdaAddonInstaller
 from .adapters.nvda_announcer import NvdaAnnouncer
+from .adapters.nvda_connection_prompt import NvdaConnectionPrompt
 from .adapters.nvda_cue_output import NvdaCueOutput, speak_past_capture
 from .adapters.nvda_gesture_resolver import NvdaGestureResolver
 from .adapters.nvda_log import NvdaLog
@@ -195,6 +196,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			# Re-read on every connection, so a dialog change takes effect on the next session.
 			# attended and silence_cap come from one read so they cannot drift apart.
 			unattended = self._config.get_unattended()
+			asks = not unattended and not self._config.get_auto_accept()
 			silence_cap = SilenceCapPolicy.from_settings(
 				unattended=unattended,
 				warn_after=self._config.get_silence_warn_seconds(),
@@ -214,6 +216,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				bridge_version=bridge_version,
 				silence_cap=silence_cap,
 				attended=not unattended,
+				connection_prompt=NvdaConnectionPrompt() if asks else None,
 			)
 
 		self._server = BridgeServer(

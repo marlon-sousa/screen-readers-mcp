@@ -16,9 +16,9 @@ The add-on is inert until a session connects: it never swaps your synthesizer or
 	),
 	# Translators: what's new text for this add-on version shown in add-on store.
 	addon_changelog=_(
-		"""The first published release. New since 0.1.0-alpha.1: each time the bridge starts, it asks the project site whether a newer version is published and tells you once; its dialog can check at any time and install the update after verifying it. A setting turns the check off."""
+		"""New in 0.1.0-alpha.3: the bridge asks you before every session starts, saying where the agent is and whether the session is silent or live, and nothing happens to NVDA until you allow it; a new setting, Accept connections without asking, turns this off, and marking the machine unattended does too. This needs screenreader-mcp 0.1.0-alpha.3 or later. The bridge's dialog also checks for updates when it opens while the bridge runs, and the setting is now called Check for updates automatically."""
 	),
-	addon_version="0.1.0-alpha.2",
+	addon_version="0.1.0-alpha.3",
 	addon_author="Marlon Brandão de Sousa <marlon.bsousa@gmail.com>",
 	addon_url="https://github.com/marlon-sousa/screen-readers-mcp",
 	addon_sourceURL="https://github.com/marlon-sousa/screen-readers-mcp",

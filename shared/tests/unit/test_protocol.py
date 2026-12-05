@@ -139,7 +139,12 @@ def test_to_dict_round_trips_params() -> None:
 
 def test_to_dict_recurses_nested() -> None:
 	r = p.Response(id=1, error=p.ErrorInfo(message="bad"))
-	assert p.to_dict(r) == {"id": 1, "result": None, "error": {"message": "bad", "code": None, "data": {}}, "pending": None}
+	assert p.to_dict(r) == {
+		"id": 1,
+		"result": None,
+		"error": {"message": "bad", "code": None, "data": {}},
+		"pending": None,
+	}
 
 
 def test_to_dict_rejects_dataclass_type() -> None:

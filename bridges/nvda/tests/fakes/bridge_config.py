@@ -17,6 +17,7 @@ class FakeBridgeConfig(BridgeConfig):
 		mode: ConnectionMode = DEFAULT,
 		auto_start: bool = False,
 		check_updates: bool = True,
+		auto_accept: bool = False,
 		unattended: bool = False,
 		warn_seconds: float = DEFAULT_WARN_AFTER,
 		lift_seconds: float = DEFAULT_LIFT_AFTER,
@@ -28,6 +29,7 @@ class FakeBridgeConfig(BridgeConfig):
 		self._mode = mode
 		self._auto_start = auto_start
 		self._check_updates = check_updates
+		self._auto_accept = auto_accept
 		self._unattended = unattended
 		self._warn_seconds = warn_seconds
 		self._lift_seconds = lift_seconds
@@ -54,6 +56,12 @@ class FakeBridgeConfig(BridgeConfig):
 
 	def set_check_updates(self, value: bool) -> None:
 		self._check_updates = value
+
+	def get_auto_accept(self) -> bool:
+		return self._auto_accept
+
+	def set_auto_accept(self, value: bool) -> None:
+		self._auto_accept = value
 
 	def get_unattended(self) -> bool:
 		return self._unattended

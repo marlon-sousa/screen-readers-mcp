@@ -1,6 +1,6 @@
 # 0063 — The person at the reader accepts each session
 
-Status: **proposed 2026-12-05**, awaiting review. Board entry **11.45**,
+Status: **agreed in conversation 2026-12-05**. Board entry **11.45**,
 outside the lanes: it changes the wire contract, the server and the NVDA
 bridge. It ships with **11.46**, the amendment to
 [spec 0062](0062-releases-a-site-can-list-and-a-program-can-check.md) that makes

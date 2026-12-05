@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"time"
 
 	adapterports "github.com/marlon-sousa/screen-readers-mcp/server/adapters/ports"
 )
@@ -18,6 +19,7 @@ import (
 type step struct {
 	data []byte
 	err  error
+	idle time.Duration
 }
 
 type FakeTransport struct {
@@ -45,6 +47,13 @@ func (t *FakeTransport) QueueRead(data []byte) {
 
 func (t *FakeTransport) QueueLine(line string) {
 	t.QueueRead([]byte(line + "\n"))
+}
+
+// QueueIdle makes the reads that reach it idle until d of fake time has passed.
+func (t *FakeTransport) QueueIdle(d time.Duration) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.steps = append(t.steps, step{idle: d})
 }
 
 func (t *FakeTransport) QueueEOF() {
@@ -77,6 +86,18 @@ func (t *FakeTransport) Read(p []byte) (int, error) {
 		return 0, os.ErrDeadlineExceeded
 	}
 	next := t.steps[0]
+	if next.idle > 0 {
+		t.steps[0].idle -= adapterports.PollInterval
+		if t.steps[0].idle <= 0 {
+			t.steps = t.steps[1:]
+		}
+		clock := t.clock
+		t.mu.Unlock()
+		if clock != nil {
+			clock.Advance(adapterports.PollInterval)
+		}
+		return 0, os.ErrDeadlineExceeded
+	}
 	if next.err != nil {
 		t.steps = t.steps[1:]
 		t.mu.Unlock()

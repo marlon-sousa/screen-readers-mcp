@@ -177,7 +177,7 @@ the site takes from GitHub, plus `"component"`.
 
 ## Part 5 — amendment: the dialog checks when it opens
 
-Proposed 2026-12-05, awaiting review. Board entry **11.46**, shipped with
+Agreed in conversation 2026-12-05. Board entry **11.46**, shipped with
 [spec 0063](0063-the-person-at-the-reader-accepts-each-session.md) as
 0.1.0-alpha.3. Found live on alpha.2: NVDA had started before the feed was
 published, so the dialog went on saying "could not check" from the check at

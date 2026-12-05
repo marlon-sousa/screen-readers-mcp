@@ -16,4 +16,6 @@ class TeardownReason(enum.Enum):
 	HEARTBEAT_TIMEOUT = "heartbeat-timeout"
 	INACTIVITY_TIMEOUT = "inactivity-timeout"
 	HANDSHAKE_FAILED = "handshake-failed"
+	#: The person refused the session, or nobody answered the prompt.
+	DECLINED = "declined"
 	EXTERNAL = "external"

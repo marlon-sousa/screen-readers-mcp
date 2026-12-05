@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ... import protocol
+from ..entities.connection_wait import ConnectionWait, WaitOutcome
 from ..entities.silence_cap import (
 	ATTENDED_DEFAULT,
 	SilenceCap,
@@ -21,6 +22,7 @@ from ..entities.silence_cap import (
 )
 from ..ports.announcer import SilenceNotice
 from ..ports.config_accessor import ConfigError
+from ..ports.connection_prompt import ConnectionQuestion, PromptAnswer, PromptClosed
 from ..ports.gesture_sender import GestureError
 from ..ports.message_channel import ChannelClosed, Timeout
 from ..ports.state_setter import StateSetError
@@ -31,6 +33,7 @@ from .teardown_reason import TeardownReason
 if TYPE_CHECKING:
 	from ..ports.announcer import Announcer
 	from ..ports.clock import Clock
+	from ..ports.connection_prompt import ConnectionPrompt
 	from ..ports.gesture_resolver import GestureResolver
 	from ..ports.log_capture import LogCapture
 	from ..ports.message_channel import MessageChannel
@@ -42,6 +45,9 @@ if TYPE_CHECKING:
 
 MAX_COMMAND_WINDOWS: int = 50
 
+#: How long the person has to allow or refuse a session.
+PROMPT_SECONDS: float = 60.0
+
 
 @dataclass(frozen=True)
 class SessionConfig:
@@ -52,6 +58,9 @@ class SessionConfig:
 	inactivity_timeout: float = 120.0
 	silence_cap: SilenceCapPolicy = ATTENDED_DEFAULT
 	attended: bool = True
+	#: The transport's peer, named to the person when they are asked.
+	peer: str = ""
+	prompt_seconds: float = PROMPT_SECONDS
 
 
 class _State(enum.Enum):
@@ -72,7 +81,9 @@ class Session:
 		log_capture: LogCapture,
 		user_prompter: UserPrompter,
 		gesture_resolver: GestureResolver,
+		connection_prompt: ConnectionPrompt | None = None,
 	) -> None:
+		"""``connection_prompt`` None starts every session without asking."""
 		self._channel = channel
 		self._transcript = transcript
 		self._clock = clock
@@ -80,6 +91,9 @@ class Session:
 		self._registry = registry
 		self._signals = signals
 		self._log_capture = log_capture
+		self._connection_prompt = connection_prompt
+		self._asking = False
+		self._person_allowed = False
 
 		self._ctx = SessionContext(
 			clock,
@@ -256,6 +270,9 @@ class Session:
 			self._reply_error(request.id, "session already established")
 			return
 
+		if pre_hello and self._connection_prompt is not None and not self._ask_person(request):
+			return
+
 		if handler.resets_inactivity:
 			self._last_command_time = self._clock.monotonic()
 
@@ -294,7 +311,89 @@ class Session:
 			self._state = _State.ESTABLISHED
 			self._arm_silence_cap()
 			# Guarded: a failed cue must not break the just-established session.
-			self._guard(lambda: self._signals.session_started(self._ctx.persona))
+			# A person who just allowed the session hears the tones alone; they know what they allowed.
+			persona = "" if self._person_allowed else self._ctx.persona
+			self._guard(lambda: self._signals.session_started(persona))
+
+	def _ask_person(self, request: protocol.Request) -> bool:
+		"""True when hello may go on: the person allowed it, or it is malformed and will fail by itself."""
+		prompt = self._connection_prompt
+		assert prompt is not None
+		try:
+			params = protocol.from_dict(protocol.HelloParams, request.params)
+		except protocol.ValidationError:
+			return True
+		seconds = self._config.prompt_seconds
+		question = ConnectionQuestion(
+			peer=self._config.peer, mode=params.mode, persona=params.persona, seconds=seconds
+		)
+		pending = protocol.Pending(reason=protocol.PendingReason.AWAITING_PERSON.value, seconds=seconds)
+		self._safe_write(protocol.Response(id=request.id, pending=pending))
+		try:
+			prompt.show(question)
+		except Exception as exc:
+			# A prompt nobody can see cannot be answered, and an unanswered prompt is a refusal.
+			self._transcript.note(f"hello: the prompt could not be shown: {exc}")
+			self._decline(request.id, WaitOutcome.UNANSWERED)
+			return False
+		self._asking = True
+		self._transcript.note(f"hello: asking the person whether {question.peer or 'this machine'} may start")
+		outcome = self._await_person(prompt, ConnectionWait(started=self._clock.monotonic(), seconds=seconds))
+		self._asking = False
+		self._transcript.note(f"hello: {outcome.value}")
+		if outcome is WaitOutcome.ALLOWED:
+			self._person_allowed = True
+			return True
+		if outcome is WaitOutcome.WITHDRAWN:
+			self._guard(lambda: prompt.close(PromptClosed.WITHDRAWN))
+			if self._reason is None:
+				self._reason = TeardownReason.CHANNEL_CLOSED
+			return False
+		if outcome is WaitOutcome.UNANSWERED:
+			self._guard(lambda: prompt.close(PromptClosed.UNANSWERED))
+		self._decline(request.id, outcome)
+		return False
+
+	def _await_person(self, prompt: ConnectionPrompt, wait: ConnectionWait) -> WaitOutcome:
+		while True:
+			self._absorb_external()
+			if self._reason is not None:
+				self._guard(lambda: prompt.close(PromptClosed.STOPPED))
+				return WaitOutcome.REFUSED
+			try:
+				answer = prompt.answer()
+			except Exception:
+				answer = PromptAnswer.REFUSE
+			allowed = None if answer is None else answer is PromptAnswer.ALLOW
+			outcome = wait.outcome(allowed, self._clock.monotonic())
+			if outcome is not None:
+				return outcome
+			try:
+				raw = self._channel.read_message()
+			except ChannelClosed:
+				gone = wait.outcome(allowed, self._clock.monotonic(), channel_open=False)
+				return gone if gone is not None else WaitOutcome.WITHDRAWN
+			except protocol.ValidationError:
+				continue
+			if not isinstance(raw, Timeout):
+				self._transcript.note("hello: a message arrived while the person was deciding; ignored")
+
+	def _decline(self, request_id: int, outcome: WaitOutcome) -> None:
+		if outcome is WaitOutcome.UNANSWERED:
+			by = protocol.DeclinedBy.TIMEOUT
+			message = (
+				"Nobody at the reader answered in time, so the session was not allowed. "
+				"Do not connect again until the human you work with agrees."
+			)
+		else:
+			by = protocol.DeclinedBy.PERSON
+			message = (
+				"The person at the reader refused this session. "
+				"Do not connect again until the human you work with agrees."
+			)
+		self._reply_error(request_id, message, protocol.ErrorCode.DECLINED, {"by": by.value})
+		if self._reason is None:
+			self._reason = TeardownReason.DECLINED
 
 	def _open_window(self, request_id: int, start_pos: int, captured_at: protocol.LogLevel) -> None:
 		windows = self._ctx.command_windows
@@ -311,6 +410,9 @@ class Session:
 		ctx = self._ctx
 		# First: once it has run, no message dialog can open on a session being torn down.
 		self._guard(ctx.end_conversation)
+		connection_prompt = self._connection_prompt
+		if self._asking and connection_prompt is not None:
+			self._guard(lambda: connection_prompt.close(PromptClosed.STOPPED))
 
 		# Never call speech_source.resume() here: it re-registers suppression, and if stop() then failed the
 		# tester would be left mute.

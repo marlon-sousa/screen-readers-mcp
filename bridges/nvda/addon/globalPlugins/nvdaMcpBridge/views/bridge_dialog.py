@@ -136,6 +136,7 @@ class BridgeDialog(wx.Dialog):
 		self._build_ui()
 		self._init_combo_from_config()
 		self._refresh()
+		self._check_on_open()
 
 		self._sub_token = self._event_bus.subscribe(BridgeEventType.SERVER_STATUS, self._on_server_status)
 
@@ -205,11 +206,23 @@ class BridgeDialog(wx.Dialog):
 		)
 		self._auto_start_cb.Bind(wx.EVT_CHECKBOX, self._on_auto_start_changed)
 
+		# Translators: Checkbox in the bridge dialog letting an agent's session start without the person
+		# being asked to allow it first.
+		self._auto_accept_cb = main_helper.addItem(
+			wx.CheckBox(self, label=_("Acc&ept connections without asking"))
+		)
+		self._auto_accept_cb.Bind(wx.EVT_CHECKBOX, self._on_auto_accept_changed)
+
 		# Kept off the wire so the agent cannot raise its own ceiling.
 		# Translators: Checkbox in the bridge dialog declaring that nobody is sitting
 		# at this machine, so a silent session is never interrupted to restore speech.
 		self._unattended_cb = main_helper.addItem(
-			wx.CheckBox(self, label=_("This machine is &unattended (no speech time limit)"))
+			wx.CheckBox(
+				self,
+				label=_(
+					"This machine is &unattended (no speech time limit; connections accepted without asking)"
+				),
+			)
 		)
 		self._unattended_cb.Bind(wx.EVT_CHECKBOX, self._on_unattended_changed)
 
@@ -238,9 +251,9 @@ class BridgeDialog(wx.Dialog):
 		self._quick_replies_btn.Bind(wx.EVT_BUTTON, self._on_quick_replies)
 
 		# Translators: Checkbox in the bridge dialog to ask the project site for a newer version of the
-		# bridge every time the bridge starts.
+		# bridge when the bridge starts and when this dialog opens while it runs.
 		self._check_updates_cb = main_helper.addItem(
-			wx.CheckBox(self, label=_("Chec&k for updates when the bridge starts"))
+			wx.CheckBox(self, label=_("Chec&k for updates automatically"))
 		)
 		self._check_updates_cb.Bind(wx.EVT_CHECKBOX, self._on_check_updates_changed)
 		# Translators: Label of the read-only field saying whether a newer version of the bridge is available.
@@ -437,10 +450,15 @@ class BridgeDialog(wx.Dialog):
 
 		self._auto_start_cb.SetValue(self._config.get_auto_start())
 
-		unattended = self._config.get_unattended()
+		self._show_unattended(self._config.get_unattended())
+
+	def _show_unattended(self, unattended: bool) -> None:
+		"""Unattended forces auto-accept on screen only; the stored choice comes back when it is unticked."""
 		self._unattended_cb.SetValue(unattended)
 		self._warn_spin.Enable(not unattended)
 		self._lift_spin.Enable(not unattended)
+		self._auto_accept_cb.SetValue(unattended or self._config.get_auto_accept())
+		self._auto_accept_cb.Enable(not unattended)
 
 	@staticmethod
 	def _announce_transition(old: ServerState | None, new: ServerState) -> None:
@@ -548,26 +566,38 @@ class BridgeDialog(wx.Dialog):
 		self._config.set_check_updates(self._check_updates_cb.GetValue())
 
 	def _on_check_for_updates(self, evt: wx.CommandEvent) -> None:
+		self._start_check(speak=True)
+
+	def _check_on_open(self) -> None:
+		"""A stopped bridge touches nothing, so only a running one checks when its dialog opens."""
+		if self._config.get_check_updates() and self._server.status.state is not ServerState.STOPPED:
+			self._start_check(speak=False)
+
+	def _start_check(self, *, speak: bool) -> None:
+		"""``speak`` says the answer aloud, for a check the person asked for; on opening, NVDA is reading."""
 		if self._update_busy:
 			return
 		self._update_busy = True
 		# Translators: The Updates field's value while the project site is being asked.
 		self._update_status.ChangeValue(_("checking…"))
-		threading.Thread(target=self._check_in_background, name="nvdaMcpBridge-update", daemon=True).start()
+		threading.Thread(
+			target=self._check_in_background, args=(speak,), name="nvdaMcpBridge-update", daemon=True
+		).start()
 
-	def _check_in_background(self) -> None:
+	def _check_in_background(self, speak: bool) -> None:
 		try:
 			self._updates.check()
 		except FeedUnavailable as error:
 			log.info(f"nvdaMcpBridge: could not check for updates: {error}")
-		wx.CallAfter(self._checked)
+		wx.CallAfter(self._checked, speak)
 
-	def _checked(self) -> None:
+	def _checked(self, speak: bool) -> None:
 		if not self:
 			return
 		self._update_busy = False
 		self._show_update()
-		ui.message(self._update_text())
+		if speak:
+			ui.message(self._update_text())
 
 	def _on_install_update(self, evt: wx.CommandEvent) -> None:
 		if self._update_busy:
@@ -612,8 +642,10 @@ class BridgeDialog(wx.Dialog):
 	def _on_unattended_changed(self, evt: wx.CommandEvent) -> None:
 		unattended = self._unattended_cb.GetValue()
 		self._config.set_unattended(unattended)
-		self._warn_spin.Enable(not unattended)
-		self._lift_spin.Enable(not unattended)
+		self._show_unattended(unattended)
+
+	def _on_auto_accept_changed(self, evt: wx.CommandEvent) -> None:
+		self._config.set_auto_accept(self._auto_accept_cb.GetValue())
 
 	def _on_thresholds_changed(self, evt: wx.SpinEvent) -> None:
 		"""Nudge rather than refuse: a spin control passes through crossed-over values."""
