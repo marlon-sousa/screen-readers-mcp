@@ -140,6 +140,9 @@ jobs:
         working-directory: site
         run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
       - name: poe site
+        env:
+          # Read by site/scripts/releases.mjs, for GitHub's list of published releases.
+          GITHUB_TOKEN: ${{ github.token }}
         run: uv run poe site
 
   nvda-bridge:

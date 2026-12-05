@@ -29,6 +29,12 @@ type ConnectionControl interface {
 	Verify() (ports.PingReport, error)
 }
 
+// UpdateSource is satisfied by domain/controllers/update_check.go.
+type UpdateSource interface {
+	// Updates is empty until the check has answered, and when everything is current.
+	Updates(reader, bridgeVersion string) []entities.Update
+}
+
 // Feature ports are reachable only through the accessor methods, so a gated tool cannot skip the feature check.
 type ToolContext struct {
 	Tool string
@@ -41,8 +47,18 @@ type ToolContext struct {
 	Clock ports.Clock
 	Log   ports.Log
 
+	// Updates is nil when the update check is turned off.
+	Updates UpdateSource
+
 	// Done closes when the agent abandons the call; nil never closes.
 	Done <-chan struct{}
+}
+
+func (c ToolContext) UpdatesFor(reader, bridgeVersion string) []entities.Update {
+	if c.Updates == nil {
+		return nil
+	}
+	return c.Updates.Updates(reader, bridgeVersion)
 }
 
 func (c ToolContext) Session() (entities.ReaderSession, error) {

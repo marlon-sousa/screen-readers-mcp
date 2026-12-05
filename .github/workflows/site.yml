@@ -1,12 +1,14 @@
 name: Site
 
 # Publishes the project site, https://marlon-sousa.com/screen-readers-mcp/, to
-# GitHub Pages (spec 0059). Merging to main publishes nothing and neither does a
-# release: the site goes out when a person pushes to the `site` branch --
+# GitHub Pages (spec 0059). Merging to main publishes nothing: the site goes out
+# when a person pushes to the `site` branch --
 #
 #     git push origin main:site
 #
 # -- or presses Run on this workflow, which publishes the branch it is run on.
+# Publishing a release runs it on `site` too (site-on-release.yml), so Downloads
+# and /releases.json list the release while the pages stay as they were.
 # The whole check suite runs before anything is deployed, so a page that fails
 # its checks never goes out.
 #
@@ -47,6 +49,9 @@ jobs:
         run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
       - name: Build the site and run every check
         working-directory: site
+        env:
+          # Read by scripts/releases.mjs, for GitHub's list of published releases.
+          GITHUB_TOKEN: ${{ github.token }}
         run: npm run verify
       - uses: actions/upload-pages-artifact@v3
         with:

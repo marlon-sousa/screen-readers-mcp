@@ -1,12 +1,13 @@
 # nvdaMcpBridge views -- BridgeDialog: the bridge control UI (NVDA Tools menu).
 # Copyright (C) 2026 Marlon Brandao de Sousa. GPL-2. See COPYING.txt.
 # ROLE: view; a wx.Dialog that shows bridge status and edits the connection mode, the TLS settings,
-#       auto-start, the silence cap and the quick replies.
+#       auto-start, the silence cap, the quick replies and the update check.
 # BUILT BY: plugin.py.
 # USED BY: plugin.py's Tools menu item and the agent layer's C; plugin.py also speaks problem_text.
 
 from __future__ import annotations
 
+import threading
 from typing import TYPE_CHECKING
 
 import api
@@ -20,13 +21,16 @@ from wx.lib.expando import ExpandoTextCtrl
 from ..adapters.bridge_server import BridgeServer, ServerState
 from ..adapters.build_listener import TlsCollaborators
 from ..adapters.ports.transport import LOCAL_PEER
+from ..domain.controllers.update_check import UpdateCheck, UpdateRefused
 from ..domain.entities.bridge_events import BridgeEvent, BridgeEventType
 from ..domain.entities.connection_mode import ConnectionMode
 from ..domain.entities.key_pin import KeyPin
 from ..domain.entities.tls_consent import StartRoute, StartStep, TlsConsent
 from ..domain.entities.tls_settings import TlsProblem, TlsSettings
 from ..domain.ports.bridge_config import BridgeConfig
+from ..domain.ports.download_store import DownloadFailed
 from ..domain.ports.event_bus import EventBus
+from ..domain.ports.release_feed import FeedUnavailable
 from .password_dialog import PasswordDialog
 from .quick_replies_dialog import QuickRepliesDialog
 from .tls_warning_dialog import confirm_tls
@@ -110,6 +114,7 @@ class BridgeDialog(wx.Dialog):
 		config: BridgeConfig,
 		event_bus: EventBus,
 		tls: TlsCollaborators,
+		updates: UpdateCheck,
 	) -> None:
 		# Translators: Title of the NVDA MCP Bridge dialog.
 		super().__init__(parent, title=_("NVDA MCP Bridge"))
@@ -118,6 +123,8 @@ class BridgeDialog(wx.Dialog):
 		self._config = config
 		self._event_bus = event_bus
 		self._tls = tls
+		self._updates = updates
+		self._update_failed = False
 
 		self._plugin: GlobalPlugin | None = None
 
@@ -229,6 +236,27 @@ class BridgeDialog(wx.Dialog):
 		self._quick_replies_btn = main_helper.addItem(wx.Button(self, label=_("&Quick replies…")))
 		self._quick_replies_btn.Bind(wx.EVT_BUTTON, self._on_quick_replies)
 
+		# Translators: Checkbox in the bridge dialog to ask the project site for a newer version of the
+		# bridge every time the bridge starts.
+		self._check_updates_cb = main_helper.addItem(
+			wx.CheckBox(self, label=_("Chec&k for updates when the bridge starts"))
+		)
+		self._check_updates_cb.Bind(wx.EVT_CHECKBOX, self._on_check_updates_changed)
+		# Translators: Label of the read-only field saying whether a newer version of the bridge is available.
+		self._update_status = main_helper.addLabeledControl(
+			_("Updates:"),
+			ExpandoTextCtrl,
+			style=wx.TE_READONLY,
+			size=(self.FromDIP(_READ_ONLY_WIDTH), -1),
+		)
+		# Translators: Button in the bridge dialog asking the project site for a newer version now.
+		self._check_btn = main_helper.addItem(wx.Button(self, label=_("Check for updates &now")))
+		self._check_btn.Bind(wx.EVT_BUTTON, self._on_check_for_updates)
+		# Translators: Button in the bridge dialog downloading the newer version and handing it to NVDA's
+		# add-on installer.
+		self._install_btn = main_helper.addItem(wx.Button(self, label=_("&Install update")))
+		self._install_btn.Bind(wx.EVT_BUTTON, self._on_install_update)
+
 		button_helper = guiHelper.ButtonHelper(wx.HORIZONTAL)
 
 		# Translators: Button in the bridge dialog to start the server.
@@ -276,6 +304,29 @@ class BridgeDialog(wx.Dialog):
 		port = self._config.get_tls_port()
 		self._port_edit.ChangeValue("" if port is None else str(port))
 		self._show_tls(self._selected_mode() is ConnectionMode.TLS)
+		self._check_updates_cb.SetValue(self._config.get_check_updates())
+		self._show_update()
+
+	def _update_text(self) -> str:
+		update = self._updates.update
+		if update is not None:
+			# Translators: The Updates field's value when a newer bridge is published. {latest} is its
+			# version and {current} the version installed.
+			return _("version {latest} is available; this is {current}").format(
+				latest=update.release.version, current=update.current
+			)
+		if self._update_failed:
+			# Translators: The Updates field's value when the list of releases could not be read.
+			return _("could not check; NVDA's log says why")
+		if self._updates.checked:
+			# Translators: The Updates field's value when no newer bridge is published.
+			return _("this is the newest version")
+		# Translators: The Updates field's value before any check was made.
+		return _("not checked yet")
+
+	def _show_update(self) -> None:
+		self._update_status.ChangeValue(self._update_text())
+		self._install_btn.Enable(self._updates.update is not None)
 
 	def _selected_mode(self) -> ConnectionMode:
 		return _combo_index_to_mode(self._mode_combo.GetSelection())
@@ -491,6 +542,69 @@ class BridgeDialog(wx.Dialog):
 
 	def _consent(self) -> TlsConsent:
 		return TlsConsent(self._config.get_tls_accepted_on())
+
+	def _on_check_updates_changed(self, evt: wx.CommandEvent) -> None:
+		self._config.set_check_updates(self._check_updates_cb.GetValue())
+
+	def _on_check_for_updates(self, evt: wx.CommandEvent) -> None:
+		self._check_btn.Disable()
+		# Translators: The Updates field's value while the project site is being asked.
+		self._update_status.ChangeValue(_("checking…"))
+		threading.Thread(target=self._check_in_background, name="nvdaMcpBridge-update", daemon=True).start()
+
+	def _check_in_background(self) -> None:
+		try:
+			self._updates.check()
+			failed = False
+		except FeedUnavailable as error:
+			log.info(f"nvdaMcpBridge: could not check for updates: {error}")
+			failed = True
+		wx.CallAfter(self._checked, failed)
+
+	def _checked(self, failed: bool) -> None:
+		if not self:
+			return
+		self._update_failed = failed
+		self._show_update()
+		self._check_btn.Enable()
+		ui.message(self._update_text())
+
+	def _on_install_update(self, evt: wx.CommandEvent) -> None:
+		self._install_btn.Disable()
+		# Translators: The Updates field's value while the newer bridge is downloaded.
+		self._update_status.ChangeValue(_("downloading…"))
+		ui.message(self._update_status.GetValue())
+		threading.Thread(
+			target=self._install_in_background, name="nvdaMcpBridge-install", daemon=True
+		).start()
+
+	def _install_in_background(self) -> None:
+		try:
+			self._updates.install()
+			refused = None
+		except (UpdateRefused, DownloadFailed) as error:
+			log.error(f"nvdaMcpBridge: the update was not installed: {error}")
+			refused = str(error)
+		wx.CallAfter(self._installed, refused)
+
+	def _installed(self, refused: str | None) -> None:
+		if not self:
+			return
+		self._show_update()
+		if refused is None:
+			# Translators: Spoken when the newer bridge was downloaded and checked; NVDA's own add-on
+			# installer then asks to install it and to restart.
+			ui.message(_("Downloaded. NVDA will ask you to install it."))
+			return
+		gui.messageBox(
+			# Translators: Shown when the newer bridge could not be downloaded or did not match the
+			# release list's checksum. {reason} is the reason, in English.
+			_("The update was not installed: {reason}").format(reason=refused),
+			self.GetTitle(),
+			wx.OK | wx.ICON_ERROR,
+			self,
+		)
+		self._install_btn.SetFocus()
 
 	def _on_unattended_changed(self, evt: wx.CommandEvent) -> None:
 		unattended = self._unattended_cb.GetValue()

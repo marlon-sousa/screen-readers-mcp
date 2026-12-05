@@ -60,3 +60,56 @@ test('resolveLink puts a site path under the base, and leaves fragments and addr
 test('resolveLink refuses a link that leaves the repository', () => {
 	assert.throws(() => resolveLink('../../outside.md', 'server/README.md', pages), /leaves the repository/);
 });
+
+const { compareVersions } = await import('../src/lib/semver.mjs');
+
+test('compareVersions orders by Semantic Versioning precedence', () => {
+	const ordered = ['0.1.0-alpha.1', '0.1.0-alpha.2', '0.1.0-alpha.10', '0.1.0-beta.1', '0.1.0-rc.1', '0.1.0', '0.1.1', '1.0.0'];
+	for (let i = 0; i < ordered.length - 1; i += 1) {
+		assert.ok(compareVersions(ordered[i], ordered[i + 1]) < 0, `${ordered[i]} < ${ordered[i + 1]}`);
+		assert.ok(compareVersions(ordered[i + 1], ordered[i]) > 0, `${ordered[i + 1]} > ${ordered[i]}`);
+	}
+	assert.equal(compareVersions('1.0.0+build.1', '1.0.0'), 0);
+	assert.throws(() => compareVersions('v1.0', '1.0.0'), /not a semantic version/);
+});
+
+const { downloadsMarkdown, publicFeed } = await import('../src/lib/releases.ts');
+const readers = [{ name: 'NVDA', connections: ['local', 'tls'], features: [] }];
+const release = (version, assets) => ({
+	version,
+	tag: `x-v${version}`,
+	date: '2026-12-05',
+	protocol: 1,
+	prerelease: true,
+	notes: `https://example.com/${version}`,
+	assets,
+});
+const asset = (platform, file) => ({ platform, file, url: `https://example.com/${file}`, size: 2_500_000, sha256: 'ab' });
+const feed = {
+	schema: 1,
+	generated: '2026-12-05T00:00:00Z',
+	components: {
+		server: [release('0.2.0', [asset('windows-amd64', 's.zip'), asset('darwin-arm64', 's.tar.gz')]), release('0.1.0', [])],
+		'nvda-bridge': [release('0.3.0', [asset('nvda', 'b.nvda-addon')])],
+		'hidden-bridge': [release('9.9.9', [asset('hidden', 'h')])],
+	},
+};
+
+test('publicFeed keeps the server and the bridges of published readers only', () => {
+	assert.deepEqual(Object.keys(publicFeed(feed, readers).components), ['server', 'nvda-bridge']);
+	assert.deepEqual(publicFeed({ ...feed, components: {} }, readers).components, { server: [], 'nvda-bridge': [] });
+});
+
+test('downloadsMarkdown links the newest release of each, named by platform and reader', () => {
+	const page = downloadsMarkdown(feed, readers);
+	assert.match(page, /screenreader-mcp 0\.2\.0, a pre-release of 2026-12-05/);
+	assert.match(page, /- \[Windows, x64\]\(https:\/\/example\.com\/s\.zip\) \(2\.5 MB\)/);
+	assert.match(page, /- \[macOS, Apple silicon\]\(https:\/\/example\.com\/s\.tar\.gz\)/);
+	assert.match(page, /### NVDA\n\nNVDA MCP Bridge 0\.3\.0/);
+	assert.match(page, /- \[NVDA add-on\]\(https:\/\/example\.com\/b\.nvda-addon\)/);
+	assert.doesNotMatch(page, /0\.1\.0|hidden/);
+});
+
+test('downloadsMarkdown says when a component has no published version', () => {
+	assert.match(downloadsMarkdown({ ...feed, components: {} }, readers), /## Server\n\nOne archive[^\n]*\n\nNo version has been published yet\./);
+});

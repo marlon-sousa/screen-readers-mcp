@@ -73,7 +73,7 @@ func newHarness(t *testing.T, list ...tools.Tool) *harness {
 		t.Fatalf("building the server: %v", err)
 	}
 	server.Bind(
-		tools.NewDispatcher(registry, control, fakes.NewFakeClock(), log, nil),
+		tools.NewDispatcher(registry, control, fakes.NewFakeClock(), log, nil, nil),
 		control,
 		controllers.NewReaderGuidance(control),
 	)

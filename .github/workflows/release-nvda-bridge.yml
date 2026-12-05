@@ -148,7 +148,9 @@ jobs:
             ls -l bridges/nvda/*.nvda-addon || true
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" "$ASSET" \
+          python scripts/release_manifest.py --component nvda-bridge --version "$VERSION" \
+            --out bridges/nvda/release.json "nvda=$ASSET"
+          gh release create "$GITHUB_REF_NAME" "$ASSET" bridges/nvda/release.json \
             --draft \
             ${{ steps.tag.outputs.prerelease }} \
             --verify-tag \

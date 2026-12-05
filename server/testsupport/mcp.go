@@ -42,7 +42,7 @@ func StartMCP(t *testing.T, options BridgeOptions) *MCPHarness {
 	bridge := NewFakeBridge(options)
 	listener := ListenTLS(t, bridge, TLSOptions{})
 
-	server, err := wiring.Build(wiring.Options{UserDir: PairedUserDir(t, "nvda", listener)})
+	server, err := wiring.Build(wiring.Options{UserDir: PairedUserDir(t, "nvda", listener), NoUpdateCheck: true})
 	if err != nil {
 		t.Fatalf("building the server: %v", err)
 	}

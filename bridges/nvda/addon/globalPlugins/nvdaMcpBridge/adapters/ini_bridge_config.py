@@ -24,6 +24,7 @@ _SECTION = "nvdaMcpBridge"
 
 _KEY_MODE = "connectionMode"
 _KEY_AUTO_START = "autoStart"
+_KEY_CHECK_UPDATES = "checkUpdates"
 _KEY_UNATTENDED = "unattended"
 _KEY_WARN_SECONDS = "silenceWarnSeconds"
 _KEY_LIFT_SECONDS = "silenceLiftSeconds"
@@ -66,6 +67,18 @@ class IniBridgeConfig(BridgeConfig):
 
 	def set_auto_start(self, value: bool) -> None:
 		self._put(_KEY_AUTO_START, "true" if value else "false")
+
+	def get_check_updates(self) -> bool:
+		try:
+			return self._read().getboolean(_SECTION, _KEY_CHECK_UPDATES, fallback=True)
+		except ValueError:
+			self._log.warning(
+				f"nvdaMcpBridge: unreadable {_KEY_CHECK_UPDATES} in config.ini; checking for updates"
+			)
+			return True
+
+	def set_check_updates(self, value: bool) -> None:
+		self._put(_KEY_CHECK_UPDATES, "true" if value else "false")
 
 	# Every silence-cap read falls to the attended side when a value is absent or unusable: getting it
 	# wrong leaves a blind user unable to hear their own computer.

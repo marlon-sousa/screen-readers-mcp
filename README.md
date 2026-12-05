@@ -79,13 +79,13 @@ work together.
 
 ### 1. Download the server
 
-From the newest `screenreader-mcp` release, download
-`screenreader-mcp-<version>-windows-amd64.exe` and keep it anywhere you like. It
-is one file with no runtime to install.
+From the newest `screenreader-mcp` release, download the archive for your
+system: a zip for Windows, a tar.gz for Linux and macOS, each for x64 or Arm.
+Extract it into a folder of your choice. It holds the program,
+`screenreader-mcp.exe` on Windows and `screenreader-mcp` elsewhere, with no
+runtime to install; to upgrade, extract a newer archive over it.
 
-On macOS or Linux, for an agent there that drives NVDA on another computer over
-TLS, build the server from source as [CONTRIBUTING.md](CONTRIBUTING.md#building-from-source)
-describes.
+On macOS or Linux, the server drives NVDA on another computer, over TLS.
 
 ### 2. Install the add-on
 
@@ -109,8 +109,8 @@ For Claude Code:
 
 ```sh
 # Windows
-claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
-# macOS / Linux, built from source
+claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp.exe
+# macOS / Linux
 claude mcp add --scope user screenreader -- /path/to/screenreader-mcp
 ```
 

@@ -35,7 +35,7 @@ func (s *scriptedTool) Execute(tools.ToolContext, json.RawMessage) (any, error) 
 
 func dispatcherOver(control tools.ConnectionControl, list ...tools.Tool) *tools.Dispatcher {
 	return tools.NewDispatcher(
-		tools.NewRegistry(list...), control, fakes.NewFakeClock(), fakes.NewFakeLog(), nil,
+		tools.NewRegistry(list...), control, fakes.NewFakeClock(), fakes.NewFakeLog(), nil, nil,
 	)
 }
 
@@ -45,7 +45,7 @@ func TestDispatchRunsTheNamedTool(t *testing.T) {
 		[]entities.ConfiguredReader{{Name: "nvda"}}, nil,
 	))
 	dispatch := tools.NewDispatcher(
-		tools.BuildRegistry(), control, fakes.NewFakeClock(), fakes.NewFakeLog(), nil,
+		tools.BuildRegistry(), control, fakes.NewFakeClock(), fakes.NewFakeLog(), nil, nil,
 	)
 
 	result, err := dispatch.Execute("list_readers", nil)
@@ -123,7 +123,7 @@ func TestAnOrdinaryToolFailureDoesNotReCheckTheConnection(t *testing.T) {
 func recordingDispatcher(control tools.ConnectionControl, list ...tools.Tool) *tools.Dispatcher {
 	return tools.NewDispatcher(
 		tools.NewRegistry(list...), control, fakes.NewFakeClock(), fakes.NewFakeLog(),
-		entities.NewSessionRecord(),
+		entities.NewSessionRecord(), nil,
 	)
 }
 
@@ -198,7 +198,7 @@ func TestTheRecordCoversAWholeSessionFromTrafficAlone(t *testing.T) {
 	control.SetListing(entities.BuildListing([]entities.ConfiguredReader{{Name: "nvda"}}, nil))
 	dispatch := tools.NewDispatcher(
 		tools.BuildRegistry(), control, fakes.NewFakeClock(), fakes.NewFakeLog(),
-		entities.NewSessionRecord(),
+		entities.NewSessionRecord(), nil,
 	)
 
 	for _, step := range []struct {

@@ -23,10 +23,20 @@ change here.
 
 ## Get it
 
-Download `screenreader-mcp-<version>-windows-amd64.exe` from the newest
-`screenreader-mcp` release on the [Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases). It is statically linked:
-one file, with no runtime to install. On macOS or Linux, build it from source as
-[CONTRIBUTING.md](../CONTRIBUTING.md#building-from-source) describes.
+From the newest `screenreader-mcp` release on the [Releases page](https://github.com/marlon-sousa/screen-readers-mcp/releases),
+download the archive for your system: a zip for Windows, a tar.gz for Linux and
+macOS, each for x64 or Arm. `SHA256SUMS.txt`, beside them, lists the checksum of
+every archive.
+
+Extract it into a folder of your choice. It holds the program,
+`screenreader-mcp.exe` on Windows and `screenreader-mcp` elsewhere, with its
+README and licence. The program is statically linked: one file, with no runtime
+to install. To upgrade, extract a newer archive over it.
+
+The programs are not signed, so the first time you run one, Windows and macOS
+may warn that they do not know it. On macOS, allow it once in **System Settings
+→ Privacy & Security**, or remove the quarantine mark with
+`xattr -d com.apple.quarantine screenreader-mcp`.
 
 ## Register it with a client
 
@@ -34,7 +44,7 @@ For Claude Code, user-wide:
 
 ```sh
 # Windows
-claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp-<version>-windows-amd64.exe
+claude mcp add --scope user screenreader -- C:\path\to\screenreader-mcp.exe
 # macOS / Linux
 claude mcp add --scope user screenreader -- /path/to/screenreader-mcp
 ```
@@ -42,6 +52,29 @@ claude mcp add --scope user screenreader -- /path/to/screenreader-mcp
 Any MCP client works the same way: it launches this executable and talks to it
 over stdio. **No arguments are needed** — the binary ships knowing where our
 bridges listen.
+
+## Updates
+
+Each time it starts, the server asks the project site, in the background and
+for at most five seconds, whether a newer version is published. It never waits
+for the answer. When `connect_reader` opens a session, its result says so if a
+newer server, or a newer bridge for the reader that answered, has been
+published: a sentence at the end of the summary, and an `updates` list. Nothing
+is said when everything is current or the question went unanswered.
+
+Only a version that works with what is running is offered: one that speaks the
+same wire protocol version, and a pre-release only to someone already running
+one. The server never installs anything; replacing it is yours to do.
+
+To ask from a terminal:
+
+```sh
+screenreader-mcp check-update
+```
+
+To turn the check off, start the server with `--no-update-check`, or set the
+environment variable `SCREENREADER_MCP_NO_UPDATE_CHECK` to anything. The list it
+reads is `https://marlon-sousa.com/screen-readers-mcp/releases.json`.
 
 ## The tool list is a constant; what the tools can DO is not
 

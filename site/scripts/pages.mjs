@@ -17,7 +17,7 @@ for (const path of sections) {
 	const copy = join(DIST, path, 'index.md');
 	if (!existsSync(copy)) problems.push(`${path === '' ? '' : `${path}/`}index.md was not built.`);
 }
-for (const file of ['404.html', 'llms.txt']) {
+for (const file of ['404.html', 'llms.txt', 'releases.json']) {
 	if (!existsSync(join(DIST, file))) problems.push(`${file} was not built.`);
 }
 
@@ -25,7 +25,7 @@ function everyFile(dir) {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
 		const full = join(dir, entry.name);
 		if (entry.isDirectory()) return entry.name === '_astro' ? [] : everyFile(full);
-		return /\.(html|md|txt)$/.test(entry.name) ? [full] : [];
+		return /\.(html|md|txt|json)$/.test(entry.name) ? [full] : [];
 	});
 }
 for (const file of everyFile(DIST)) {

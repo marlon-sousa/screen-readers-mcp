@@ -254,3 +254,22 @@ def test_unreadable_quick_replies_fall_back_to_the_defaults_with_a_warning() -> 
 	cfg = IniBridgeConfig(FakeConfigFile(_ini() + "quickReplies = {not json\n"), log)
 	assert cfg.get_quick_replies() == list(DEFAULT_QUICK_REPLIES)
 	assert any("quickReplies" in message for message in log.warnings)
+
+
+def test_checks_for_updates_by_default() -> None:
+	assert IniBridgeConfig(FakeConfigFile(None), FakeLog()).get_check_updates() is True
+
+
+def test_round_trip_check_updates() -> None:
+	f = FakeConfigFile(_ini())
+	cfg = IniBridgeConfig(f, FakeLog())
+	cfg.set_check_updates(False)
+	assert "checkupdates = false" in (f.read() or "")
+	assert cfg.get_check_updates() is False
+	assert cfg.get_auto_start() is False
+
+
+def test_an_unreadable_check_updates_keeps_checking() -> None:
+	log = FakeLog()
+	cfg = IniBridgeConfig(FakeConfigFile("[nvdaMcpBridge]\ncheckUpdates = sometimes\n"), log)
+	assert cfg.get_check_updates() is True

@@ -1,4 +1,0 @@
-[
-	{"component": "Server", "name": "screenreader-mcp", "version": "0.1.0-alpha.1", "tag": "server-v0.1.0-alpha.1", "date": "2026-12-04", "protocol": 1, "summary": "The program your MCP client starts. One file, with no runtime to install.", "assets": [{"file": "screenreader-mcp-0.1.0-alpha.1-windows-amd64.exe", "label": "Windows, 64-bit"}], "section": "server"},
-	{"component": "NVDA", "name": "NVDA MCP Bridge", "version": "0.1.0-alpha.1", "tag": "nvda-bridge-v0.1.0-alpha.1", "date": "2026-12-04", "protocol": 1, "summary": "The NVDA add-on, for NVDA 2026.1 or later. Open the file with NVDA, and restart NVDA when it asks.", "assets": [{"file": "nvdaMcpBridge-0.1.0-alpha.1.nvda-addon", "label": "NVDA add-on"}], "section": "bridge"}
-]

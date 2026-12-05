@@ -88,7 +88,7 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 	"properties": {
 		"summary": {
 			"type": "string",
-			"description": "One sentence written from the fields below: the reader and its version, the operating system, the reader's language and the keyboard layout, the capture mode and persona, and in words what this reader does not offer. READ IT FIRST."
+			"description": "One sentence written from the fields below: the reader and its version, the operating system, the reader's language and the keyboard layout, the capture mode and persona, in words what this reader does not offer, and any newer version of this server or this bridge that has been published. READ IT FIRST."
 		},
 		"machine": {
 			"type": "object",
@@ -169,6 +169,20 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 				},
 				"required": ["keyPath", "previous", "current", "why"]
 			}
+		},
+		"updates": {
+			"type": "array",
+			"description": "Newer releases of this server, or of the connected reader's bridge, that work with what is running: the same wire protocol, and a pre-release only for someone already on one. ABSENT when everything is current, when the check is turned off, or when it could not reach the release list. Mention it to the person once; installing is theirs to do.",
+			"items": {
+				"type": "object",
+				"properties": {
+					"component": {"type": "string", "description": "server, or the reader's bridge, as <reader>-bridge."},
+					"current": {"type": "string", "description": "The version running now."},
+					"latest": {"type": "string", "description": "The newest published version that works with it."},
+					"notes": {"type": "string", "description": "Where that release's notes and downloads are."}
+				},
+				"required": ["component", "current", "latest", "notes"]
+			}
 		}
 	},
 	"required": ["summary", "machine", "reader", "readerVersion", "endpoint", "features", "mode", "persona", "stance", "synth", "logPath", "silenceCap"]
@@ -205,6 +219,15 @@ type connectResult struct {
 	SilenceCap    string `json:"silenceCap"`
 	// Normalized is every reader setting this session moved between output channels; omitted when nothing was moved.
 	Normalized []normalizedSetting `json:"normalized,omitempty"`
+	// Updates is omitted when everything is current, the check is off, or it has not answered.
+	Updates []updateResult `json:"updates,omitempty"`
+}
+
+type updateResult struct {
+	Component string `json:"component"`
+	Current   string `json:"current"`
+	Latest    string `json:"latest"`
+	Notes     string `json:"notes"`
 }
 
 func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, error) {
@@ -254,8 +277,9 @@ func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, e
 			readerGuidance = readerGuidanceURI
 		}
 	}
+	updates := ctx.UpdatesFor(session.Reader.Name, session.BridgeVersion)
 	return connectResult{
-		Summary:       summaryOf(session),
+		Summary:       summaryOf(session) + updatesSentence(updates),
 		Machine:       machineFrom(session.Machine),
 		Reader:        session.Reader.Name,
 		ReaderVersion: session.Reader.Version,
@@ -273,7 +297,31 @@ func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, e
 		// A nil in either means this bridge did not say.
 		SilenceCap: session.SilenceCap.Sentence(session.Attended),
 		Normalized: normalizedFrom(session.Normalized),
+		Updates:    updatesFrom(updates),
 	}, nil
+}
+
+// updatesSentence is empty when there is nothing to tell, so the summary says nothing about updates.
+func updatesSentence(updates []entities.Update) string {
+	if len(updates) == 0 {
+		return ""
+	}
+	words := make([]string, len(updates))
+	for i, update := range updates {
+		words[i] = fmt.Sprintf("%s %s (running %s)", update.Component, update.Latest, update.Current)
+	}
+	return " Newer versions are published, which the person may want to know: " + strings.Join(words, ", ") + "."
+}
+
+func updatesFrom(updates []entities.Update) []updateResult {
+	if len(updates) == 0 {
+		return nil
+	}
+	results := make([]updateResult, len(updates))
+	for i, update := range updates {
+		results[i] = updateResult{Component: update.Component, Current: update.Current, Latest: update.Latest, Notes: update.Notes}
+	}
+	return results
 }
 
 type machineResult struct {

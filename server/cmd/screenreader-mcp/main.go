@@ -43,10 +43,14 @@ func main() {
 		"print the embedded reader defaults and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	verbose := flag.Bool("verbose", false, "log debug detail to stderr")
+	noUpdateCheck := flag.Bool("no-update-check", false,
+		"do not ask the project site whether a newer version is published; "+
+			"setting "+noUpdateCheckVariable+" to anything does the same")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), "usage: screenreader-mcp [flags]\n"+
 			"       screenreader-mcp pair [--password-stdin] [--no-store] <address>:<port> <fingerprint>\n"+
-			"       screenreader-mcp unpair <reader name>\n\nflags:\n")
+			"       screenreader-mcp unpair <reader name>\n"+
+			"       screenreader-mcp check-update\n\nflags:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -64,6 +68,8 @@ func main() {
 		ConfigPath:  *configPath,
 		ReaderFlags: readers,
 		Verbose:     *verbose,
+
+		NoUpdateCheck: *noUpdateCheck || updateCheckTurnedOff(),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "screenreader-mcp: %v\n", err)
