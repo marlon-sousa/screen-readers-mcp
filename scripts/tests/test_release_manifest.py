@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
-from release_manifest import ROOT, main, manifest, protocol_version
+from release_manifest import ROOT, main, manifest, protocol_version, write
 
 
 def test_manifest_describes_each_download_by_size_and_sha256(tmp_path: Path) -> None:
@@ -55,3 +55,11 @@ def test_main_writes_the_file(tmp_path: Path) -> None:
 def test_main_refuses_an_asset_without_a_platform(tmp_path: Path) -> None:
 	with pytest.raises(SystemExit):
 		main(["--component", "server", "--version", "1.0.0", "--out", str(tmp_path / "r.json"), "a.zip"])
+
+
+def test_the_manifest_ends_its_lines_with_lf_on_every_host(tmp_path: Path) -> None:
+	target = tmp_path / "release.json"
+
+	write(target, {"component": "server", "version": "1.0.0"})
+
+	assert b"\r" not in target.read_bytes()

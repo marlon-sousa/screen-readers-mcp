@@ -91,6 +91,11 @@ def checksums(archives: list[Path]) -> str:
 	return "\n".join(lines) + "\n"
 
 
+def write_checksums(path: Path, archives: list[Path]) -> None:
+	"""Writes LF on every host, because sha256sum -c on Linux and macOS cannot read CRLF."""
+	path.write_text(checksums(archives), encoding="utf-8", newline="\n")
+
+
 def release(version: str, out: Path) -> list[Path]:
 	out.mkdir(parents=True, exist_ok=True)
 	built = out / "build"
@@ -99,7 +104,7 @@ def release(version: str, out: Path) -> list[Path]:
 		program = build(goos, goarch, built)
 		archives.append((platform_of(goos, goarch), archive(version, goos, goarch, program, out)))
 	paths = [path for _, path in archives]
-	(out / "SHA256SUMS.txt").write_text(checksums(paths), encoding="utf-8")
+	write_checksums(out / "SHA256SUMS.txt", paths)
 	write(out / "release.json", manifest("server", version, protocol_version(), archives))
 	return [*paths, out / "SHA256SUMS.txt", out / "release.json"]
 

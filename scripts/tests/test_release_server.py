@@ -4,7 +4,15 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from release_server import TARGETS, archive, archive_name, checksums, program_name, program_path
+from release_server import (
+	TARGETS,
+	archive,
+	archive_name,
+	checksums,
+	program_name,
+	program_path,
+	write_checksums,
+)
 
 
 def test_every_platform_has_its_own_archive_name() -> None:
@@ -64,3 +72,16 @@ def test_a_relative_output_directory_names_the_program_absolutely(
 
 	assert program.is_absolute()
 	assert program == tmp_path / "server" / "dist" / "build" / "windows-amd64" / "screenreader-mcp.exe"
+
+
+def test_the_checksum_file_ends_its_lines_with_lf_on_every_host(tmp_path: Path) -> None:
+	first = tmp_path / "a.zip"
+	second = tmp_path / "b.tar.gz"
+	first.write_bytes(b"one")
+	second.write_bytes(b"two")
+	target = tmp_path / "SHA256SUMS.txt"
+
+	write_checksums(target, [first, second])
+
+	assert b"\r" not in target.read_bytes()
+	assert target.read_bytes().count(b"\n") == 2
