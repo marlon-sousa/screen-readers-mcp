@@ -4301,7 +4301,7 @@ rather than before it.
     procedure. Both components become 0.1.0-alpha.2, the first published release.
     Spec: [0062-releases-a-site-can-list-and-a-program-can-check.md](specs/0062-releases-a-site-can-list-and-a-program-can-check.md)
     (agreed 2026-12-05).
-11.45. **The person at the reader accepts each session** (every half). Unless
+11.45. **Done** — **The person at the reader accepts each session** (every half). Unless
     "Accept connections without asking" or "This machine is unattended" is on,
     the NVDA bridge asks before every session, after the password and after
     `hello`, before `hello` changes anything; it tells the server it is waiting
@@ -4309,14 +4309,14 @@ rather than before it.
     and a refusal or an unanswered prompt ends the handshake with the new error
     code `declined`. The frozen contract changes in place, with the maintainer's
     approval, and is not compatible with alpha.2.
-    Spec: [0063-the-person-at-the-reader-accepts-each-session.md](specs/0063-the-person-at-the-reader-accepts-each-session.md)
-    (under review).
-11.46. **The bridge's dialog checks for updates when it opens** (NVDA bridge).
+    PR #124. Spec: [0063-the-person-at-the-reader-accepts-each-session.md](specs/0063-the-person-at-the-reader-accepts-each-session.md)
+    (agreed 2026-12-05).
+11.46. **Done** — **The bridge's dialog checks for updates when it opens** (NVDA bridge).
     While the bridge is running and "Check for updates automatically" is on,
     opening the dialog checks, so the Updates field never shows a stale failure
     from the check at start. Ships with 11.45 as 0.1.0-alpha.3.
-    Spec: [0062, Part 5](specs/0062-releases-a-site-can-list-and-a-program-can-check.md#part-5--amendment-the-dialog-checks-when-it-opens)
-    (under review).
+    PR #124. Spec: [0062, Part 5](specs/0062-releases-a-site-can-list-and-a-program-can-check.md#part-5--amendment-the-dialog-checks-when-it-opens)
+    (agreed 2026-12-05).
 12. F, packaging/release — split into two entries (agreed 2026-07-22), because
     the bridge's release path is decidable now while the server's distribution
     still has open questions from [spec 0005](specs/0005-multi-reader-direction.md).
