@@ -1,7 +1,33 @@
 # Spec 0017 — enforced observe-only sessions (entry 11.3)
 
-Status: **drafted 2026-07-23, awaiting review.** Not yet agreed in
-conversation; no code written. The smallest of the session-E entries.
+Status: **drafted 2026-07-23; revised 2026-12-06 against the code as it stands,
+awaiting review.** Not yet agreed in conversation; the gate itself is not
+written. The smallest of the session-E entries.
+
+## Revision of 2026-12-06 — what moved since the draft
+
+The draft predates three things, and the proposal below is read against them.
+
+1. **Half of the gate's foundation shipped, unannounced.** `CommandHandler` already
+   carries `mutates_reader: bool = False`, set `True` on `PressGestureHandler`,
+   `SetConfigHandler`, `TypeTextHandler`, `SetStateHandler`, `SetLogLevelHandler`
+   and `AskUserHandler`, and `test_registry.py` already enumerates the mutating
+   set. What does **not** exist is everything that reads it: no `ControlMode`, no
+   `hello` field, no dispatch refusal, no server retraction. The remaining work is
+   the part that makes the attribute mean something.
+2. **The mutating set is larger than the draft's two commands.** The draft named
+   `pressGesture` and `setConfig`. Today `typeText`, `setState`, `setLogLevel` and
+   `askUser` are marked too. Whether an observe session may `askUser` (it opens a
+   window the *tester* answers) or `setLogLevel` (changes NVDA's log, not the
+   machine's behaviour) is a **question for review**, not a given: see "Open
+   questions" at the end. The draft's "two commands" framing is retired.
+3. **Personas exist (spec 0029) and so does per-session consent (spec 0063).** 0029
+   already says its own `validator` and `user` stances are "power to observe", and
+   11.3's entry asked whether observe-only survives as a `control` field or
+   becomes "the strictest persona the bridge enforces". 0063 already lets the
+   person at the machine refuse a session at connect time. Both bear on whether
+   a separate `control` field is still the right shape. The proposal keeps it
+   separate and says why in "Why not a persona", below.
 
 ## Goal
 
@@ -142,15 +168,16 @@ Regenerates `schema.json`; prose added to `protocol.md` §3 and §4.
 
 ### Bridge
 
-2. **`domain/controllers/commands/command_handler.py`** — the
-   `mutates_reader: bool = False` class attribute, documented beside the two
-   existing ones.
-3. **`domain/controllers/commands/press_gesture.py`**,
-   **`set_config.py`** — set it `True`. (`set_config` arrives in
-   [spec 0015](0015-bridge-introspection.md); if 11.3 lands first, this is one
-   line added there instead.)
+2. **`domain/controllers/commands/command_handler.py`** — **already shipped**:
+   the `mutates_reader: bool = False` class attribute exists. No change except
+   the docstring naming the gate that now reads it.
+3. **The six handlers already marked `True`** (`press_gesture.py`, `set_config.py`,
+   `type_text.py`, `set_state.py`, `set_log_level.py`, `ask_user.py`) — **no
+   change**; listed so review sees the gate's reach. Open question 1 decides
+   whether any flips.
 4. **`domain/controllers/commands/hello.py`** — reads the requested control
-   mode, records it on the context, echoes it in the result.
+   mode, records it on the context, echoes it in the result, and (open question
+   2) refuses `normalize=true` and a `logLevel` under `observe`.
 5. **`domain/controllers/commands/session_context.py`** — carries the control
    mode.
 6. **`domain/controllers/session.py`** — the dispatch gate; the observe-session
@@ -174,9 +201,9 @@ Regenerates `schema.json`; prose added to `protocol.md` §3 and §4.
 ### Tests
 
 13. Handler-level: a mutating handler refused in an observe session, permitted in
-    a full one; a test that **enumerates every registered handler** and asserts
-    its `mutates_reader` value, so a new mutating command cannot be added without
-    a deliberate answer.
+    a full one. The test that **enumerates every registered handler** and pins
+    its `mutates_reader` value **already exists** (`test_registry.py`); this PR
+    adds the refusal tests beside it, not a second enumeration.
 14. Wire-level scenario: an observe session refusing `pressGesture` and serving
     `getSpeech`.
 15. Server: the handshake withholds the two ports on an observe echo; the
@@ -196,6 +223,38 @@ Regenerates `schema.json`; prose added to `protocol.md` §3 and §4.
 6. The transcript records the control mode at session open.
 7. A `full` session in the same NVDA run afterwards behaves normally — the gate
    is per session, not global.
+
+## Why not a persona (added 2026-12-06)
+
+Spec 0029's personas answer *who the agent is standing in for*, and they are
+advisory by construction: the bridge hands back guidance, the agent is asked to
+stay inside it, and an unknown persona **degrades** rather than failing the
+handshake (`HelloParams.persona` is a plain `str` for exactly that reason). A
+gate cannot share that property: a typo in a persona name must never turn into
+"permitted". So control stays its own field, parsed strictly (`ControlMode`
+rejects an unknown value with a `CommandError`), and the two compose rather than
+compete — `expert` plus `observe` is a meaningful session (read the log and the
+configuration, move nothing), which a persona rank could not express.
+
+## Open questions (for the review conversation)
+
+1. **Which commands an observe session refuses.** Proposed: **every** handler
+   marked `mutates_reader`, because that attribute's own comment defines it as
+   "moves the user's machine" and the registry test already pins the set. That
+   includes `askUser` (it takes the tester's focus with a window) and
+   `setLogLevel`. If the maintainer wants either allowed, the right edit is to
+   flip its attribute, not to special-case the gate.
+2. **`hello.normalize` and `hello.logLevel` mutate too, and are not handlers.** A
+   silent session normalises reader signals by default, which writes NVDA
+   settings; `logLevel` changes NVDA's log verbosity. Neither passes through
+   `mutates_reader`. Proposed: an observe session **never normalises** and a
+   `hello` that asks for `normalize=true` or a `logLevel` under `observe` is
+   refused with a `CommandError` naming the mode, rather than silently ignored,
+   so the transcript's claim that "this session could not have touched anything"
+   stays true.
+3. **The consent prompt (spec 0063).** Proposed: the prompt the person sees names
+   the control mode, so accepting an observe session and accepting a full one
+   are different, informed choices.
 
 ## Out of scope
 
