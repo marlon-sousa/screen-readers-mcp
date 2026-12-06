@@ -76,6 +76,15 @@ the machine allowed, and it costs one keystroke.
    and focus starting on Refuse — because the maintainer wanted a stray key to
    press no button at all, while Enter keeps pressing a button the person
    chose to focus. The knock was added at the same time.
+
+   Returning focus on activation was not enough on its own. Measured on NVDA
+   2026.3.2: after a real Alt+Tab back, Windows does put the keyboard focus
+   in the field, but NVDA drops that focus event while it waits for the task
+   switcher to leave the foreground, and then announces the dialog itself, so
+   the arrows read nothing. A simulated Alt+Tab did not reproduce it. So after
+   each activation the dialog waits, for up to two seconds, until NVDA's focus
+   has reached it, and if NVDA has settled on the dialog while the field holds
+   the focus, it hands NVDA the real focus.
 5. **The person has 60 seconds.** Unanswered, the prompt closes and NVDA says
    that the session was refused because nobody answered.
 6. **Accepting is the announcement.** A session the person allowed starts with

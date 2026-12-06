@@ -6,13 +6,19 @@
 
 from __future__ import annotations
 
+import api
+import eventHandler
 import wx
 from gui import guiHelper
+from NVDAObjects import NVDAObject
 from wx.lib.expando import ExpandoTextCtrl
 
 from .. import protocol
 from ..adapters.ports.transport import LOCAL_PEER
 from ..domain.ports.connection_prompt import ConnectionQuestion
+
+_SETTLE_POLL_MS = 100
+_SETTLE_TRIES = 20
 
 
 def question_text(question: ConnectionQuestion) -> str:
@@ -82,7 +88,6 @@ class ConnectionPromptDialog(wx.Dialog):
 		refuse.SetDefault()
 		self._request = request
 		request.SetFocus()
-		# Alt+Tab back to this dialog leaves no control focused, so each activation returns to the question.
 		self.Bind(wx.EVT_ACTIVATE, self._on_activate)
 
 	def cancel(self) -> None:
@@ -97,6 +102,19 @@ class ConnectionPromptDialog(wx.Dialog):
 	def _focus_request(self) -> None:
 		if self and self.IsModal():
 			self._request.SetFocus()
+			self._correct_nvda_focus(_SETTLE_TRIES)
+
+	def _correct_nvda_focus(self, tries: int) -> None:
+		# NVDA 2026.3 drops the focus event Windows fires while Alt+Tab's switcher still holds the
+		# foreground, and then reports the dialog itself although the field has the keyboard focus.
+		if not self or not self.IsModal() or not self.IsActive():
+			return
+		handle = getattr(api.getFocusObject(), "windowHandle", None)
+		if handle == self.GetHandle():
+			if wx.Window.FindFocus() is self._request:
+				eventHandler.queueEvent("gainFocus", NVDAObject.objectWithFocus())
+		elif handle != self._request.GetHandle() and tries > 1:
+			wx.CallLater(_SETTLE_POLL_MS, self._correct_nvda_focus, tries - 1)
 
 	def _on_allow(self, evt: wx.CommandEvent) -> None:
 		self.allowed = True
