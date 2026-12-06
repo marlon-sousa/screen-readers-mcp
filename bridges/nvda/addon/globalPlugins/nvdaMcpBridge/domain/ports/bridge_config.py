@@ -52,6 +52,17 @@ class BridgeConfig(ABC):
 		"""Creates the directory and file on first save."""
 
 	@abstractmethod
+	def get_auto_accept(self) -> bool:
+		"""Whether a session starts without asking the person first. Default ``False``.
+
+		The bridge asks only when this and unattended are both off; neither overwrites the other.
+		"""
+
+	@abstractmethod
+	def set_auto_accept(self, value: bool) -> None:
+		"""Creates the directory and file on first save."""
+
+	@abstractmethod
 	def get_unattended(self) -> bool:
 		"""Whether nobody is sitting at this machine, which disables the silence cap. Default ``False``.
 

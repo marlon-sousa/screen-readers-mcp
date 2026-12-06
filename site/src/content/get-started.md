@@ -76,8 +76,11 @@ Ask your agent something like:
 The agent will:
 
 1. call `list_readers`, which says NVDA is listening;
-2. call `connect_reader` with the reader, a capture mode and a persona. While
-   the session is silent you cannot hear NVDA; the agent hears it instead;
+2. call `connect_reader` with the reader, a capture mode and a persona. NVDA
+   asks you whether to allow the session: two high beeps sound and a dialog
+   opens with focus on the question. Press Tab to reach **Allow** and press
+   Enter, or press Alt+A. While the session is
+   silent you cannot hear NVDA; the agent hears it instead;
 3. press `sr+t` with `press_gesture`, and read back what NVDA said, which is the
    title of the window in front;
 4. call `disconnect_reader`, and NVDA speaks to you again.

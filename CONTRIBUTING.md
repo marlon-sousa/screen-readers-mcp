@@ -355,6 +355,11 @@ pipe by default, or TLS for a server on another machine) is chosen in that same
 dialog; keep the named pipe here, which is the endpoint the server dials with no
 configuration and the one `poe live` dials by default.
 
+**Tick "Accept connections without asking"** in that dialog too, for the length
+of a live run. Without it, every session the driver opens waits for you to
+press Allow, and a scenario that connects more than once asks you each time.
+Untick it afterwards: asking first is the default for a reason.
+
 ### 3. Confirm the bridge is listening
 
 It listens on a named pipe called `nvdaMcpBridge`:

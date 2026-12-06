@@ -33,6 +33,9 @@ const contractUserReplyWaitDefault = 30 * time.Second
 // waitSlack lets the bridge's own timeout fire first, so the agent gets `found: false` rather than a lost connection.
 const waitSlack = 5 * time.Second
 
+// maxPendingWait bounds how far one pending frame may push a deadline, whatever the bridge claims.
+const maxPendingWait = 10 * time.Minute
+
 // ErrConnectionLost aliases the domain's sentinel so both halves recognise one event.
 var ErrConnectionLost = ports.ErrConnectionLost
 
@@ -51,7 +54,7 @@ func (e *BridgeError) Error() string {
 }
 
 func (e *BridgeError) FailureCode() string {
-	if e.Code == wire.ErrorCodeInvalidGesture {
+	if e.passedOn() {
 		return string(e.Code)
 	}
 	return "failed"
@@ -59,10 +62,14 @@ func (e *BridgeError) FailureCode() string {
 
 // FailureDetails is the bridge's own facts for a code this server passes on, and nil otherwise.
 func (e *BridgeError) FailureDetails() map[string]string {
-	if e.Code == wire.ErrorCodeInvalidGesture {
+	if e.passedOn() {
 		return e.Data
 	}
 	return nil
+}
+
+func (e *BridgeError) passedOn() bool {
+	return e.Code == wire.ErrorCodeInvalidGesture || e.Code == wire.ErrorCodeDeclined
 }
 
 // FeatureNotListedError is a command refused before it was written, because the reader never listed its feature.
@@ -664,18 +671,29 @@ func (c *JSONLinesClient) call(cmd wire.Command, params any, result any, budget 
 		return err
 	}
 
-	deadline := c.clock.Now().Add(budget)
-	response, err := c.readResponse(deadline)
-	if err != nil {
-		if errors.Is(err, errDeadline) {
-			return &TimeoutError{Command: cmd, Waited: budget}
+	start := c.clock.Now()
+	deadline := start.Add(budget)
+	var response wire.Response
+	for {
+		response, err = c.readResponse(deadline)
+		if err != nil {
+			if errors.Is(err, errDeadline) {
+				return &TimeoutError{Command: cmd, Waited: deadline.Sub(start)}
+			}
+			return err
 		}
-		return err
-	}
-	if response.ID != id {
-		// Impossible while calls are serialised, so the peer is not speaking this contract.
-		c.markLost()
-		return fmt.Errorf("bridge answered id %d while waiting for %d (%s)", response.ID, id, cmd)
+		if response.ID != id {
+			// Impossible while calls are serialised, so the peer is not speaking this contract.
+			c.markLost()
+			return fmt.Errorf("bridge answered id %d while waiting for %d (%s)", response.ID, id, cmd)
+		}
+		if response.Pending == nil {
+			break
+		}
+		if extended := c.clock.Now().Add(pendingWait(response.Pending.Seconds)); extended.After(deadline) {
+			deadline = extended
+		}
+		c.log.Debugf("%s is pending (%s); waiting until %s", cmd, response.Pending.Reason, deadline.Format(time.TimeOnly))
 	}
 	if response.Error != nil {
 		failure := &BridgeError{Command: cmd, Message: response.Error.Message, Data: response.Error.Data}
@@ -694,6 +712,15 @@ func (c *JSONLinesClient) call(cmd wire.Command, params any, result any, budget 
 }
 
 var errDeadline = errors.New("deadline exceeded")
+
+// pendingWait is the bridge's stated wait plus waitSlack, so the bridge's own answer arrives first.
+func pendingWait(seconds float64) time.Duration {
+	if seconds <= 0 {
+		return 0
+	}
+	wait := time.Duration(seconds*float64(time.Second)) + waitSlack
+	return min(wait, maxPendingWait)
+}
 
 func (c *JSONLinesClient) readResponse(deadline time.Time) (wire.Response, error) {
 	line, err := c.readLine(deadline)

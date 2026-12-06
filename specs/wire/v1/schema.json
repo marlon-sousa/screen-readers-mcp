@@ -231,7 +231,8 @@
               "enum": [
                 "userIsTyping",
                 "listenFirst",
-                "invalidGesture"
+                "invalidGesture",
+                "declined"
               ],
               "x-open": true
             },
@@ -919,6 +920,22 @@
       ],
       "additionalProperties": true
     },
+    "Pending": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "reason",
+        "seconds"
+      ],
+      "additionalProperties": true
+    },
     "PingResult": {
       "type": "object",
       "properties": {
@@ -1050,6 +1067,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ErrorInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pending"
             },
             {
               "type": "null"

@@ -56,6 +56,7 @@ __all__ = [
 	"CommandShape",
 	"ConfigResult",
 	"ConversationState",
+	"DeclinedBy",
 	"DocumentSnapshotParams",
 	"DocumentSnapshotResult",
 	"EchoParams",
@@ -85,6 +86,8 @@ __all__ = [
 	"MachineInfo",
 	"NextIndexResult",
 	"NormalizedSetting",
+	"Pending",
+	"PendingReason",
 	"PingResult",
 	"Platform",
 	"PreambleType",
@@ -221,6 +224,19 @@ class ErrorCode(StrEnum):
 	LISTEN_FIRST = "listenFirst"
 	#: A gesture id the bridge refused before pressing anything; ``data`` carries ``gesture`` and ``reason``.
 	INVALID_GESTURE = "invalidGesture"
+	#: The person at the reader did not allow the session; ``data`` carries ``by``, a :class:`DeclinedBy`.
+	DECLINED = "declined"
+
+
+class DeclinedBy(StrEnum):
+	PERSON = "person"
+	#: Nobody answered the prompt in time.
+	TIMEOUT = "timeout"
+
+
+class PendingReason(StrEnum):
+	#: The bridge is asking the person whether to allow the session.
+	AWAITING_PERSON = "awaitingPerson"
 
 
 class ConversationState(StrEnum):
@@ -434,12 +450,25 @@ class ErrorInfo:
 
 
 @dataclass
+class Pending:
+	"""The bridge is still working on a request and will answer it within ``seconds``."""
+
+	#: A :class:`PendingReason` value, as a plain ``str`` so an unknown reason still reads as waiting.
+	reason: str
+	seconds: float
+
+
+@dataclass
 class Response:
-	"""A bridge→client reply frame. Exactly one of ``result``/``error`` is set."""
+	"""A bridge→client reply frame: exactly one of ``result``/``error``, or ``pending`` and neither.
+
+	A frame with ``pending`` set is not the answer; the final frame for the same id follows it.
+	"""
 
 	id: int
 	result: Any = None
 	error: ErrorInfo | None = None
+	pending: Pending | None = None
 
 
 def _require_preamble_type(name: str, actual: str, expected: PreambleType) -> None:

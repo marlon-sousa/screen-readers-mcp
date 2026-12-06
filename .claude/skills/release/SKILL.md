@@ -80,11 +80,21 @@ gh release edit <tag> --draft=false
 Publishing is what makes the download links live: a draft's assets are not
 public, and the site lists only published releases.
 
-## 5. Confirm the site
+## 5. Publish the pages, then confirm the site
 
 Publishing starts `.github/workflows/site-on-release.yml`, which runs the site
-workflow on the `site` branch. Watch it with `gh run list --workflow site.yml`.
-When it is green, check:
+workflow on the `site` branch as it stands, so Downloads gains the release but
+the pages do not change. Pages that describe the release's behaviour are on
+`main`, so publish them now:
+
+```sh
+git log --oneline origin/site..origin/main -- site bridges/nvda/README.md README.md
+git push origin main:site
+```
+
+Read what the first command lists before pushing: it is everything that goes
+out. Watch the runs with `gh run list --workflow site.yml`. When the last one is
+green, check:
 
 - `https://marlon-sousa.com/screen-readers-mcp/releases.json` lists the new
   version first under its component, with every asset;
@@ -95,6 +105,11 @@ If the site run did not start, run it by hand:
 `gh workflow run site.yml --ref site`.
 
 ## Notes
+
+- Pages are published independently of releases, by `git push origin main:site`
+  whenever a page change is ready. Page text that describes behaviour not yet
+  released lands in the release's own PR, merged just before tagging, so a
+  page-only publish in between never shows people a feature they cannot have.
 
 - Never link `/releases/latest/download/...`. GitHub's "Latest" is one release
   for the whole repository, so a server release takes it from the add-on.

@@ -32,6 +32,11 @@ func (t *ConnectReader) Description() string {
 		"and listed the feature. Tries the reader's endpoints in " +
 		"the order list_readers shows and reports which one answered. " +
 		"Errors if a session is already live -- disconnect_reader first. " +
+		"THE PERSON AT THE READER MAY HAVE TO ALLOW THE SESSION: the reader can " +
+		"ask them first, and this call then waits up to a minute for their answer. " +
+		"If they refuse, or nobody answers, it fails with the code declined, and " +
+		"details.by says which: do not connect again until the human you work " +
+		"with has agreed to it. " +
 		"The result OPENS WITH A SUMMARY: the reader, the operating system, the " +
 		"language and keyboard layout, and what this reader does not offer. " +
 		"Using a screen reader as its user includes the platform's own " +

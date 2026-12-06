@@ -57,6 +57,8 @@ This is a development tool: it injects keystrokes and reads back what NVDA says.
 
 **This gives an AI agent full control of your computer.** Through the bridge, the agent can press any key and type anything, as you: open programs, read, change or delete your files, send messages, install software. It does whatever it is instructed to do — by you, or by anything it reads that manages to instruct it, such as a web page, a document or an email. Use it only with an agent and instructions you trust, watch what it does, and stop the bridge when you are not using it.
 
+**You allow each session.** Unless you choose otherwise, the bridge asks you before every session starts, and nothing happens to NVDA until you answer. See [Allowing a session](#allowing-a-session).
+
 Three properties matter more than any feature here, because the failure they prevent is a screen reader that has gone silent on a blind user:
 
 * **The add-on is inert until you start it.** Auto-start is off by default, and even when it is listening it installs nothing with a side effect until a session actually connects. It is safe to leave permanently installed.
@@ -80,11 +82,12 @@ The dialog holds these controls, in this order:
 * **Connection mode** — a combo box, `Named pipe` or `TLS`. It is enabled only while the bridge is stopped; once it is listening, the mode is locked. To change it: Stop, choose, Start.
 * With `TLS` selected, the controls described in [Connection modes](#connection-modes) appear next: Address, Port, Password, the Set password button, Key fingerprint, and Copy fingerprint.
 * **Start bridge automatically when NVDA loads** — a checkbox. Off by default. Saved as soon as you toggle it. Each time the bridge starts this way, NVDA says so: "NVDA MCP bridge started automatically, listening on" the pipe, or, in TLS mode, the address and port, followed by a reminder that an agent connected to it can take full control of this computer.
-* **This machine is unattended (no speech time limit)** — a checkbox, off by default. Ticking it turns off the silence cap, and tells a connecting agent that nobody is here to be kept from hearing. See [The silence cap](#the-silence-cap).
+* **Accept connections without asking** — a checkbox, off by default. Ticked, a session starts without asking you first. See [Allowing a session](#allowing-a-session).
+* **This machine is unattended (no speech time limit; connections accepted without asking)** — a checkbox, off by default. Ticking it turns off the silence cap, tells a connecting agent that nobody is here to be kept from hearing, and accepts connections without asking, since nobody is here to answer. See [The silence cap](#the-silence-cap).
 * **Warn after (seconds)** — how long a silence runs before you are warned. 45 by default.
 * **Restore speech after (seconds)** — how long a silence runs before suppression ends by itself. 90 by default.
 * **Quick replies…** — a button opening a field with one ready-made reply per line, offered whenever you write to the agent. See [Talking to the agent](#talking-to-the-agent).
-* **Check for updates when the bridge starts** — a checkbox, on by default. See [Updates](#updates).
+* **Check for updates automatically** — a checkbox, on by default. See [Updates](#updates).
 * **Updates** — a read-only field saying whether a newer version of this add-on is available, followed by the **Check for updates now** and **Install update** buttons.
 * **Start** and **Stop** buttons. Exactly one of the two is enabled at a time, depending on whether the bridge is running.
 * A status bar, which NVDA reads with NVDA+End. It shows `Stopped`, `Listening on <endpoint>`, or `Client connected from <who>`, where who is "this machine" or the other computer's address.
@@ -95,9 +98,23 @@ State changes are announced as they happen — "Bridge started", "Bridge stopped
 
 **Close** closes the dialog and nothing else. It does not stop the bridge.
 
+### Allowing a session
+
+Before an agent's session starts, the bridge asks you. Two high beeps sound, and a dialog, "NVDA MCP Bridge: allow this session?", says where the agent is — this computer, or the address it connected from — whether the session is silent or live, and whom the agent stands in for. Focus starts in a read-only field holding that question, where Enter and Space do nothing, so a key you were already pressing in another window cannot answer it. Tab to **Allow**, or press Alt+A, to let the session start; Tab to **Refuse**, press Alt+R or press Escape to turn it away. Nothing happens to NVDA until you answer: a silent session does not silence anything before you allow it.
+
+#### How it works?
+
+The agent waits while you decide. If nobody answers within 60 seconds, the dialog closes, NVDA says the session was refused, and the agent is told nobody answered. If the agent gives up first, the dialog closes and NVDA says so, so you can never allow a session that no longer exists.
+
+A session you allowed starts with its two rising tones alone, because you already know it started. A session that starts without asking is announced as before.
+
+In TLS mode the bridge asks only after the agent has given the right password, so nobody without it can put the dialog on your screen.
+
+To stop being asked, tick **Accept connections without asking**. Ticking **This machine is unattended** has the same effect while it is ticked: the box shows as ticked and cannot be changed, and unticking unattended gives you back your own choice.
+
 ### Updates
 
-Each time the bridge starts, by hand or by itself, it asks the project site whether a newer version of this add-on has been published. A bridge you have not started asks nothing. When it finds one, NVDA tells you once per NVDA run: "NVDA MCP Bridge", the version, "is available".
+Each time the bridge starts, by hand or by itself, and each time you open its dialog while it is running, it asks the project site whether a newer version of this add-on has been published. A bridge you have not started asks nothing. When it finds one, NVDA tells you once per NVDA run: "NVDA MCP Bridge", the version, "is available".
 
 #### How it works?
 
@@ -105,7 +122,7 @@ Only a version that works with your server is offered: one that speaks the same 
 
 In the dialog, **Check for updates now** asks at once, and the Updates field says what it found. **Install update** downloads the add-on, refuses it unless its checksum matches the one the project published, and hands it to NVDA, which asks you to confirm the installation and to restart, exactly as when you open an add-on file yourself.
 
-To stop the bridge asking when it starts, untick **Check for updates when the bridge starts**. The list it reads is `https://marlon-sousa.com/screen-readers-mcp/releases.json`.
+To stop the bridge asking by itself, untick **Check for updates automatically**; **Check for updates now** still works. The list it reads is `https://marlon-sousa.com/screen-readers-mcp/releases.json`.
 
 ### Connection modes
 
