@@ -49,10 +49,13 @@ def hello(
 	version: int = p.PROTOCOL_VERSION,
 	id: int = 1,
 	persona: str | None = None,
+	control: str | None = None,
 ) -> dict[str, Any]:
 	params: dict[str, Any] = {"mode": mode, "protocolVersion": version}
 	if persona is not None:
 		params["persona"] = persona
+	if control is not None:
+		params["control"] = control
 	return {"id": id, "cmd": "hello", "params": params}
 
 
@@ -277,8 +280,8 @@ def test_a_malformed_hello_fails_without_asking_anyone() -> None:
 def test_a_failing_start_cue_leaves_the_session_established() -> None:
 
 	class ExplodingSignals(FakeSessionSignals):
-		def session_started(self, persona: str) -> None:
-			super().session_started(persona)
+		def session_started(self, persona: str, observe: bool = False) -> None:
+			super().session_started(persona, observe)
 			raise RuntimeError("no audio device")
 
 	signals = ExplodingSignals()
@@ -1180,3 +1183,47 @@ def test_teardown_closes_the_message_dialog_and_lets_no_new_one_open() -> None:
 	)
 	assert dialog.closes == 1
 	assert run.session.session_context.conversation.take_floor() is False
+
+
+def test_an_observe_session_refuses_every_mutating_command_and_presses_nothing() -> None:
+	factory = FakeAdapterFactory()
+	run = run_session(
+		[
+			hello("live", control="observe"),
+			command("pressGesture", id=2, gestures=["control+home"]),
+			command("typeText", id=3, text="secret"),
+			command("ping", id=4),
+		],
+		factory=factory,
+	)
+	responses = run.responses()
+
+	assert _result(responses[0])["control"] == "observe"
+	assert "control observe" in _error(responses[1])
+	assert "control observe" in _error(responses[2])
+	assert factory.gesture_sender.pressed == []
+	assert _result(responses[3])["ok"] is True
+	assert "pressGesture: refused, observe-only session" in str(run.transcript.events)
+
+
+def test_an_observe_session_still_serves_the_read_commands() -> None:
+	run = run_session([hello("live", control="observe"), command("getSpeech", id=2, sinceIndex=0)])
+
+	assert run.responses()[1]["error"] is None
+
+
+def test_a_full_session_still_presses_gestures() -> None:
+	factory = FakeAdapterFactory()
+	run = run_session(
+		[hello("live"), command("pressGesture", id=2, gestures=["control+home"])],
+		factory=factory,
+	)
+
+	assert run.responses()[1]["error"] is None
+	assert factory.gesture_sender.pressed == ["control+home"]
+
+
+def test_the_observe_flag_reaches_the_start_cue() -> None:
+	run = run_session([hello("live", control="observe"), command("ping", id=2)])
+
+	assert run.signals.observe_flags == [True]

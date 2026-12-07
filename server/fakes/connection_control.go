@@ -132,6 +132,7 @@ func (f *FakeConnectionControl) Connect(readerName string, opts ports.SessionOpt
 	}
 	// The real dialer copies the persona from the options, so the fake does too.
 	f.connection.Session.Persona = opts.Persona
+	f.connection.Session.Control = opts.Control
 	f.status = entities.ConnectionStatus{State: entities.Connected}
 	return f.connection, nil
 }

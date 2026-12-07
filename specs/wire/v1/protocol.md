@@ -247,6 +247,16 @@ Fault handling, all of which keep the session alive once established (§3):
    see §4, which states the rule and why. Omitted or empty means the server did
    not declare one, which an older server will not; a bridge treats that exactly
    as it treats an unrecognised value.
+   An optional `control` (`full` or `observe`, spec 0017) declares **whether the
+   agent may move the machine** this session, fixed for its whole lifetime. Omitted
+   means `full`. Unlike `persona` it is **parsed strictly**: a bridge MUST reject a
+   value it does not know, because a gate that reads a typo as "permitted" is not a
+   gate. In `observe` the bridge refuses every command whose handler declares it
+   moves the reader (`pressGesture`, `typeText`, `setState`, `setConfig`,
+   `setLogLevel`, `askUser`) and refuses a `hello` that also asks for `normalize:
+   true` or a `logLevel`, since both change the reader's settings. A caller that
+   asks for `observe` MUST check the echo in the result and treat anything but
+   `observe` as a failed handshake: a bridge that predates the field ignores it.
    **A bridge may ask its person before `hello` acts.** It does so after the TLS
    preamble, so a caller that has not proved the password never reaches the
    person, and before anything the session would change — capture, silence, log
@@ -285,6 +295,9 @@ Fault handling, all of which keep the session alive once established (§3):
      which only the bridge can write.
    - `bridgeVersion` (string, optional) — the BRIDGE add-on's own version, not
      the reader's. Absent from a build predating the field.
+   - `control` (string, optional) — the control mode in effect, echoing what the
+     bridge enforces rather than what was asked for. Absent from a build predating
+     the field, which enforces none and is read as `full`.
    - `guidance` (object, optional) — **this reader's own written guidance for
      the persona this session declared**, in exactly the shape `getGuidance`
      answers with (`{ persona, recognised, text }`). Spec 0022 A.5.

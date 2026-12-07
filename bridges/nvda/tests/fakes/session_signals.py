@@ -11,10 +11,12 @@ class FakeSessionSignals(SessionSignals):
 		self.started = 0
 		self.ended = 0
 		self.personas: list[str] = []
+		self.observe_flags: list[bool] = []
 
-	def session_started(self, persona: str) -> None:
+	def session_started(self, persona: str, observe: bool = False) -> None:
 		self.started += 1
 		self.personas.append(persona)
+		self.observe_flags.append(observe)
 
 	def session_ended(self) -> None:
 		self.ended += 1

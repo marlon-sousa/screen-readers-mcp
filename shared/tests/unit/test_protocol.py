@@ -331,7 +331,9 @@ def test_hello_result_serializes_all_fields() -> None:
 		"silenceCap",
 		"attended",
 		"normalized",
+		"control",
 	}
+	assert d["control"] == "full"
 	assert d["reader"] == {"name": "nvda", "version": "2026.1.0"}
 	assert d["machine"] == _MACHINE_WIRE
 	assert d["features"] == ["query.speech", "input.keys"]
@@ -790,3 +792,24 @@ def test_every_platform_names_the_same_shared_keys() -> None:
 	macos = set(p.KEY_NOTATION[_M].keys.values())
 	assert {"space", "tab", "escape", "pageUp", "f20", "numpad9", "numpadEnter"} <= windows & macos
 	assert "delete" in windows & macos
+
+
+def test_hello_params_default_control_is_full() -> None:
+	params = p.from_dict(p.HelloParams, {"mode": "live", "protocolVersion": p.PROTOCOL_VERSION})
+
+	assert params.control is p.ControlMode.FULL
+
+
+def test_hello_params_parse_observe() -> None:
+	params = p.from_dict(
+		p.HelloParams, {"mode": "live", "protocolVersion": p.PROTOCOL_VERSION, "control": "observe"}
+	)
+
+	assert params.control is p.ControlMode.OBSERVE
+
+
+def test_hello_params_reject_an_unknown_control_rather_than_reading_it_as_full() -> None:
+	with pytest.raises(p.ValidationError):
+		p.from_dict(
+			p.HelloParams, {"mode": "live", "protocolVersion": p.PROTOCOL_VERSION, "control": "lenient"}
+		)

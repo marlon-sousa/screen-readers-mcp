@@ -25,6 +25,7 @@ def _hello(
 	log_level: p.LogLevel | None = None,
 	persona: str | None = None,
 	normalize: bool | None = None,
+	control: str | None = None,
 ) -> p.Request:
 	params: dict[str, object] = {"mode": mode, "protocolVersion": version}
 	if log_level is not None:
@@ -33,6 +34,8 @@ def _hello(
 		params["normalize"] = normalize
 	if persona is not None:
 		params["persona"] = persona
+	if control is not None:
+		params["control"] = control
 	return p.Request(id=1, cmd="hello", params=params)
 
 
@@ -261,3 +264,53 @@ def test_the_machine_is_described_afresh_for_every_hello(clock: FakeClock) -> No
 	assert machine.calls == 2
 	assert isinstance(second, p.HelloResult)
 	assert second.machine.keyboardLayout == "US"
+
+
+def test_hello_defaults_to_full_control_and_echoes_it(clock: FakeClock) -> None:
+	ctx = make_context(clock)
+	result = _handler(FakeAdapterFactory()).execute(ctx, _hello("live"))
+
+	assert result.control is p.ControlMode.FULL
+	assert ctx.control is p.ControlMode.FULL
+
+
+def test_observe_hello_records_and_echoes_the_control_mode(clock: FakeClock) -> None:
+	transcript = FakeTranscript()
+	ctx = make_context(clock, transcript=transcript)
+	result = _handler(FakeAdapterFactory()).execute(ctx, _hello("live", control="observe"))
+
+	assert result.control is p.ControlMode.OBSERVE
+	assert ctx.control is p.ControlMode.OBSERVE
+	assert any("control: observe" in str(event) for event in transcript.events)
+
+
+def test_observe_silent_does_not_normalise_even_by_default(clock: FakeClock) -> None:
+	factory = FakeAdapterFactory()
+	result = _handler(factory).execute(make_context(clock), _hello("silent", control="observe"))
+
+	assert result.normalized == []
+	assert factory.config_accessor.store[tuple(_TONE_KEY)] is True
+
+
+def test_observe_refuses_to_normalise_when_asked(clock: FakeClock) -> None:
+	factory = FakeAdapterFactory()
+	with pytest.raises(CommandError, match="observe session cannot normalise"):
+		_handler(factory).execute(make_context(clock), _hello("silent", control="observe", normalize=True))
+	assert factory.built_mode is None
+
+
+def test_observe_refuses_a_log_level(clock: FakeClock) -> None:
+	factory = FakeAdapterFactory()
+	with pytest.raises(CommandError, match="observe session cannot change NVDA's log level"):
+		_handler(factory).execute(
+			make_context(clock),
+			_hello("live", control="observe", log_level=p.LogLevel.DEBUG),
+		)
+	assert factory.built_mode is None
+
+
+def test_an_unknown_control_value_fails_the_handshake_rather_than_meaning_full(
+	clock: FakeClock,
+) -> None:
+	with pytest.raises(p.ValidationError):
+		_handler(FakeAdapterFactory()).execute(make_context(clock), _hello("live", control="lenient"))

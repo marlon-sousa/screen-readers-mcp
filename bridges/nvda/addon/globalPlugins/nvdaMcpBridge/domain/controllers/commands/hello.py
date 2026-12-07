@@ -45,7 +45,12 @@ class HelloHandler(CommandHandler):
 
 	@staticmethod
 	def _wants_normalisation(params: protocol.HelloParams) -> bool:
-		"""Unset follows the mode: silent normalises; live does not, its user would hear words, not a tone."""
+		"""Unset follows the mode: silent normalises; live does not, its user would hear words, not a tone.
+
+		An observe session never normalises: that writes the reader's settings.
+		"""
+		if params.control is protocol.ControlMode.OBSERVE:
+			return False
 		if params.normalize is not None:
 			return params.normalize
 		return params.mode is protocol.CaptureMode.SILENT
@@ -64,10 +69,21 @@ class HelloHandler(CommandHandler):
 			raise CommandError(
 				f"log level {params.logLevel.value!r} cannot be set on the reader: want one of {valid}"
 			)
+		# Refused rather than ignored: an observe session's claim that it touched nothing must stay true.
+		if params.control is protocol.ControlMode.OBSERVE:
+			if params.normalize:
+				raise CommandError(
+					"an observe session cannot normalise the reader's settings: omit normalize or pass false"
+				)
+			if params.logLevel is not None:
+				raise CommandError("an observe session cannot change NVDA's log level: omit logLevel")
 		# Recorded before anything else can fail, so the session's evidence stays attributable.
 		ctx.persona = params.persona
 		ctx.mode = params.mode
+		ctx.control = params.control
 		ctx.transcript.open()
+		if params.control is protocol.ControlMode.OBSERVE:
+			ctx.transcript.note("control: observe, this session cannot move the machine")
 		# logLevel, if set, raises NVDA's own level until teardown.
 		ctx.log_capture.start(params.logLevel)
 		adapters = self._factory.build(params.mode)
@@ -128,6 +144,7 @@ class HelloHandler(CommandHandler):
 			# infers it from silenceCap.enabled.
 			attended=ctx.attended,
 			normalized=normalized,
+			control=params.control,
 		)
 
 

@@ -11,8 +11,11 @@ from abc import ABC, abstractmethod
 
 class SessionSignals(ABC):
 	@abstractmethod
-	def session_started(self, persona: str) -> None:
-		"""Two ascending tones, then ``persona`` spoken as received; empty means the tones alone."""
+	def session_started(self, persona: str, observe: bool = False) -> None:
+		"""Two ascending tones, then ``persona`` spoken as received; empty means the tones alone.
+
+		``observe`` adds the words that tell the person the agent cannot type.
+		"""
 
 	@abstractmethod
 	def session_ended(self) -> None:

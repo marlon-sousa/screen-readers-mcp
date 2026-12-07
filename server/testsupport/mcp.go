@@ -211,6 +211,14 @@ func (h *MCPHarness) ConnectAs(t *testing.T, persona string) ToolResult {
 	})
 }
 
+// ConnectObserving opens a live observe-only session as the user persona.
+func (h *MCPHarness) ConnectObserving(t *testing.T) ToolResult {
+	t.Helper()
+	return h.Call(t, "connect_reader", map[string]any{
+		"reader": "nvda", "mode": "live", "persona": "user", "control": "observe",
+	})
+}
+
 func (h *MCPHarness) ReadInfo(t *testing.T) map[string]any {
 	t.Helper()
 	return h.ReadResource(t, "screenreader://info")

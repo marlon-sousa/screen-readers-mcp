@@ -9,11 +9,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from .... import protocol
 from ...entities.conversation import Conversation
 from ...ports.announcer import SilenceNotice
 
 if TYPE_CHECKING:
-	from .... import protocol
 	from ...entities.braille_buffer import BrailleBuffer
 	from ...entities.silence_cap import SilenceCap, SilenceCapPolicy
 	from ...entities.speech_buffer import SpeechBuffer
@@ -62,6 +62,7 @@ class SessionContext:
 		# Not validated: the server owns the set of personas. Empty if none was declared.
 		self.persona: str = ""
 		self.mode: protocol.CaptureMode | None = None
+		self.control: protocol.ControlMode = protocol.ControlMode.FULL
 		self._outstanding_prompt: UserPrompt | None = None
 		self.conversation = Conversation()
 		# The person's message dialog while one is being shown; written off the session thread.

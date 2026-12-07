@@ -9,19 +9,22 @@ public struct HelloParams: Codable, Equatable, Sendable {
 	/// nil means the mode's default, which differs by mode.
 	public var normalize: Bool?
 	public var persona: String = ""
+	public var control: ControlMode = .full
 
 	public init(
 		mode: CaptureMode,
 		protocolVersion: Int,
 		logLevel: LogLevel? = nil,
 		normalize: Bool? = nil,
-		persona: String = ""
+		persona: String = "",
+		control: ControlMode = .full
 	) {
 		self.mode = mode
 		self.protocolVersion = protocolVersion
 		self.logLevel = logLevel
 		self.normalize = normalize
 		self.persona = persona
+		self.control = control
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -31,6 +34,7 @@ public struct HelloParams: Codable, Equatable, Sendable {
 		logLevel = try box.decodeIfPresent(LogLevel.self, forKey: .logLevel)
 		normalize = try box.decodeIfPresent(Bool.self, forKey: .normalize)
 		persona = try box.decode(String.self, forKey: .persona, orDefault: persona)
+		control = try box.decode(ControlMode.self, forKey: .control, orDefault: control)
 	}
 }
 
@@ -48,6 +52,7 @@ public struct HelloResult: Codable, Equatable, Sendable {
 	/// A bridge must default to attended; nil means the peer did not say.
 	public var attended: Bool?
 	public var normalized: [NormalizedSetting] = []
+	public var control: ControlMode = .full
 
 	public init(
 		protocolVersion: Int,
@@ -61,7 +66,8 @@ public struct HelloResult: Codable, Equatable, Sendable {
 		guidance: GetGuidanceResult? = nil,
 		silenceCap: SilenceCapInfo? = nil,
 		attended: Bool? = nil,
-		normalized: [NormalizedSetting] = []
+		normalized: [NormalizedSetting] = [],
+		control: ControlMode = .full
 	) {
 		self.protocolVersion = protocolVersion
 		self.reader = reader
@@ -75,6 +81,7 @@ public struct HelloResult: Codable, Equatable, Sendable {
 		self.silenceCap = silenceCap
 		self.attended = attended
 		self.normalized = normalized
+		self.control = control
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -91,6 +98,7 @@ public struct HelloResult: Codable, Equatable, Sendable {
 		silenceCap = try box.decodeIfPresent(SilenceCapInfo.self, forKey: .silenceCap)
 		attended = try box.decodeIfPresent(Bool.self, forKey: .attended)
 		normalized = try box.decode([NormalizedSetting].self, forKey: .normalized, orDefault: normalized)
+		control = try box.decode(ControlMode.self, forKey: .control, orDefault: control)
 	}
 }
 

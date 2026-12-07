@@ -143,6 +143,13 @@ class CaptureMode(StrEnum):
 	LIVE = "live"
 
 
+class ControlMode(StrEnum):
+	#: The agent may move the machine: gestures, typed text, configuration.
+	FULL = "full"
+	#: The bridge refuses every command that moves the machine; the agent can only watch.
+	OBSERVE = "observe"
+
+
 class LogLevel(StrEnum):
 	"""NVDA's logging levels minus OFF; requesting one raises NVDA's own verbosity until teardown."""
 
@@ -524,6 +531,8 @@ class HelloParams:
 	normalize: bool | None = None
 	#: A plain ``str``, not an enum: an unknown persona must degrade, never fail the handshake.
 	persona: str = ""
+	#: Absent means ``full``. Parsed strictly: an unknown value is a handshake error, never ``full``.
+	control: ControlMode = field(default=ControlMode.FULL, metadata=ignorable())
 
 
 @dataclass(frozen=True)
@@ -594,6 +603,8 @@ class HelloResult:
 	attended: bool | None = None
 	#: Every setting this session actually changed; empty means the user's own configuration.
 	normalized: list[NormalizedSetting] = field(default_factory=_no_normalized)
+	#: The control mode in effect; absent means a bridge that predates it, which enforces none.
+	control: ControlMode = field(default=ControlMode.FULL, metadata=ignorable())
 
 
 @dataclass

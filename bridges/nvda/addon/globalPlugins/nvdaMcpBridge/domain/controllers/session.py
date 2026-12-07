@@ -283,6 +283,13 @@ class Session:
 				self._reply_error(request.id, refusal.message, refusal.code)
 				return
 
+		if not pre_hello and handler.mutates_reader and self._ctx.control is protocol.ControlMode.OBSERVE:
+			self._transcript.note(f"{request.cmd}: refused, observe-only session")
+			self._reply_command_error(
+				request.id, f"{request.cmd} is refused: this session was opened with control observe"
+			)
+			return
+
 		# Opened before execute, so a failed command still gets its window; a journal that cannot be read
 		# costs the window, never the command.
 		if handler.marks_log:
@@ -313,7 +320,8 @@ class Session:
 			# Guarded: a failed cue must not break the just-established session.
 			# A person who just allowed the session hears the tones alone; they know what they allowed.
 			persona = "" if self._person_allowed else self._ctx.persona
-			self._guard(lambda: self._signals.session_started(persona))
+			observe = self._ctx.control is protocol.ControlMode.OBSERVE
+			self._guard(lambda: self._signals.session_started(persona, observe))
 
 	def _ask_person(self, request: protocol.Request) -> bool:
 		"""True when hello may go on: the person allowed it, or it is malformed and will fail by itself."""

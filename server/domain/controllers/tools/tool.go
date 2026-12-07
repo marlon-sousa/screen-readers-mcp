@@ -43,6 +43,7 @@ type CodedFailure interface {
 const (
 	FailureFeatureNotOffered = "featureNotOffered"
 	FailureNotConnected      = "notConnected"
+	FailureObserveOnly       = "observeOnly"
 	FailureFailed            = "failed"
 )
 
@@ -58,9 +59,18 @@ type FeatureError struct {
 
 	// Step is the plan step that needed it, counting from 1, or 0 for an ordinary call.
 	Step int
+
+	// Observe is set when the reader listed the feature and this observe-only session was handed no port for it.
+	Observe bool
 }
 
 func (e *FeatureError) Error() string {
+	if e.Observe {
+		return fmt.Sprintf(
+			"%s moves the machine, and this session was opened with control observe: reconnect with control full "+
+				"to use it, if the person at the reader agrees",
+			e.Tool)
+	}
 	if e.Reader == "" {
 		return fmt.Sprintf(
 			"%s needs a connected reader, and none is: call connect_reader first",
@@ -78,6 +88,9 @@ func (e *FeatureError) Error() string {
 }
 
 func (e *FeatureError) FailureCode() string {
+	if e.Observe {
+		return FailureObserveOnly
+	}
 	if e.Reader == "" {
 		return FailureNotConnected
 	}
