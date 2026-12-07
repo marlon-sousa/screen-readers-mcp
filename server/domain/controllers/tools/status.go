@@ -72,12 +72,13 @@ func (t *Status) OutputSchema() json.RawMessage {
 				},
 				"mode": {"type": "string", "enum": ["silent", "live"], "description": "The capture mode this session is fixed to."},
 				"persona": {"type": "string", "description": "What this session declared it stands for. Absent for a session that predates personas."},
+				"control": {"type": "string", "enum": ["full", "observe"], "description": "The control mode the bridge confirmed. In observe, the tools that move the machine are not usable."},
 				"synth": {"type": "string", "description": "The speech synthesizer in use."},
 				"logPath": {"type": "string", "description": "The reader-side session transcript."},
 				"bridgeVersion": {"type": "string", "description": "The bridge build serving this session. Absent when the bridge did not say."},
 				"protocolVersion": {"type": "integer", "description": "The wire protocol version both halves agreed on."}
 			},
-			"required": ["reader", "readerVersion", "endpoint", "features", "mode", "synth", "logPath", "protocolVersion"]
+			"required": ["reader", "readerVersion", "endpoint", "features", "mode", "control", "synth", "logPath", "protocolVersion"]
 		}
 	},
 	"required": ["state"]
@@ -91,6 +92,7 @@ type statusSession struct {
 	Features      []string `json:"features"`
 	Mode          string   `json:"mode"`
 	Persona       string   `json:"persona,omitempty"`
+	Control       string   `json:"control"`
 	Synth         string   `json:"synth"`
 	LogPath       string   `json:"logPath"`
 	BridgeVersion string   `json:"bridgeVersion,omitempty"`
@@ -150,6 +152,7 @@ func (t *Status) Execute(ctx ToolContext, _ json.RawMessage) (any, error) {
 			Features:      session.Features.Strings(),
 			Mode:          session.Mode.String(),
 			Persona:       session.Persona.String(),
+			Control:       confirmedControl(session).String(),
 			Synth:         session.Synth,
 			LogPath:       session.LogPath,
 			BridgeVersion: session.BridgeVersion,
