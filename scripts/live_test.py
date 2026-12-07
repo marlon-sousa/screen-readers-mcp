@@ -1197,6 +1197,18 @@ def scenario_observe(server, console, checks, mode):
 		session.get("control") == "observe",
 		detail=f"control={session.get('control')!r}",
 	)
+	nvda_log = os.path.join(os.environ.get("TEMP", ""), "nvda.log")
+	cued = False
+	try:
+		with open(nvda_log, encoding="utf-8", errors="replace") as handle:
+			cued = any("cue" in line and "observe only" in line for line in handle)
+	except OSError as exc:
+		console.note(f"could not read NVDA's log at {nvda_log}: {exc}")
+	checks.check(
+		"NVDA's own log shows the bridge played the observe-only cue",
+		cued,
+		detail=nvda_log,
+	)
 	checks.ear(
 		"HEARD: the tones, then 'MCP session open, observe only, as user'",
 		console.confirm("did you hear 'observe only' in the start announcement?"),
