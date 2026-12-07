@@ -45,6 +45,9 @@ type BridgeOptions struct {
 	// Answers `hello` without the guidance document, as an older bridge does, so the `getGuidance` fallback runs.
 	OmitHandshakeGuidance bool
 
+	// IgnoresControl makes the bridge answer a hello as one that predates the control field does: it never echoes it.
+	IgnoresControl bool
+
 	// Sent for `hello` before its answer, as a bridge asking its person does; nil sends none.
 	HelloPending *wire.Pending
 
@@ -62,6 +65,7 @@ type FakeBridge struct {
 	received     []wire.Command
 	byeSeen      bool
 	persona      string
+	control      wire.ControlMode
 	conn         net.Conn
 }
 
@@ -190,6 +194,7 @@ func (b *FakeBridge) serve(conn net.Conn) {
 		switch {
 		case command == wire.CommandHello:
 			b.recordPersona(request.Params)
+			b.recordControl(request.Params)
 			if b.opts.HelloPending != nil && b.pending(conn, request.ID) != nil {
 				return
 			}
@@ -244,6 +249,26 @@ func (b *FakeBridge) recordPersona(params json.RawMessage) {
 	b.persona = *hello.Persona
 }
 
+func (b *FakeBridge) recordControl(params json.RawMessage) {
+	var hello wire.HelloParams
+	if err := json.Unmarshal(params, &hello); err != nil || hello.Control == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.control = *hello.Control
+}
+
+func (b *FakeBridge) lastControl() *wire.ControlMode {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.opts.IgnoresControl || b.control == "" {
+		return nil
+	}
+	control := b.control
+	return &control
+}
+
 func (b *FakeBridge) helloResult() wire.HelloResult {
 	result := wire.HelloResult{
 		ProtocolVersion: b.opts.ProtocolVersion,
@@ -255,6 +280,7 @@ func (b *FakeBridge) helloResult() wire.HelloResult {
 		LogPath:         b.opts.LogPath,
 		SilenceCap:      b.opts.SilenceCap,
 		Attended:        b.opts.Attended,
+		Control:         b.lastControl(),
 	}
 	if !b.opts.OmitHandshakeGuidance && b.announces(wire.FeatureQueryGuidance) {
 		result.Guidance = b.guidanceDocument()

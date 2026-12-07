@@ -26,6 +26,9 @@ type ReaderSession struct {
 
 	Persona Persona
 
+	// Control is the mode the bridge confirmed; empty is read as full.
+	Control ControlMode
+
 	Synth string
 
 	LogPath string

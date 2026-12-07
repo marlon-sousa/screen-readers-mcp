@@ -23,19 +23,28 @@ class NvdaSessionSignals(SessionSignals):
 	def __init__(self, cued_speech: CuedSpeech) -> None:
 		self._cued_speech = cued_speech
 
-	def session_started(self, persona: str) -> None:
-		run_on_main(lambda: self._started(persona))
+	def session_started(self, persona: str, observe: bool = False) -> None:
+		run_on_main(lambda: self._started(persona, observe))
 
 	def session_ended(self) -> None:
 		run_on_main(lambda: self._pair(_HIGH_HZ, _LOW_HZ))
 
-	def _started(self, persona: str) -> None:
-		if not persona:
+	def _started(self, persona: str, observe: bool) -> None:
+		if not persona and not observe:
 			self._pair(_LOW_HZ, _HIGH_HZ)
 			return
-		# Translators: spoken when an MCP session starts, naming what the agent
-		# declared it is standing in for (for example "user" or "validator").
-		spoken = _("MCP session open, as {persona}").format(persona=persona)
+		if observe:
+			# Translators: spoken when an MCP session starts in which the agent can only watch and
+			# cannot type, press keys or change settings.
+			spoken = _("MCP session open, observe only")
+			if persona:
+				# Translators: appended to the observe-only notice, naming what the agent declared it is
+				# standing in for (for example "user" or "validator").
+				spoken += _(", as {persona}").format(persona=persona)
+		else:
+			# Translators: spoken when an MCP session starts, naming what the agent
+			# declared it is standing in for (for example "user" or "validator").
+			spoken = _("MCP session open, as {persona}").format(persona=persona)
 		self._cued_speech.play(Cue((spoken,), hz=_LOW_HZ, second_hz=_HIGH_HZ, ms=_TONE_MS, gap_ms=_GAP_MS))
 
 	def _pair(self, first_hz: int, second_hz: int) -> None:

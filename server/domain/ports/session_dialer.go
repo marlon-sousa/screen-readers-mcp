@@ -24,6 +24,9 @@ type SessionOptions struct {
 
 	Persona entities.Persona
 
+	// Control empty means full. Observe is verified against the bridge's echo, never assumed.
+	Control entities.ControlMode
+
 	// LogLevel nil leaves the reader's log level unchanged.
 	LogLevel *entities.ReaderLogLevel
 

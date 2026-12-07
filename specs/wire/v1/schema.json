@@ -577,6 +577,16 @@
         "persona": {
           "type": "string",
           "default": ""
+        },
+        "control": {
+          "title": "ControlMode",
+          "type": "string",
+          "enum": [
+            "full",
+            "observe"
+          ],
+          "x-ignorable": true,
+          "default": "full"
         }
       },
       "required": [
@@ -680,6 +690,16 @@
             "$ref": "#/$defs/NormalizedSetting"
           },
           "default": []
+        },
+        "control": {
+          "title": "ControlMode",
+          "type": "string",
+          "enum": [
+            "full",
+            "observe"
+          ],
+          "x-ignorable": true,
+          "default": "full"
         }
       },
       "required": [

@@ -2427,8 +2427,10 @@ rather than before it.
     *rejects* `pressGesture` and `setConfig`, so the tester drives and the agent
     can only watch. Orthogonal to capture mode — capture mode is about audio,
     this is about input — so it is a `control` field on `hello`, not a third
-    `CaptureMode`. Spec: `0017-observe-only-control.md` (drafted, awaiting
-    review; rides in 11.3's own PR).
+    `CaptureMode`. Spec: `0017-observe-only-control.md` (drafted, **revised
+    2026-12-06** against the code — `mutates_reader` already shipped, the mutating
+    set grew to six handlers, personas and consent now exist — and awaiting
+    review; still on hold until the maintainer lifts it; rides in 11.3's own PR).
 11.4. **Done (PR #46, 2026-07-31)** — E, log slices on demand (both lanes). The
     agent asks what NVDA logged *while a given command ran*, filtered by level
     and by pattern and projected to the fields it needs, instead of being handed

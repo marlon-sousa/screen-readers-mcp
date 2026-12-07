@@ -63,6 +63,11 @@ guided, interactive experience):
   silence     board entry 11.25: the silence cap counts only what the human
               HEARS. Narration carried on pressGesture/typeText/setLogLevel
               restarts its clock; nothing else does. Always silent; ~6 minutes.
+  observe     spec 0017: a session opened with control observe is confirmed by
+              the bridge, the tools that move the machine are refused and press
+              nothing, the read tools still work, and a full session after it
+              behaves normally. You HEAR "observe only". Needs a text field focused
+              (Notepad) for the no-keystroke check.
   run         ADVANCED: one command per line from stdin. For ad-hoc probing.
 
 --auto skips setup pauses and marks audible checks EAR (the default off a
@@ -1181,7 +1186,109 @@ def _seconds_since_midnight(stamp: float) -> float:
 	return local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec + (stamp % 1)
 
 
+def scenario_observe(server, console, checks, mode):
+	console.step("connecting with control observe")
+	console.pause("listen for the tones, then 'MCP session open, observe only, as user'")
+	session = server.tool(
+		"connect_reader", {"reader": "nvda", "mode": mode, "persona": "user", "control": "observe"}
+	)
+	checks.check(
+		"connect: the bridge confirms observe",
+		session.get("control") == "observe",
+		detail=f"control={session.get('control')!r}",
+	)
+	nvda_log = os.path.join(os.environ.get("TEMP", ""), "nvda.log")
+	cued = False
+	try:
+		with open(nvda_log, encoding="utf-8", errors="replace") as handle:
+			cued = any("cue" in line and "observe only" in line for line in handle)
+	except OSError as exc:
+		console.note(f"could not read NVDA's log at {nvda_log}: {exc}")
+	checks.check(
+		"NVDA's own log shows the bridge played the observe-only cue",
+		cued,
+		detail=nvda_log,
+	)
+	checks.ear(
+		"HEARD: the tones, then 'MCP session open, observe only, as user'",
+		console.confirm("did you hear 'observe only' in the start announcement?"),
+	)
+	checks.check(
+		"status reports observe",
+		server.tool("status").get("session", {}).get("control") == "observe",
+	)
+	checks.check(
+		"screenreader://info reports observe",
+		server.resource("screenreader://info").get("control") == "observe",
+	)
+	log_path = session.get("logPath") or ""
+	noted = False
+	try:
+		with open(log_path, encoding="utf-8", errors="replace") as handle:
+			noted = any("control: observe" in line for line in handle)
+	except OSError as exc:
+		console.note(f"could not read the transcript at {log_path}: {exc}")
+	checks.check("the bridge's transcript records the control mode", noted, detail=log_path)
+
+	console.step("the tools that move the machine are refused")
+	console.pause("focus a text field (Notepad) now; nothing below may type into it")
+	for tool, arguments in (
+		("press_gesture", {"gestures": ["control+home"]}),
+		("type_text", {"text": "SHOULD-NOT-APPEAR"}),
+	):
+		try:
+			server.tool(tool, arguments)
+			checks.check(f"{tool} is refused in observe", False, detail="it was accepted")
+		except RuntimeError as exc:
+			checks.check(
+				f"{tool} is refused in observe, naming the mode",
+				"observe" in str(exc),
+				detail=str(exc),
+			)
+	checks.ear(
+		"HEARD/SEEN: nothing was typed and the cursor did not move",
+		console.confirm("did the text field stay untouched?"),
+	)
+
+	console.step("the read tools still work")
+	try:
+		server.tool("get_speech", {"since_index": 0})
+		checks.check("get_speech works in observe", True)
+	except RuntimeError as exc:
+		checks.check("get_speech works in observe", False, detail=str(exc))
+
+	console.step("a hello that asks to change the reader is refused")
+	_disconnect(server, console)
+	time.sleep(3)
+	try:
+		server.tool(
+			"connect_reader",
+			{"reader": "nvda", "mode": "silent", "persona": "user", "control": "observe", "normalize": True},
+		)
+		checks.check("observe plus normalize is refused", False, detail="it was accepted")
+	except RuntimeError as exc:
+		checks.check(
+			"observe plus normalize is refused",
+			"observe" in str(exc),
+			detail=str(exc),
+		)
+
+	console.step("a full session afterwards is normal")
+	time.sleep(3)
+	full = server.tool("connect_reader", {"reader": "nvda", "mode": mode, "persona": "user"})
+	checks.check(
+		"a later full session reports full", full.get("control") == "full", detail=str(full.get("control"))
+	)
+	try:
+		server.tool("press_gesture", {"gestures": ["sr+t"], "grace_ms": 500})
+		checks.check("press_gesture works in a full session", True)
+	except RuntimeError as exc:
+		checks.check("press_gesture works in a full session", False, detail=str(exc))
+	_disconnect(server, console)
+
+
 SCENARIOS = {
+	"observe": scenario_observe,
 	"smoke": scenario_smoke,
 	"persona": scenario_persona,
 	"guidance": scenario_guidance,

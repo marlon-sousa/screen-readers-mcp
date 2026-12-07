@@ -72,6 +72,11 @@ func (t *ConnectReader) InputSchema() json.RawMessage {
 			"enum": ["user", "validator", "expert"],
 			"description": "WHAT YOU ARE STANDING IN FOR this session, which decides what a finding from it means. \"user\": an ordinary, NON-EXPERT screen reader user -- your vocabulary is bounded to what this platform's accessibility contract assumes of an ordinary user, plus the reader's ordinary reading commands, and if a task needs anything that reaches past focus (object navigation, a review cursor, a simulated click) THE TASK HAS FAILED rather than being worked around. \"validator\": the same driving vocabulary and the same limits, so that \"reachable\" means the same thing in your report as in theirs, plus introspection to characterise what you find; you may step outside the vocabulary only to characterise a failure you have ALREADY found, never to get past one, and you say so when you do. \"expert\": nothing is off limits -- the reader's own log, configuration and internals are the instruments you came for -- because you are working out how the thing behaves rather than returning a verdict. Read screenreader://guidance for the full profiles before choosing. Fixed for the whole session: a stance cannot be retrofitted onto a run that already happened, so changing it means disconnecting and connecting again."
 		},
+		"control": {
+			"type": "string",
+			"enum": ["full", "observe"],
+			"description": "Whether you may move the machine this session. Omit for \"full\". \"observe\" is for a session where the PERSON drives and you only watch: the six tools that move the machine (press_gesture, type_text, set_state, set_config, set_log_level, ask_user) are never usable, the bridge refuses them even if called, and the person hears that you cannot type. An observe session also cannot normalise the reader's settings or raise its log level, so passing normalize true or log_level with it is an error. The reader must confirm it: a bridge too old to know the field makes this call fail rather than quietly give you full control. Fixed for the whole session."
+		},
 		"normalize": {
 			"type": "boolean",
 			"description": "Ask the reader to move signals this session could not otherwise capture into speech, where the reader offers the same information both ways -- a mode change answered with a SOUND becomes words you can read back. OMIT THIS unless you have a reason: the default differs by capture mode and is the right one in each. A silent session normalises, because the human hears nothing anyway and so loses nothing; a live session does not, because the person at the reader would hear words in place of the sound they chose, and that is theirs to decide. Pass true in a live session when the human has agreed to it, or false in a silent one when the sound behaviour is itself what you are testing. Whatever is actually changed comes back in the normalized field of the result, and every key is restored when the session ends."
@@ -133,6 +138,11 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 			"enum": ["user", "validator", "expert"],
 			"description": "What this session declared it stands for, echoed so the declaration is recorded beside everything the session produces."
 		},
+		"control": {
+			"type": "string",
+			"enum": ["full", "observe"],
+			"description": "The control mode the BRIDGE confirmed. In observe, the tools that move the machine are not usable."
+		},
 		"stance": {
 			"type": "string",
 			"description": "The persona's instruction, in full. Read it: it is what your findings will mean."
@@ -190,14 +200,16 @@ func (t *ConnectReader) OutputSchema() json.RawMessage {
 			}
 		}
 	},
-	"required": ["summary", "machine", "reader", "readerVersion", "endpoint", "features", "mode", "persona", "stance", "synth", "logPath", "silenceCap"]
+	"required": ["summary", "machine", "reader", "readerVersion", "endpoint", "features", "mode", "persona", "control", "stance", "synth", "logPath", "silenceCap"]
 }`)
 }
 
 type connectParams struct {
-	Reader   string `json:"reader"`
-	Mode     string `json:"mode"`
-	Persona  string `json:"persona"`
+	Reader  string `json:"reader"`
+	Mode    string `json:"mode"`
+	Persona string `json:"persona"`
+	// Control empty means full.
+	Control  string `json:"control"`
 	LogLevel string `json:"log_level"`
 	// Normalize is a pointer so that absent means the reader's default, which differs by capture mode.
 	Normalize *bool `json:"normalize"`
@@ -212,6 +224,7 @@ type connectResult struct {
 	Features      []string      `json:"features"`
 	Mode          string        `json:"mode"`
 	Persona       string        `json:"persona"`
+	Control       string        `json:"control"`
 	Stance        string        `json:"stance"`
 	// ReaderGuidance is present only when the bridge listed query.guidance.
 	ReaderGuidance string `json:"readerGuidance,omitempty"`
@@ -255,7 +268,12 @@ func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, e
 		return nil, err
 	}
 
-	options := ports.SessionOptions{Mode: mode, Persona: persona, Normalize: request.Normalize}
+	control, err := entities.ParseControlMode(request.Control)
+	if err != nil {
+		return nil, err
+	}
+
+	options := ports.SessionOptions{Mode: mode, Persona: persona, Control: control, Normalize: request.Normalize}
 	if request.LogLevel != "" {
 		level, err := entities.ParseReaderLogLevel(request.LogLevel)
 		if err != nil {
@@ -293,6 +311,7 @@ func (t *ConnectReader) Execute(ctx ToolContext, params json.RawMessage) (any, e
 		// The mode the bridge confirmed, not the one that was asked for.
 		Mode:               session.Mode.String(),
 		Persona:            session.Persona.String(),
+		Control:            confirmedControl(session).String(),
 		Stance:             session.Persona.Stance(),
 		ReaderGuidance:     readerGuidance,
 		ReaderGuidanceText: readerGuidanceText,
@@ -414,4 +433,12 @@ func normalizedFrom(settings []entities.NormalizedSetting) []normalizedSetting {
 		})
 	}
 	return disclosed
+}
+
+// confirmedControl reads an empty control as full: a session built before the field existed moved the machine.
+func confirmedControl(session entities.ReaderSession) entities.ControlMode {
+	if session.Control == "" {
+		return entities.ControlFull
+	}
+	return session.Control
 }

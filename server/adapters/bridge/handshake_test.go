@@ -500,3 +500,90 @@ func TestAPinMismatchStopsTrying(t *testing.T) {
 		t.Error("another endpoint was dialed after the wrong bridge answered")
 	}
 }
+
+func observe() ports.SessionOptions {
+	return ports.SessionOptions{Mode: entities.CaptureLive, Control: entities.ControlObserve}
+}
+
+func TestAnObserveSessionIsHandedNoPortThatMovesTheMachine(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Features: []wire.Feature{
+			wire.FeatureQuerySpeech, wire.FeatureQueryConfig, wire.FeatureInteractAnnounce,
+			wire.FeatureInputKeys, wire.FeatureInputText, wire.FeatureInteractAsk,
+			wire.FeatureControlScreenReaderState, wire.FeatureControlScreenReaderConfig,
+			wire.FeatureControlScreenReaderLogLevel,
+		},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:nvdaMcpBridge": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge"), observe())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+
+	if connection.Session.Control != entities.ControlObserve {
+		t.Errorf("session control = %q, want observe", connection.Session.Control)
+	}
+	if connection.Gestures != nil || connection.Text != nil || connection.Asker != nil ||
+		connection.StateWrite != nil || connection.ConfigWrite != nil || connection.LogLevel != nil {
+		t.Errorf("an observe session was handed a port that moves the machine: %+v", connection)
+	}
+	if connection.Speech == nil || connection.ConfigRead == nil || connection.Announcer == nil {
+		t.Errorf("an observe session lost a read port: speech=%v configRead=%v announcer=%v",
+			connection.Speech, connection.ConfigRead, connection.Announcer)
+	}
+}
+
+func TestAFullSessionIsStillHandedItsMovingPorts(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		Features: []wire.Feature{wire.FeatureInputKeys, wire.FeatureControlScreenReaderConfig},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:nvdaMcpBridge": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge"), silent())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+
+	if connection.Gestures == nil || connection.ConfigWrite == nil {
+		t.Errorf("a full session lost a moving port: gestures=%v configWrite=%v",
+			connection.Gestures, connection.ConfigWrite)
+	}
+	if connection.Session.Control != entities.ControlFull {
+		t.Errorf("session control = %q, want full", connection.Session.Control)
+	}
+}
+
+func TestAnObserveSessionFailsClosedOnABridgeThatDoesNotEchoTheMode(t *testing.T) {
+	fake := testsupport.NewFakeBridge(testsupport.BridgeOptions{
+		IgnoresControl: true,
+		Features:       []wire.Feature{wire.FeatureInputKeys},
+	})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:nvdaMcpBridge": fake})
+
+	connection, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:nvdaMcpBridge"), observe())
+
+	var notHonoured *bridge.ControlNotHonouredError
+	if !errors.As(err, &notHonoured) {
+		t.Fatalf("Dial = %v, %v; want a ControlNotHonouredError", connection, err)
+	}
+	if connection != nil {
+		t.Error("a connection was returned for a session the bridge never confirmed as observe-only")
+	}
+}
+
+func TestAnUnconfirmedObserveSessionDoesNotTryTheNextEndpoint(t *testing.T) {
+	old := testsupport.NewFakeBridge(testsupport.BridgeOptions{IgnoresControl: true})
+	other := testsupport.NewFakeBridge(testsupport.BridgeOptions{})
+	handshake := newHandshake(t, map[string]*testsupport.FakeBridge{"local:old": old, "local:other": other})
+
+	_, err := handshake.Dial(testsupport.Reader(t, "nvda", "local:old", "local:other"), observe())
+
+	var notHonoured *bridge.ControlNotHonouredError
+	if !errors.As(err, &notHonoured) {
+		t.Fatalf("Dial error = %v, want a ControlNotHonouredError", err)
+	}
+	if got := other.Received(); len(got) != 0 {
+		t.Errorf("the next endpoint was contacted: %v", got)
+	}
+}

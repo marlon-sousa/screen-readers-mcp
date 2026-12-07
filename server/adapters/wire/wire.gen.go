@@ -97,6 +97,15 @@ const (
 	CaptureModeLive   CaptureMode = "live"
 )
 
+// ControlMode is a closed value set in the wire contract.
+type ControlMode string
+
+// The values ControlMode may take.
+const (
+	ControlModeFull    ControlMode = "full"
+	ControlModeObserve ControlMode = "observe"
+)
+
 // ConversationState is a closed value set in the wire contract.
 type ConversationState string
 
@@ -321,11 +330,12 @@ type GetSpeechParams struct {
 
 // HelloParams is the wire shape of the same name.
 type HelloParams struct {
-	Mode            CaptureMode `json:"mode"`
-	ProtocolVersion int         `json:"protocolVersion"`
-	LogLevel        *LogLevel   `json:"logLevel,omitempty"`
-	Normalize       *bool       `json:"normalize,omitempty"`
-	Persona         *string     `json:"persona,omitempty"`
+	Mode            CaptureMode  `json:"mode"`
+	ProtocolVersion int          `json:"protocolVersion"`
+	LogLevel        *LogLevel    `json:"logLevel,omitempty"`
+	Normalize       *bool        `json:"normalize,omitempty"`
+	Persona         *string      `json:"persona,omitempty"`
+	Control         *ControlMode `json:"control,omitempty"`
 }
 
 // HelloResult is the wire shape of the same name.
@@ -342,6 +352,7 @@ type HelloResult struct {
 	SilenceCap      *SilenceCapInfo     `json:"silenceCap,omitempty"`
 	Attended        *bool               `json:"attended,omitempty"`
 	Normalized      []NormalizedSetting `json:"normalized,omitempty"`
+	Control         *ControlMode        `json:"control,omitempty"`
 }
 
 // LastSpeechResult is the wire shape of the same name.

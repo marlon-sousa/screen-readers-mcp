@@ -34,6 +34,7 @@ type info struct {
 	Features      []featureInfo `json:"features,omitempty"`
 	Mode          string        `json:"mode,omitempty"`
 	Persona       string        `json:"persona,omitempty"`
+	Control       string        `json:"control,omitempty"`
 	Synth         string        `json:"synth,omitempty"`
 
 	Attendance string `json:"attendance,omitempty"`
@@ -115,6 +116,10 @@ func describe(sessions SessionSource) info {
 	}
 	document.Mode = session.Mode.String()
 	document.Persona = session.Persona.String()
+	document.Control = session.Control.String()
+	if session.Control == "" {
+		document.Control = entities.ControlFull.String()
+	}
 	document.Synth = session.Synth
 	document.Attendance = session.SilenceCap.Sentence(session.Attended)
 	document.LogPath = session.LogPath

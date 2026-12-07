@@ -178,6 +178,8 @@ func (c ToolContext) missing(feature entities.Feature) *FeatureError {
 	failure := &FeatureError{Tool: c.Tool, Feature: feature}
 	if c.Connection != nil {
 		failure.Reader = c.Connection.Session.Reader.Name
+		session := c.Connection.Session
+		failure.Observe = session.Control == entities.ControlObserve && session.Features.Has(feature)
 	}
 	return failure
 }

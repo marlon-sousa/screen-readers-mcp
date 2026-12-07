@@ -16,6 +16,20 @@ import (
 	"github.com/marlon-sousa/screen-readers-mcp/server/domain/ports"
 )
 
+// ControlNotHonouredError is a bridge that was asked for an observe-only session and answered otherwise, which an
+// older bridge does by ignoring the field. The remedy is updating the bridge, so no other endpoint is tried.
+type ControlNotHonouredError struct {
+	Confirmed entities.ControlMode
+}
+
+func (e *ControlNotHonouredError) Error() string {
+	return fmt.Sprintf(
+		"this bridge did not confirm an observe-only session (it answered control %q): it predates the control field, "+
+			"so connecting would leave the agent able to move the machine; update the bridge or connect with control full",
+		e.Confirmed,
+	)
+}
+
 // DialerFactory turns an endpoint into a way to reach it.
 type DialerFactory func(entities.Endpoint) (adapterports.Dialer, error)
 
@@ -69,8 +83,9 @@ func isFinalAnswer(err error) bool {
 	var pin *entities.PinMismatchError
 	var closed *ClosedAtOnceError
 	var answered *BridgeError
+	var control *ControlNotHonouredError
 	return errors.As(err, &mismatch) || errors.As(err, &refused) || errors.As(err, &pin) || errors.As(err, &closed) ||
-		errors.As(err, &answered)
+		errors.As(err, &answered) || errors.As(err, &control)
 }
 
 // dialOne opens one endpoint and completes the handshake over it.
@@ -113,6 +128,12 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 		params.Persona = &persona
 	}
 
+	// Sent only for observe: a full session's hello stays byte-identical to what an older bridge expects.
+	if opts.Control == entities.ControlObserve {
+		control := wire.ControlModeObserve
+		params.Control = &control
+	}
+
 	var result wire.HelloResult
 	if err := client.call(wire.CommandHello, params, &result, DefaultCallTimeout); err != nil {
 		if errors.Is(err, ErrConnectionLost) {
@@ -126,6 +147,16 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 			BridgeVersion:  result.ProtocolVersion,
 			ServerVersions: wire.SupportedVersions(),
 		}
+	}
+
+	// Fails closed: a bridge that predates the field ignores it and answers full, which would leave an agent
+	// believing it could only watch while it could type.
+	confirmed := entities.ControlFull
+	if result.Control != nil {
+		confirmed = entities.ControlMode(*result.Control)
+	}
+	if opts.Control == entities.ControlObserve && confirmed != entities.ControlObserve {
+		return nil, &ControlNotHonouredError{Confirmed: confirmed}
 	}
 
 	listed := make([]string, len(result.Features))
@@ -149,6 +180,7 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 		},
 		Features: features,
 		Mode:     entities.CaptureMode(result.Mode),
+		Control:  confirmed,
 		// The persona the agent declared, not one the bridge confirmed.
 		Persona:         opts.Persona,
 		Synth:           result.Synth,
@@ -186,16 +218,18 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 		Lifecycle: client,
 	}
 	// A port is handed over only when the reader listed its feature, so a missing feature yields a nil collaborator.
+	// An observe session is handed none of the six that move the machine, so those tools are never usable in it.
+	moves := confirmed != entities.ControlObserve
 	if features.Has(entities.FeatureQuerySpeech) {
 		connection.Speech = client
 	}
 	if features.Has(entities.FeatureQueryBraille) {
 		connection.Braille = client
 	}
-	if features.Has(entities.FeatureInputKeys) {
+	if moves && features.Has(entities.FeatureInputKeys) {
 		connection.Gestures = client
 	}
-	if features.Has(entities.FeatureInputText) {
+	if moves && features.Has(entities.FeatureInputText) {
 		connection.Text = client
 	}
 	if features.Has(entities.FeatureQueryFocus) {
@@ -204,25 +238,25 @@ func (h *Handshake) hello(client *JSONLinesClient, endpoint entities.Endpoint, o
 	if features.Has(entities.FeatureQueryState) {
 		connection.State = client
 	}
-	if features.Has(entities.FeatureControlState) {
+	if moves && features.Has(entities.FeatureControlState) {
 		connection.StateWrite = client
 	}
 	if features.Has(entities.FeatureQueryConfig) {
 		connection.ConfigRead = client
 	}
-	if features.Has(entities.FeatureControlConfig) {
+	if moves && features.Has(entities.FeatureControlConfig) {
 		connection.ConfigWrite = client
 	}
 	if features.Has(entities.FeatureQueryLog) {
 		connection.ReaderLog = client
 	}
-	if features.Has(entities.FeatureControlLogLevel) {
+	if moves && features.Has(entities.FeatureControlLogLevel) {
 		connection.LogLevel = client
 	}
 	if features.Has(entities.FeatureInteractAnnounce) {
 		connection.Announcer = client
 	}
-	if features.Has(entities.FeatureInteractAsk) {
+	if moves && features.Has(entities.FeatureInteractAsk) {
 		connection.Asker = client
 	}
 	if features.Has(entities.FeatureInteractListen) {

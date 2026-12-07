@@ -402,3 +402,55 @@ func TestNothingIsSaidAboutUpdatesWhenTheCheckIsOff(t *testing.T) {
 		t.Errorf("result = %s", encoded)
 	}
 }
+
+func TestConnectDefaultsControlToFullAndReportsIt(t *testing.T) {
+	call := connectCall(t)
+
+	result, err := call.Run(`{"reader":"nvda","mode":"live","persona":"user"}`)
+	if err != nil {
+		t.Fatalf("connect_reader: %v", err)
+	}
+
+	if got := call.Control.Connects()[0].Options.Control; got != entities.ControlFull {
+		t.Errorf("control passed = %q, want full when omitted", got)
+	}
+	if !strings.Contains(string(mustMarshal(t, result)), `"control":"full"`) {
+		t.Errorf("result does not report control full: %s", mustMarshal(t, result))
+	}
+}
+
+func TestConnectPassesObserveThroughAndReportsIt(t *testing.T) {
+	call := connectCall(t)
+
+	result, err := call.Run(`{"reader":"nvda","mode":"live","persona":"user","control":"observe"}`)
+	if err != nil {
+		t.Fatalf("connect_reader: %v", err)
+	}
+
+	if got := call.Control.Connects()[0].Options.Control; got != entities.ControlObserve {
+		t.Errorf("control passed = %q, want observe", got)
+	}
+	if !strings.Contains(string(mustMarshal(t, result)), `"control":"observe"`) {
+		t.Errorf("result does not report control observe: %s", mustMarshal(t, result))
+	}
+}
+
+func TestAnInvalidControlIsRefusedBeforeDialing(t *testing.T) {
+	call := connectCall(t)
+
+	if _, err := call.Run(`{"reader":"nvda","mode":"live","persona":"user","control":"lenient"}`); err == nil {
+		t.Fatal("an unknown control was accepted")
+	}
+	if n := len(call.Control.Connects()); n != 0 {
+		t.Errorf("Connect called %d times, want none", n)
+	}
+}
+
+func mustMarshal(t *testing.T, value any) []byte {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return encoded
+}
